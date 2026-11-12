@@ -1,0 +1,198 @@
+(footprint "SW_Push_Alex_custom"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "http://www.alps.com/prod/info/E/HTML/Tact/SurfaceMount/SKRK/SKRKAHE020.html")
+	(tags "SMD SMT button")
+	(property "Reference" "SW2"
+		(at 7.5 -0.2 90)
+		(layer "F.SilkS")
+		(hide yes)
+		(uuid "57e4c1f7-f485-4da0-b383-825778dbfe7d")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "SW_Push"
+		(at -9.2 -5.5 0)
+		(layer "F.Fab")
+		(uuid "5e33468f-d459-4d94-87dc-eed853185030")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "40515a7e-39f7-44e2-b5e0-955f9c9ab0b6")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" "Push button switch, generic, two pins"
+		(at -1.1 -10.2 0)
+		(unlocked yes)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "b30859b0-e527-4f80-8c93-520fd228f868")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(sheetname "Stammblatt")
+	(sheetfile "esp32.kicad_sch")
+	(attr smd)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_line
+		(start -2.07 -2)
+		(end 5.9 -2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "3ad6eb71-49eb-4d36-994f-495b74bd8d63")
+	)
+	(fp_line
+		(start -2.07 -1.6)
+		(end -2.07 -2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "b947d978-5cd1-49a3-8a33-2d307234ba23")
+	)
+	(fp_line
+		(start -2.07 1.57)
+		(end -2.07 1.2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "a56d8886-4c08-4bec-a7cd-0e32aa1f3c11")
+	)
+	(fp_line
+		(start 5.9 -1.6)
+		(end 5.9 -2)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "3473df5e-f390-4e1b-ba84-621043068374")
+	)
+	(fp_line
+		(start 5.9 1.57)
+		(end -2.07 1.57)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "18c718d6-cc56-4b74-8206-5bad5b214f81")
+	)
+	(fp_line
+		(start 5.9 1.57)
+		(end 5.9 1.1)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "caa63d20-5b7c-41a5-bfef-659d6732f0bd")
+	)
+	(fp_line
+		(start -2.75 -2.1)
+		(end 6.6 -2.1)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "7daf9b16-26d9-4899-89f9-b88e252dc925")
+	)
+	(fp_line
+		(start -2.75 1.7)
+		(end -2.75 -2.1)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "78d30c8f-70c1-4f85-ae8c-63ba24d821a3")
+	)
+	(fp_line
+		(start 6.6 -2.1)
+		(end 6.6 1.7)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "e53cd4d3-897d-4cda-b551-ece2d267e615")
+	)
+	(fp_line
+		(start 6.6 1.7)
+		(end -2.75 1.7)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+		(uuid "73546102-0402-4b66-a677-badf334eec7f")
+	)
+	(fp_text user "${REFERENCE}"
+		(at -4.5 -15.4 0)
+		(layer "F.Fab")
+		(uuid "6a5c89ca-7f96-4330-927e-77e701eefa47")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "1" smd roundrect
+		(at -2.15 -0.2)
+		(size 0.9 2)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "0de69be0-6549-436f-95b4-020d6fbfa1e4")
+	)
+	(pad "2" smd roundrect
+		(at 5.95 -0.3)
+		(size 0.9 2)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.25)
+		(uuid "afae9aa5-d46f-43f9-bae0-c2e7a9fdcd1c")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Button_Switch_SMD.3dshapes/SW_Push_SPST_NO_Alps_SKRK.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)
