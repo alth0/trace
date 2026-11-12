@@ -1,0 +1,24 @@
+# ==========================================
+# KiCad Temporary & Backup Files
+# ==========================================
+*-backups/
+*-save.*
+*.bak
+*.bck
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*.lck
+~*.lck
+*-rescue.*
+fp-info-cache
+*.net
+*.cir
+*.raw
+
+# ==========================================
+# OS & Editor Clutter
+# ==========================================
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
