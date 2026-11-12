@@ -2051,12 +2051,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#PWR012")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#PWR012")
 					(unit 1)
@@ -2139,12 +2133,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "C16")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "C16")
 					(unit 1)
@@ -2222,12 +2210,6 @@
 			(uuid "a21a0cf1-dc49-4e97-a456-fda8b470aad3")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#PWR014")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#PWR014")
@@ -2307,12 +2289,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#PWR018")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#PWR018")
 					(unit 1)
@@ -2390,12 +2366,6 @@
 			(uuid "97754146-f1cc-46e6-a82d-96fa90cfa8ef")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#PWR019")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#PWR019")
@@ -2476,12 +2446,6 @@
 			(uuid "54b848b6-c845-4083-b7eb-b199c255fd8b")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "D5")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "D5")
@@ -2565,12 +2529,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "C13")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "C13")
 					(unit 1)
@@ -2651,12 +2609,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "L1")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "L1")
 					(unit 1)
@@ -2734,12 +2686,6 @@
 			(uuid "9d4c2cb3-3b02-4e3f-95f1-5c8bb2574bcb")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#PWR013")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#PWR013")
@@ -2820,12 +2766,6 @@
 			(uuid "eeac1b72-e5df-443b-888f-232a006d3197")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "C14")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "C14")
@@ -2908,12 +2848,6 @@
 			(uuid "bf734d68-a563-4001-a5e8-1d06b1a46321")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "C11")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "C11")
@@ -3106,12 +3040,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "U3")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "U3")
 					(unit 1)
@@ -3193,12 +3121,6 @@
 			(uuid "2ac061dd-ad9b-485c-9389-25f53f9b5c76")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "R7")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "R7")
@@ -3282,12 +3204,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "D4")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "D4")
 					(unit 1)
@@ -3364,12 +3280,6 @@
 			(uuid "5553591a-b73a-425e-8f02-652222233b12")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#PWR015")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#PWR015")
@@ -3448,12 +3358,6 @@
 			(uuid "bb5f5769-25e7-4ec4-b127-ff7d594effdc")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#PWR016")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#PWR016")
@@ -3537,12 +3441,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "R10")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "R10")
 					(unit 1)
@@ -3623,12 +3521,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "D6")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "D6")
 					(unit 1)
@@ -3708,12 +3600,6 @@
 			(uuid "0ac30aae-c8cf-4af8-ae45-6670675cd472")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "C10")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "C10")
@@ -3797,12 +3683,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "R8")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "R8")
 					(unit 1)
@@ -3880,12 +3760,6 @@
 			(uuid "285c7bda-79b0-4d6c-9ee2-145e8233230a")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#PWR020")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#PWR020")
@@ -3969,12 +3843,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "C15")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "C15")
 					(unit 1)
@@ -4052,12 +3920,6 @@
 			(uuid "641c5c15-9ce3-43d2-b2b2-8457cfd7bb33")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#PWR011")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#PWR011")
@@ -4141,12 +4003,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "C12")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "C12")
 					(unit 1)
@@ -4229,12 +4085,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "R9")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "R9")
 					(unit 1)
@@ -4315,12 +4165,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "F1")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "F1")
 					(unit 1)
@@ -4398,12 +4242,6 @@
 			(uuid "da9d379e-8f6b-4759-9319-85642f8332d0")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#PWR017")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#PWR017")
@@ -4484,12 +4322,6 @@
 		)
 		(instances
 			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#FLG02")
-					(unit 1)
-				)
-			)
-			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#FLG02")
 					(unit 1)
@@ -4567,12 +4399,6 @@
 			(uuid "078504bc-d547-4614-b814-1c940cedcfb5")
 		)
 		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/b73e7aec-2027-4798-9071-abc3b34822e1"
-					(reference "#FLG03")
-					(unit 1)
-				)
-			)
 			(project "mt07-esp32s3-telmod"
 				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
 					(reference "#FLG03")
