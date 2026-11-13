@@ -2496,7 +2496,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "5c57c37e-3957-42d4-9a45-56245e8a8714")
-		(property "Reference" "JP1"
+		(property "Reference" "TERM1"
 			(at 153.67 67.31 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2558,7 +2558,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/7db78957-9661-4e46-a569-fb6f435412ec"
-					(reference "JP1")
+					(reference "TERM1")
 					(unit 1)
 				)
 			)
