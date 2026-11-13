@@ -13802,7 +13802,7 @@
 		)
 	)
 	(gr_text "RST"
-		(at 177 92.25 90)
+		(at 177 92 90)
 		(layer "F.SilkS")
 		(uuid "44aa391e-fa2b-4049-b772-7daf6f09d219")
 		(effects
@@ -15560,7 +15560,7 @@
 	(segment
 		(start 142.45 87.3625)
 		(end 141.6125 87.3625)
-		(width 0.6)
+		(width 1)
 		(layer "F.Cu")
 		(net "VCC_5V")
 		(uuid "08020186-79ba-4e9c-84fa-310d4eff6ad7")
@@ -15584,7 +15584,7 @@
 	(segment
 		(start 141.6125 87.3625)
 		(end 138.25 84)
-		(width 0.6)
+		(width 1)
 		(layer "F.Cu")
 		(net "VCC_5V")
 		(uuid "1bf736cf-f341-4cd9-b113-e2e97c51fcea")
@@ -15624,7 +15624,7 @@
 	(segment
 		(start 142.45 87.3625)
 		(end 145.9125 87.3625)
-		(width 0.6)
+		(width 1)
 		(layer "F.Cu")
 		(net "VCC_5V")
 		(uuid "3e12adf3-169c-469e-ae83-168c6068927c")
@@ -16364,6 +16364,22 @@
 		(layer "F.Cu")
 		(net "CAN_H")
 		(uuid "f3d9335d-26fb-4bc1-87e1-58c6a92c0da1")
+	)
+	(segment
+		(start 172.55 116.9)
+		(end 172.75 116.7)
+		(width 0.6)
+		(layer "F.Cu")
+		(net "Net-(TERM1-A)")
+		(uuid "6dbd42a8-e219-4a27-ac4f-1f07b6f3f87d")
+	)
+	(segment
+		(start 168.45 116.9)
+		(end 172.65 116.9)
+		(width 0.25)
+		(layer "F.Cu")
+		(net "Net-(TERM1-A)")
+		(uuid "b17de965-7f9e-43f1-89f9-919dd2a0a73a")
 	)
 	(segment
 		(start 165.91 116.9)
@@ -18101,22 +18117,6 @@
 		(layer "B.Cu")
 		(net "SPI_MISO")
 		(uuid "8c2eaf26-1aa6-46f1-a6e8-3768efd64699")
-	)
-	(segment
-		(start 172.55 116.9)
-		(end 172.75 116.7)
-		(width 0.6)
-		(layer "F.Cu")
-		(net "Net-(TERM1-A)")
-		(uuid "6dbd42a8-e219-4a27-ac4f-1f07b6f3f87d")
-	)
-	(segment
-		(start 168.45 116.9)
-		(end 172.65 116.9)
-		(width 0.25)
-		(layer "F.Cu")
-		(net "Net-(TERM1-A)")
-		(uuid "b17de965-7f9e-43f1-89f9-919dd2a0a73a")
 	)
 	(zone
 		(net "GND")
