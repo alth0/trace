@@ -2259,7 +2259,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "5707732d-e0c9-443c-a24e-e978d7c6f470")
-		(property "Reference" "#PWR031"
+		(property "Reference" "#PWR030"
 			(at 105.41 95.25 0)
 			(hide yes)
 			(show_name no)
@@ -2320,7 +2320,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/7db78957-9661-4e46-a569-fb6f435412ec"
-					(reference "#PWR031")
+					(reference "#PWR030")
 					(unit 1)
 				)
 			)
@@ -2656,7 +2656,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "78e8d943-6d11-49e6-b673-816acfc27a6c")
-		(property "Reference" "#PWR032"
+		(property "Reference" "#PWR031"
 			(at 120.65 121.92 0)
 			(hide yes)
 			(show_name no)
@@ -2716,7 +2716,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/7db78957-9661-4e46-a569-fb6f435412ec"
-					(reference "#PWR032")
+					(reference "#PWR031")
 					(unit 1)
 				)
 			)
@@ -2734,7 +2734,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "80fb7e7c-39d0-4860-b3bf-22eacec3a3aa")
-		(property "Reference" "#PWR030"
+		(property "Reference" "#PWR029"
 			(at 105.41 116.84 0)
 			(hide yes)
 			(show_name no)
@@ -2794,7 +2794,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/7db78957-9661-4e46-a569-fb6f435412ec"
-					(reference "#PWR030")
+					(reference "#PWR029")
 					(unit 1)
 				)
 			)
@@ -2812,7 +2812,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "b56ede31-54d6-4956-aad7-b887c11a23f3")
-		(property "Reference" "#PWR033"
+		(property "Reference" "#PWR032"
 			(at 166.37 127 0)
 			(hide yes)
 			(show_name no)
@@ -2873,7 +2873,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/7db78957-9661-4e46-a569-fb6f435412ec"
-					(reference "#PWR033")
+					(reference "#PWR032")
 					(unit 1)
 				)
 			)
@@ -2991,7 +2991,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "ff01e929-108a-4b5c-8bf3-f7624dffd7ed")
-		(property "Reference" "#PWR034"
+		(property "Reference" "#PWR033"
 			(at 186.69 111.76 0)
 			(hide yes)
 			(show_name no)
@@ -3051,7 +3051,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/7db78957-9661-4e46-a569-fb6f435412ec"
-					(reference "#PWR034")
+					(reference "#PWR033")
 					(unit 1)
 				)
 			)

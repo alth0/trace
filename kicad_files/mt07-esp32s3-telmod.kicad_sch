@@ -5943,7 +5943,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "1dbfc169-307d-4c19-b086-f23b23930ffc")
-		(property "Reference" "PWR1"
+		(property "Reference" "PWR"
 			(at 140.97 133.6674 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6018,7 +6018,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "PWR1")
+					(reference "PWR")
 					(unit 1)
 				)
 			)
@@ -7235,7 +7235,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "821ccfc1-f92e-4eed-b8ef-f44fabe1e9ad")
-		(property "Reference" "STS1"
+		(property "Reference" "STS"
 			(at 257.81 80.3274 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7310,7 +7310,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "STS1")
+					(reference "STS")
 					(unit 1)
 				)
 			)
@@ -8448,7 +8448,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "ad72bbd8-f14a-4879-a5cc-d3cba9676f66")
-		(property "Reference" "GPS1"
+		(property "Reference" "GPS"
 			(at 250.19 132.0799 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -8518,7 +8518,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "GPS1")
+					(reference "GPS")
 					(unit 1)
 				)
 			)
