@@ -1234,7 +1234,7 @@
 		)
 		(uuid "f33cc284-9070-4a22-90e5-c4b8fcbc9db5")
 	)
-	(global_label "VCC_3V8"
+	(global_label "VCC_5V"
 		(shape input)
 		(at 46.99 95.25 180)
 		(fields_autoplaced yes)

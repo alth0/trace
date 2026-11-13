@@ -1860,7 +1860,7 @@
 			)
 		)
 	)
-	(global_label "VCC_3V8"
+	(global_label "VCC_5V"
 		(shape input)
 		(at 259.08 90.17 0)
 		(fields_autoplaced yes)
@@ -1956,7 +1956,7 @@
 			)
 		)
 	)
-	(global_label "VCC_3V8"
+	(global_label "VCC_5V"
 		(shape input)
 		(at 162.56 99.06 180)
 		(fields_autoplaced yes)
@@ -3389,7 +3389,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "18k7"
+		(property "Value" "13k3"
 			(at 172.72 111.7599 0)
 			(show_name no)
 			(do_not_autoplace no)
