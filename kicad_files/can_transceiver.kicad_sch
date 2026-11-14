@@ -2113,7 +2113,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Connector_Molex:Molex_Micro-Fit_3.0_43045-0412_2x02_P3.00mm_Vertical"
+		(property "Footprint" "footprints_telmod:CONN-TH_0430450400"
 			(at 177.8 127 0)
 			(hide yes)
 			(show_name no)
