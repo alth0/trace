@@ -3264,7 +3264,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "SMBJ18CA"
+		(property "Value" "SMBJ15CA"
 			(at 58.42 95.2499 90)
 			(show_name no)
 			(do_not_autoplace no)
