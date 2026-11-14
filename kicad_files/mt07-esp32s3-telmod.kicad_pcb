@@ -14683,7 +14683,7 @@
 	(segment
 		(start 159.25 106.5375)
 		(end 159.25 107.75)
-		(width 0.5)
+		(width 0.6)
 		(layer "F.Cu")
 		(net "GND")
 		(uuid "ce48d521-4f7f-49d9-8234-add9d3c6af92")
@@ -16210,7 +16210,7 @@
 	(segment
 		(start 159.25 103)
 		(end 159.25 104.4625)
-		(width 0.5)
+		(width 0.6)
 		(layer "F.Cu")
 		(net "3V3_ESP")
 		(uuid "cbb96a06-f7fe-45d5-a780-873ab7bbba74")
