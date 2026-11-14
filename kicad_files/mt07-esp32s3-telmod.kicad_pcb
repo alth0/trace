@@ -1566,7 +1566,7 @@
 		(descr "Resistor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal with elongated pad for handsoldering. (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor handsolder")
 		(property "Reference" "R10"
-			(at 0.2 -1.9 90)
+			(at 0.05 -1.65 90)
 			(layer "F.SilkS")
 			(uuid "af86e7b7-2590-49cf-9244-9d63882167e5")
 			(effects
@@ -4658,7 +4658,7 @@
 		(descr "Resistor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal with elongated pad for handsoldering. (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor handsolder")
 		(property "Reference" "R9"
-			(at 0 2 90)
+			(at 0 1.65 90)
 			(layer "F.SilkS")
 			(uuid "b434695a-74d3-4bda-ba60-7e41941e5377")
 			(effects
@@ -6219,7 +6219,7 @@
 		(uuid "6f82d67f-b769-4016-b50c-3d1aad1e374e")
 		(at 132.45 79.9)
 		(property "Reference" "U3"
-			(at 3.05 -0.4 90)
+			(at 3.05 -0.15 90)
 			(layer "F.SilkS")
 			(uuid "e00da353-7cc6-4573-a7be-cb1526b06ed7")
 			(effects
@@ -8877,7 +8877,7 @@
 		(descr "Capacitor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal with elongated pad for handsoldering. (Body size source: IPC-SM-782 page 76, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf, https://docs.google.com/spreadsheets/d/1BsfQQcO9C6DZCsRaXUlFlo91Tg2WpOkGARC1WS5S8t0/edit?usp=sharing)")
 		(tags "capacitor handsolder")
 		(property "Reference" "C14"
-			(at 0 2 180)
+			(at 0 1.75 180)
 			(layer "F.SilkS")
 			(uuid "017cb4d6-5946-4958-aa62-b7e9ecf5d98d")
 			(effects
@@ -11347,18 +11347,6 @@
 			(fill no)
 			(layer "F.Fab")
 			(uuid "a4222295-0e9e-4b1b-9daf-21c8378f6dee")
-		)
-		(fp_text user "${REFERENCE}"
-			(at 0 -3.75 0)
-			(unlocked yes)
-			(layer "F.Fab")
-			(uuid "d6856343-76d1-4831-ad58-e7510bff7582")
-			(effects
-				(font
-					(size 1 1)
-					(thickness 0.15)
-				)
-			)
 		)
 		(pad "" smd rect
 			(at -2.904394 0.71)
@@ -14117,8 +14105,19 @@
 			)
 		)
 	)
-	(gr_text "ESP32-S3\nMotorcycle CAN \nTelemetry Module\nwith integrated IMU & GPS Port\nAlexandros Theiakos, 2026"
-		(at 136.25 118 90)
+	(gr_text "There is no spoon."
+		(at 163.25 61 0)
+		(layer "F.SilkS")
+		(uuid "ea4d9c08-3347-43cc-af2b-0aa3a71cc9f2")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(gr_text "ESP32-S3		2026\nMotorcycle CAN\nTelemetry Module\nalexandros@theiakos.com"
+		(at 131.75 117 90)
 		(layer "F.SilkS")
 		(uuid "9f0a4444-e8e2-4952-9340-3d26cdf8ea94")
 		(effects
@@ -14126,7 +14125,7 @@
 				(size 1 1)
 				(thickness 0.15)
 			)
-			(justify left bottom)
+			(justify left)
 		)
 	)
 	(gr_text "C19"
@@ -16246,28 +16245,12 @@
 		(uuid "03fd6893-820f-483f-97a5-c7ccbaf3c615")
 	)
 	(segment
-		(start 172.25 80.6)
-		(end 174.25 80.6)
-		(width 0.5)
-		(layer "F.Cu")
-		(net "3V3_ESP")
-		(uuid "0ec643bd-6d15-4484-be80-aa3a803fa1aa")
-	)
-	(segment
 		(start 148.25 72)
 		(end 145.7875 72)
 		(width 0.6)
 		(layer "F.Cu")
 		(net "3V3_ESP")
 		(uuid "1127b957-ca1b-4b96-b053-fc8e95168f92")
-	)
-	(segment
-		(start 174.25 80.6)
-		(end 174.95 79.9)
-		(width 0.5)
-		(layer "F.Cu")
-		(net "3V3_ESP")
-		(uuid "18383856-fe62-469b-bc97-fa5d0a3a3f17")
 	)
 	(segment
 		(start 148.75 71.5)
@@ -16284,6 +16267,14 @@
 		(layer "F.Cu")
 		(net "3V3_ESP")
 		(uuid "30d6e2d0-f7c9-449c-8922-152545223e72")
+	)
+	(segment
+		(start 174.85 80)
+		(end 174.95 79.9)
+		(width 0.5)
+		(layer "F.Cu")
+		(net "3V3_ESP")
+		(uuid "3a8c8a10-e1fe-4d7d-a1b3-20b40bf37cb8")
 	)
 	(segment
 		(start 172.25 80.6)
@@ -16308,6 +16299,14 @@
 		(layer "F.Cu")
 		(net "3V3_ESP")
 		(uuid "7949f28e-35b1-49ba-a484-976abf09de42")
+	)
+	(segment
+		(start 172.25 80.6)
+		(end 172.85 80)
+		(width 0.5)
+		(layer "F.Cu")
+		(net "3V3_ESP")
+		(uuid "8454c564-9da0-42b3-b8ee-5a5dedeabd82")
 	)
 	(segment
 		(start 173.55 83.4)
@@ -16404,6 +16403,14 @@
 		(layer "F.Cu")
 		(net "3V3_ESP")
 		(uuid "cea5298c-6b02-4731-bdb3-bf1d86cb4b1e")
+	)
+	(segment
+		(start 172.85 80)
+		(end 174.85 80)
+		(width 0.5)
+		(layer "F.Cu")
+		(net "3V3_ESP")
+		(uuid "d256395b-dd9e-496e-ac3d-8ae0e5cdb19d")
 	)
 	(segment
 		(start 148.75 61.5)
