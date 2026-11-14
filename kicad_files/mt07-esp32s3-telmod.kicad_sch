@@ -1434,29 +1434,27 @@
 			(on_board yes)
 			(in_pos_files yes)
 			(duplicate_pin_numbers_are_jumpers no)
-			(property "Reference" "U"
-				(at -10.16 31.369 0)
+			(property "Reference" "U2"
+				(at 0 35.56 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
 					(font
 						(size 1.27 1.27)
 					)
-					(justify left bottom)
 				)
 			)
 			(property "Value" "ESP32-S3-WROOM-1U"
-				(at -10.16 -33.02 0)
+				(at 0 33.02 0)
 				(show_name no)
 				(do_not_autoplace no)
 				(effects
 					(font
 						(size 1.27 1.27)
 					)
-					(justify left bottom)
 				)
 			)
-			(property "Footprint" "ESP32-S3-WROOM-1U:XCVR_ESP32-S3-WROOM-1U"
+			(property "Footprint" "RF_Module:ESP32-S3-WROOM-1U"
 				(at 0 0 0)
 				(show_name no)
 				(do_not_autoplace no)
@@ -1647,7 +1645,7 @@
 					)
 				)
 				(pin power_in line
-					(at 15.24 -27.94 180)
+					(at -15.24 -25.4 0)
 					(length 5.08)
 					(name "GND"
 						(effects
@@ -2349,7 +2347,7 @@
 					)
 				)
 				(pin power_in line
-					(at 15.24 -27.94 180)
+					(at 15.24 -25.4 180)
 					(length 5.08)
 					(name "GND"
 						(effects
@@ -2376,151 +2374,7 @@
 							)
 						)
 					)
-					(number "41_1"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 15.24 -27.94 180)
-					(length 5.08)
-					(name "GND"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-					(number "41_2"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 15.24 -27.94 180)
-					(length 5.08)
-					(name "GND"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-					(number "41_3"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 15.24 -27.94 180)
-					(length 5.08)
-					(name "GND"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-					(number "41_4"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 15.24 -27.94 180)
-					(length 5.08)
-					(name "GND"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-					(number "41_5"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 15.24 -27.94 180)
-					(length 5.08)
-					(name "GND"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-					(number "41_6"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 15.24 -27.94 180)
-					(length 5.08)
-					(name "GND"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-					(number "41_7"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 15.24 -27.94 180)
-					(length 5.08)
-					(name "GND"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-					(number "41_8"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-				)
-				(pin power_in line
-					(at 15.24 -27.94 180)
-					(length 5.08)
-					(name "GND"
-						(effects
-							(font
-								(size 1.016 1.016)
-							)
-						)
-					)
-					(number "41_9"
+					(number "41"
 						(effects
 							(font
 								(size 1.016 1.016)
@@ -3612,6 +3466,12 @@
 		(uuid "540fdced-4cf5-46d7-9364-d4f641b4caf3")
 	)
 	(junction
+		(at 237.49 104.14)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "581841f4-0205-49c4-9097-7f14f22cf11b")
+	)
+	(junction
 		(at 92.71 91.44)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -3676,6 +3536,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "c557299e-b04e-49fd-a2c0-5e3482ffe6c9")
+	)
+	(junction
+		(at 222.25 111.76)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "d0a6e1f5-cfb8-47c6-9f48-1bec4eb7f576")
 	)
 	(junction
 		(at 124.46 91.44)
@@ -4007,6 +3873,26 @@
 	)
 	(wire
 		(pts
+			(xy 237.49 101.6) (xy 237.49 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2fae3aba-a139-4204-8096-4e04c66736d9")
+	)
+	(wire
+		(pts
+			(xy 222.25 111.76) (xy 237.49 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "30e3b71f-479c-4b17-924e-8b03ae0e75ee")
+	)
+	(wire
+		(pts
 			(xy 256.54 62.23) (xy 256.54 64.77)
 		)
 		(stroke
@@ -4064,16 +3950,6 @@
 			(type default)
 		)
 		(uuid "3993d709-3b0d-4159-bfe0-2a1047465f69")
-	)
-	(wire
-		(pts
-			(xy 237.49 104.14) (xy 237.49 107.95)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3c607538-0a2f-4efb-a226-346f706085d5")
 	)
 	(wire
 		(pts
@@ -4267,6 +4143,16 @@
 	)
 	(wire
 		(pts
+			(xy 237.49 111.76) (xy 237.49 104.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7579b186-f018-4564-b523-456374e4668a")
+	)
+	(wire
+		(pts
 			(xy 96.52 172.72) (xy 96.52 176.53)
 		)
 		(stroke
@@ -4314,6 +4200,16 @@
 			(type default)
 		)
 		(uuid "81e93a5b-b4ba-4f0d-b221-3f22e9a016e8")
+	)
+	(wire
+		(pts
+			(xy 207.01 101.6) (xy 207.01 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "868c4dd0-bad4-4045-9c12-d8b772110a5e")
 	)
 	(wire
 		(pts
@@ -4384,6 +4280,16 @@
 			(type default)
 		)
 		(uuid "96366cf3-c5e8-48d3-87fc-e891b3c356f7")
+	)
+	(wire
+		(pts
+			(xy 207.01 111.76) (xy 222.25 111.76)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "97fcb5a2-d30b-4396-b21a-8bc4e6c4d7af")
 	)
 	(wire
 		(pts
@@ -5850,6 +5756,84 @@
 		)
 	)
 	(symbol
+		(lib_id "power:GND")
+		(at 222.25 111.76 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "0d9bb48f-e1ad-41aa-a1a1-18be4505a3f9")
+		(property "Reference" "#PWR034"
+			(at 222.25 118.11 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 222.25 116.84 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 222.25 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 222.25 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 222.25 111.76 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "9f5bc497-ac9f-4f38-b6a4-dce64429a4f7")
+		)
+		(instances
+			(project "mt07-esp32s3-telmod"
+				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
+					(reference "#PWR034")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Device:C")
 		(at 124.46 60.96 0)
 		(unit 1)
@@ -6734,84 +6718,6 @@
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
 					(reference "R5")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 237.49 107.95 0)
-		(unit 1)
-		(body_style 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "583f5537-1d3b-4b8e-8426-a2041a30b864")
-		(property "Reference" "#PWR07"
-			(at 237.49 114.3 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "GND"
-			(at 237.49 113.03 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 237.49 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 237.49 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 237.49 107.95 0)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(pin "1"
-			(uuid "3f1cbd83-7b65-4d42-af55-55c3d9700186")
-		)
-		(instances
-			(project "mt07-esp32s3-telmod"
-				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "#PWR07")
 					(unit 1)
 				)
 			)
@@ -8215,9 +8121,6 @@
 		(pin "33"
 			(uuid "e4f30668-cf3a-4dca-be7a-873b7c94ace6")
 		)
-		(pin "41_1"
-			(uuid "9e546d2b-8d6c-4d9c-800c-0f08b96794ad")
-		)
 		(pin "24"
 			(uuid "bbb76dd1-3e71-4b96-b2f9-fc71dd6e4ceb")
 		)
@@ -8242,11 +8145,8 @@
 		(pin "31"
 			(uuid "f6fe235e-ae34-472a-ae33-b414c83eeec0")
 		)
-		(pin "41_5"
+		(pin "41"
 			(uuid "bf992f2f-381d-46e1-bd5a-5cf5ce218aef")
-		)
-		(pin "41_7"
-			(uuid "41f3cb8c-ec32-4159-8f22-6ec2f9b24fdd")
 		)
 		(pin "22"
 			(uuid "a3c43ba4-7313-41dc-acc9-20aabaaf0ba3")
@@ -8278,17 +8178,11 @@
 		(pin "2"
 			(uuid "6b835702-066c-4a8a-a172-7ff361c6eee8")
 		)
-		(pin "41_8"
-			(uuid "4b59ee1e-3c6f-43c3-8e0b-9a1892a3ffef")
-		)
 		(pin "38"
 			(uuid "4f0c44a8-da33-4ff9-bf45-84941243f4dc")
 		)
 		(pin "40"
 			(uuid "7fe6964f-79a3-4978-888d-cc14772acc49")
-		)
-		(pin "41_9"
-			(uuid "165ca142-3635-41a9-8fce-1020e879e878")
 		)
 		(pin "5"
 			(uuid "65b1601f-524a-4d47-a9e7-018b95754717")
@@ -8308,17 +8202,8 @@
 		(pin "34"
 			(uuid "af61ff34-4696-43f2-877b-90c018fb9893")
 		)
-		(pin "41_2"
-			(uuid "6caea696-b397-4bc1-a1b5-c781031ff2c5")
-		)
 		(pin "13"
 			(uuid "d74a229c-1ba2-450a-9e89-8702203ea7e1")
-		)
-		(pin "41_6"
-			(uuid "a5e016bc-fbd3-45b9-8987-dc8eba8b61d1")
-		)
-		(pin "41_3"
-			(uuid "34fe896a-5a0a-459f-a225-4dad14c96670")
 		)
 		(pin "11"
 			(uuid "4c95928d-df27-40e6-8d7a-ed6298cae063")
@@ -8331,9 +8216,6 @@
 		)
 		(pin "12"
 			(uuid "783b7194-08ad-4188-ad61-3b723a9c159e")
-		)
-		(pin "41_4"
-			(uuid "c96a13f8-0c2d-44b9-8430-e81c6bc53014")
 		)
 		(pin "28"
 			(uuid "af3f8c95-f21b-424c-afe0-f75379a6e5da")
