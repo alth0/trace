@@ -1505,12 +1505,6 @@
 		(uuid "1aa984c9-ade7-421c-829e-748470fd161b")
 	)
 	(junction
-		(at 92.71 92.71)
-		(diameter 0)
-		(color 0 0 0 0)
-		(uuid "36a644bf-88f6-4ab8-9ac5-ec0b9edf3a66")
-	)
-	(junction
 		(at 247.65 90.17)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -1535,7 +1529,7 @@
 		(uuid "79f95929-7962-465e-b119-c7ebdd9621fd")
 	)
 	(junction
-		(at 254 90.17)
+		(at 241.3 90.17)
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "bc98fa69-3c7a-4bf5-8cdd-2040ca3a09e0")
@@ -1584,7 +1578,7 @@
 	)
 	(wire
 		(pts
-			(xy 92.71 105.41) (xy 74.93 105.41)
+			(xy 59.69 114.3) (xy 66.04 114.3)
 		)
 		(stroke
 			(width 0)
@@ -1614,7 +1608,7 @@
 	)
 	(wire
 		(pts
-			(xy 234.95 90.17) (xy 247.65 90.17)
+			(xy 234.95 90.17) (xy 257.81 90.17)
 		)
 		(stroke
 			(width 0)
@@ -1634,7 +1628,7 @@
 	)
 	(wire
 		(pts
-			(xy 92.71 92.71) (xy 92.71 105.41)
+			(xy 92.71 92.71) (xy 92.71 97.79)
 		)
 		(stroke
 			(width 0)
@@ -1651,16 +1645,6 @@
 			(type default)
 		)
 		(uuid "56a74748-a5a0-4b58-b84c-379b80b01dfb")
-	)
-	(wire
-		(pts
-			(xy 254 90.17) (xy 259.08 90.17)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "6ce7d64f-2eee-47ed-96f9-cac743f01986")
 	)
 	(wire
 		(pts
@@ -1694,6 +1678,16 @@
 	)
 	(wire
 		(pts
+			(xy 270.51 90.17) (xy 265.43 90.17)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9c7e6530-c386-4467-90b6-4d066d98e0b0")
+	)
+	(wire
+		(pts
 			(xy 74.93 90.17) (xy 92.71 90.17)
 		)
 		(stroke
@@ -1701,16 +1695,6 @@
 			(type default)
 		)
 		(uuid "9e4a1f24-6327-49ff-8e21-d08698501ca0")
-	)
-	(wire
-		(pts
-			(xy 247.65 90.17) (xy 254 90.17)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "a57f7ae5-5d2e-474b-a486-0357ac22864d")
 	)
 	(wire
 		(pts
@@ -1804,17 +1788,17 @@
 	)
 	(wire
 		(pts
-			(xy 31.75 105.41) (xy 67.31 105.41)
+			(xy 46.99 114.3) (xy 52.07 114.3)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "f0cd97f0-c646-4b35-9bf5-4b89626884f8")
+		(uuid "f991679a-c4fe-41bc-9a26-a08732071a89")
 	)
 	(global_label "USB_VBUS"
 		(shape input)
-		(at 31.75 105.41 180)
+		(at 46.99 114.3 180)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -1824,7 +1808,7 @@
 		)
 		(uuid "07237927-7c5e-43c1-8fd9-4d8659c14bec")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 19.0886 105.41 0)
+			(at 34.3286 114.3 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1860,9 +1844,9 @@
 			)
 		)
 	)
-	(global_label "VCC_5V"
+	(global_label "VBUCK_5V5"
 		(shape input)
-		(at 259.08 90.17 0)
+		(at 254 90.17 90)
 		(fields_autoplaced yes)
 		(effects
 			(font
@@ -1872,7 +1856,7 @@
 		)
 		(uuid "32d3f529-fc5e-456b-8c46-4ef890791326")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 270.169 90.17 0)
+			(at 254 76.4805 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1908,6 +1892,30 @@
 			)
 		)
 	)
+	(global_label "VCC_5V"
+		(shape input)
+		(at 66.04 114.3 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "4496f9a4-9006-429d-a8b0-a57804c60b85")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 75.9195 114.3 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
 	(global_label "MT_12V"
 		(shape input)
 		(at 31.75 90.17 180)
@@ -1929,6 +1937,30 @@
 					(size 1.27 1.27)
 				)
 				(justify right)
+			)
+		)
+	)
+	(global_label "VCC_5V"
+		(shape input)
+		(at 270.51 90.17 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "4b7c1d67-de3d-4791-91cf-be45385993e5")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 280.3895 90.17 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
 			)
 		)
 	)
@@ -1956,7 +1988,7 @@
 			)
 		)
 	)
-	(global_label "VCC_5V"
+	(global_label "VBUCK_5V5"
 		(shape input)
 		(at 162.56 99.06 180)
 		(fields_autoplaced yes)
@@ -1968,7 +2000,7 @@
 		)
 		(uuid "e6e7752e-3a61-4de7-99e8-25fd3c586401")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 151.471 99.06 0)
+			(at 148.8705 99.06 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2775,6 +2807,86 @@
 		)
 	)
 	(symbol
+		(lib_id "Diode:SS34")
+		(at 261.62 90.17 180)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "669d5a17-a115-43c9-b11b-ae4ee583361f")
+		(property "Reference" "D8"
+			(at 261.9375 83.82 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "SS34"
+			(at 261.9375 86.36 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Diode_SMD:D_SMA"
+			(at 261.62 85.725 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" "https://www.vishay.com/docs/88751/ss32.pdf"
+			(at 261.62 90.17 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "40V 3A Schottky Diode, SMA"
+			(at 261.62 90.17 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "a90a80a1-a9c1-49c3-b509-88fdc66e7f32")
+		)
+		(pin "2"
+			(uuid "8338d091-1ded-455c-89b0-645fa92af21d")
+		)
+		(instances
+			(project "mt07-esp32s3-telmod"
+				(path "/caaea43f-2fe4-4e10-92c6-e8fb86dd62c3"
+					(reference "D8")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Device:C")
 		(at 138.43 83.82 0)
 		(unit 1)
@@ -3450,7 +3562,7 @@
 	)
 	(symbol
 		(lib_id "Diode:SS34")
-		(at 71.12 105.41 180)
+		(at 55.88 114.3 180)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -3461,7 +3573,7 @@
 		(fields_autoplaced yes)
 		(uuid "8badd502-160a-47e0-a91b-bf0026294575")
 		(property "Reference" "D6"
-			(at 71.4375 99.06 0)
+			(at 56.1975 107.95 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -3471,7 +3583,7 @@
 			)
 		)
 		(property "Value" "SS34"
-			(at 71.4375 101.6 0)
+			(at 56.1975 110.49 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -3481,7 +3593,7 @@
 			)
 		)
 		(property "Footprint" "Diode_SMD:D_SMA"
-			(at 71.12 100.965 0)
+			(at 55.88 109.855 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3492,7 +3604,7 @@
 			)
 		)
 		(property "Datasheet" "https://www.vishay.com/docs/88751/ss32.pdf"
-			(at 71.12 105.41 0)
+			(at 55.88 114.3 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -3503,7 +3615,7 @@
 			)
 		)
 		(property "Description" "40V 3A Schottky Diode, SMA"
-			(at 71.12 105.41 0)
+			(at 55.88 114.3 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4033,7 +4145,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "100k"
+		(property "Value" "110k"
 			(at 172.72 104.1399 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4331,7 +4443,7 @@
 	)
 	(symbol
 		(lib_id "power:PWR_FLAG")
-		(at 254 90.17 0)
+		(at 241.3 90.17 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -4342,7 +4454,7 @@
 		(fields_autoplaced yes)
 		(uuid "fb288143-4161-4356-a6d0-8665d8904135")
 		(property "Reference" "#FLG03"
-			(at 254 88.265 0)
+			(at 241.3 88.265 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4353,7 +4465,7 @@
 			)
 		)
 		(property "Value" "PWR_FLAG"
-			(at 254 85.09 0)
+			(at 241.3 85.09 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -4363,7 +4475,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 254 90.17 0)
+			(at 241.3 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4374,7 +4486,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 254 90.17 0)
+			(at 241.3 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -4385,7 +4497,7 @@
 			)
 		)
 		(property "Description" "Special symbol for telling ERC where power comes from"
-			(at 254 90.17 0)
+			(at 241.3 90.17 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
