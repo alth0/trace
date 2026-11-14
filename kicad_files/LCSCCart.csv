@@ -1,0 +1,13 @@
+﻿Index,LCSC#,MPN,Manufacturer,Package,Customer #,Description,RoHS,Quantity,MOQ,Multiple,Unit Price($),Extended Price($),Product Link
+1,C8678,SS34,MDD(Microdiode Semiconductor),SMA(DO-214AC),,Diode Independent 40V 3A Surface Mount SMA(DO-214AC),yes,20,20,20,0.0354,0.71,https://www.lcsc.com/product-detail/C8678.html
+2,C15771,"PESD1CAN,215",Nexperia,SOT-23,,70VC Clamp 3A@8/20us Ipp ESD DIODE SOT-23,yes,10,5,5,0.0818,0.82,https://www.lcsc.com/product-detail/C15771.html
+3,C7542958,1206L100/30NR,LUTE,1206,,Polymeric PTC Resettable Fuse 30V 1A Surface Mount 1206,yes,5,5,5,0.0794,0.40,https://www.lcsc.com/product-detail/C7542958.html
+4,C51118,AP2112K-3.3TRG1,DIODES,SOT-25-5,,"3.3V Positive Fixed SOT-25-5 Voltage Regulators - Linear, Low Drop Out (LDO) Regulators RoHS",yes,5,5,5,0.1683,0.84,https://www.lcsc.com/product-detail/C51118.html
+5,C311983,TPS54302DDCR,TI,TSOT-23-6,,Buck Switching Regulator IC Adjustable 1 Output 3A TSOT-23-6,yes,5,5,5,0.2520,1.26,https://www.lcsc.com/product-detail/C311983.html
+6,C2862740,TPS7A2033PDBVR,TI,SOT-23-5,,Linear Voltage Regulator IC Positive Fixed 1 Output 300mA SOT-23-5,yes,5,5,5,0.2042,1.02,https://www.lcsc.com/product-detail/C2862740.html
+7,-,BMI270,Bosch,-,,-,-,7,1,1,1.3142,9.20,-
+8,-,SN65HVD230DR,TI,-,,-,-,5,1,1,0.3688,1.84,-
+9,C2907221,FRC0805F1103TS,FOJAN,0805,,110kΩ ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0027,0.27,https://www.lcsc.com/product-detail/C2907221.html
+10,C274912,RC0805FR-0713K3L,YAGEO,0805,,125mW 13.3kΩ 150V Thick Film Resistor ±100ppm/℃ ±1% 0805 Chip Resistor - Surface Mount RoHS,yes,100,100,100,0.0074,0.74,https://www.lcsc.com/product-detail/C274912.html
+11,C5289356,XRNR4030-10uH/M,XR,"SMD,4x4mm",,"1.5A 10uH ±20% 100mΩ 1.95A Magnetic Shielded Inductor SMD,4x4mm Fixed Inductors ",yes,10,10,10,0.0414,0.41,https://www.lcsc.com/product-detail/C5289356.html
+12,C78809,SMBJ15CA,Littelfuse,DO-214AA,,24.4VC Clamp 24.6A Ipp TVS DIODE DO-214AA,yes,5,5,5,0.1630,0.82,https://www.lcsc.com/product-detail/C78809.html
