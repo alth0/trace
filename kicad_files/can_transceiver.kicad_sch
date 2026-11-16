@@ -1701,6 +1701,46 @@
 			(embedded_fonts no)
 		)
 	)
+	(text "CAN termination jumper (120Ω)"
+		(exclude_from_sim no)
+		(at 151.638 62.23 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "231918d0-0b04-4daf-9d46-597ff4a0d13e")
+	)
+	(text "CAN ESD protection"
+		(exclude_from_sim no)
+		(at 176.276 90.678 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "78622148-1bb4-42ef-a4a8-74252b43ca1d")
+	)
+	(text "MOLEX connector (to MT)"
+		(exclude_from_sim no)
+		(at 176.022 117.094 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "cc6b346d-4dc9-4f43-a7cf-ebcf09516c9c")
+	)
+	(text "CAN Transceiver"
+		(exclude_from_sim no)
+		(at 98.044 84.836 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "ec5352df-bb1c-4863-8fff-80cd0b17f342")
+	)
 	(junction
 		(at 120.65 95.25)
 		(diameter 0)

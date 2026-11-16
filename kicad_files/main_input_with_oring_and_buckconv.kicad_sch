@@ -1492,6 +1492,26 @@
 			(embedded_fonts no)
 		)
 	)
+	(text "Diode ORing and Vdiv"
+		(exclude_from_sim no)
+		(at 56.134 59.182 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "00f125ef-03ef-4ad9-b1bf-71906402ec00")
+	)
+	(text "Buck converter (5v5 out)"
+		(exclude_from_sim no)
+		(at 195.834 66.04 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "b8576184-b6fb-4f0a-bc04-322591421da8")
+	)
 	(junction
 		(at 170.18 106.68)
 		(diameter 0)

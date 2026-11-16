@@ -966,6 +966,26 @@
 			(embedded_fonts no)
 		)
 	)
+	(text "IMU LDO"
+		(exclude_from_sim no)
+		(at 41.91 78.74 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "719a6e05-f1da-42b1-a466-4aed75a91ba4")
+	)
+	(text "IMU (BMI270)"
+		(exclude_from_sim no)
+		(at 175.006 75.184 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "b0a3cc4c-c0e0-4403-a6b8-ec0b387c789c")
+	)
 	(junction
 		(at 234.95 91.44)
 		(diameter 0)
