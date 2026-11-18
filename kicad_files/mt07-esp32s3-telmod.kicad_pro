@@ -78,18 +78,6 @@
       ],
       "drc_exclusions": [
         [
-          "lib_footprint_mismatch|143262500|68245000|0d70aeff-163d-4981-8f0c-65f1d51ebe02|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
-          "lib_footprint_mismatch|155817500|117892500|dbf8413d-0b04-4d11-adf2-e1628f1a9135|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
-          "lib_footprint_mismatch|163200000|65215000|deec249b-9be7-46d1-b4ef-cdcfbbaf9a1c|00000000-0000-0000-0000-000000000000",
-          ""
-        ],
-        [
           "silk_edge_clearance|137930000|54900000|c87860bb-6031-4815-a54c-be4a54d55e3c|e219decd-72ff-4ac3-bd8a-6f9a7ff6062e",
           ""
         ],
@@ -128,7 +116,7 @@
         "items_not_allowed": "error",
         "length_out_of_range": "error",
         "lib_footprint_issues": "warning",
-        "lib_footprint_mismatch": "warning",
+        "lib_footprint_mismatch": "ignore",
         "malformed_courtyard": "error",
         "microvia_drill_out_of_range": "error",
         "mirrored_text_on_front_layer": "warning",
