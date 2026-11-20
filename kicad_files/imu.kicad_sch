@@ -1418,7 +1418,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "044e59b0-f0a5-4531-9b51-9bebf8906a11")
-		(property "Reference" "C20"
+		(property "Reference" "C21"
 			(at 223.52 83.8199 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1482,7 +1482,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "C20")
+					(reference "C21")
 					(unit 1)
 				)
 			)
@@ -1500,7 +1500,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "08649b59-dffe-4c4d-8459-e6a8a9a330f7")
-		(property "Reference" "C22"
+		(property "Reference" "C23"
 			(at 238.76 93.9799 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1564,7 +1564,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "C22")
+					(reference "C23")
 					(unit 1)
 				)
 			)
@@ -1582,7 +1582,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "09f43773-11e3-4e6f-945c-124cc84bd08b")
-		(property "Reference" "C18"
+		(property "Reference" "C19"
 			(at 104.14 97.7899 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1646,7 +1646,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "C18")
+					(reference "C19")
 					(unit 1)
 				)
 			)
@@ -1664,7 +1664,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "0e2519db-dfd3-4b3b-8b56-88ee68aecfe3")
-		(property "Reference" "C19"
+		(property "Reference" "C20"
 			(at 119.38 97.7899 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1728,7 +1728,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "C19")
+					(reference "C20")
 					(unit 1)
 				)
 			)
@@ -1746,7 +1746,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "38471ace-5ce8-416f-97d5-8c8bcccfb650")
-		(property "Reference" "#PWR027"
+		(property "Reference" "#PWR029"
 			(at 219.71 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -1806,7 +1806,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "#PWR027")
+					(reference "#PWR029")
 					(unit 1)
 				)
 			)
@@ -1824,7 +1824,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "3b13bc71-f4e0-4420-8c2d-febc1fd764c4")
-		(property "Reference" "#PWR022"
+		(property "Reference" "#PWR024"
 			(at 95.25 111.76 0)
 			(hide yes)
 			(show_name no)
@@ -1884,7 +1884,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "#PWR022")
+					(reference "#PWR024")
 					(unit 1)
 				)
 			)
@@ -1902,7 +1902,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "5a5fe949-5d3f-46c1-96c2-2d968f38a62c")
-		(property "Reference" "C17"
+		(property "Reference" "C18"
 			(at 59.69 90.1699 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -1966,7 +1966,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "C17")
+					(reference "C18")
 					(unit 1)
 				)
 			)
@@ -1984,7 +1984,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "5dc4d638-5d33-4fe4-a811-779d5fe4d137")
-		(property "Reference" "C21"
+		(property "Reference" "C22"
 			(at 223.52 93.9799 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2048,7 +2048,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "C21")
+					(reference "C22")
 					(unit 1)
 				)
 			)
@@ -2066,7 +2066,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "6af223bb-f3e7-44fa-847a-e2c37baa1bdc")
-		(property "Reference" "#PWR028"
+		(property "Reference" "#PWR030"
 			(at 234.95 105.41 0)
 			(hide yes)
 			(show_name no)
@@ -2126,7 +2126,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "#PWR028")
+					(reference "#PWR030")
 					(unit 1)
 				)
 			)
@@ -2144,7 +2144,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "6d0bcf9c-f9ff-4059-a132-4850c03394b7")
-		(property "Reference" "#PWR021"
+		(property "Reference" "#PWR023"
 			(at 55.88 81.28 0)
 			(hide yes)
 			(show_name no)
@@ -2204,7 +2204,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "#PWR021")
+					(reference "#PWR023")
 					(unit 1)
 				)
 			)
@@ -2222,7 +2222,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "7b1003a2-3c57-4d13-9cb9-635049446597")
-		(property "Reference" "#PWR024"
+		(property "Reference" "#PWR026"
 			(at 115.57 109.22 0)
 			(hide yes)
 			(show_name no)
@@ -2282,7 +2282,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "#PWR024")
+					(reference "#PWR026")
 					(unit 1)
 				)
 			)
@@ -2300,7 +2300,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "9354a420-de8a-4f5a-9d67-89d23336e526")
-		(property "Reference" "#PWR026"
+		(property "Reference" "#PWR028"
 			(at 219.71 74.93 0)
 			(hide yes)
 			(show_name no)
@@ -2360,7 +2360,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "#PWR026")
+					(reference "#PWR028")
 					(unit 1)
 				)
 			)
@@ -2592,7 +2592,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "a1687a44-f064-413f-847d-f31267af1288")
-		(property "Reference" "#PWR025"
+		(property "Reference" "#PWR027"
 			(at 215.9 130.81 0)
 			(hide yes)
 			(show_name no)
@@ -2653,7 +2653,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "#PWR025")
+					(reference "#PWR027")
 					(unit 1)
 				)
 			)
@@ -2671,7 +2671,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "b323653c-5e85-4160-8fd7-2481053ed84d")
-		(property "Reference" "#PWR023"
+		(property "Reference" "#PWR025"
 			(at 100.33 109.22 0)
 			(hide yes)
 			(show_name no)
@@ -2731,7 +2731,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/22cdfdd8-b496-4be0-99f0-a4295572c7bf"
-					(reference "#PWR023")
+					(reference "#PWR025")
 					(unit 1)
 				)
 			)

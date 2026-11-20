@@ -3621,6 +3621,16 @@
 		)
 		(uuid "018e60e2-e4ff-4350-99e5-9e4376c4f237")
 	)
+	(text "FUNC"
+		(exclude_from_sim no)
+		(at 130.81 162.814 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "094dcf38-fd9e-41bf-8f04-5209e3db70cc")
+	)
 	(text "Power LED"
 		(exclude_from_sim no)
 		(at 146.05 139.7 0)
@@ -3758,6 +3768,12 @@
 		(uuid "4bb5da0c-013d-47ce-82c5-0c87cd6104f0")
 	)
 	(junction
+		(at 143.51 186.69)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "508c449b-f7a9-4385-a76f-1df3896784dc")
+	)
+	(junction
 		(at 91.44 139.7)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -3792,6 +3808,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "83d3a5a8-970d-433d-9ead-cc514d1eef49")
+	)
+	(junction
+		(at 143.51 172.72)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "85392dfd-f6cd-4eac-bb21-b8e9e988f6e3")
 	)
 	(junction
 		(at 27.94 138.43)
@@ -3946,10 +3968,6 @@
 		(uuid "c31f0b7b-91a6-4eff-b644-ed3e71022df7")
 	)
 	(no_connect
-		(at 207.01 99.06)
-		(uuid "c488cc09-eb3b-4095-af46-22b46a72658a")
-	)
-	(no_connect
 		(at 237.49 78.74)
 		(uuid "cd080ae2-78f0-4b3c-9d4a-7cf16047705d")
 	)
@@ -3976,6 +3994,16 @@
 			(type default)
 		)
 		(uuid "01a0ebfa-e025-4d25-8c41-4bb02ca4f2c5")
+	)
+	(wire
+		(pts
+			(xy 143.51 172.72) (xy 143.51 176.53)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "054f8036-6652-4e5b-9612-2f44a2bd3dd3")
 	)
 	(wire
 		(pts
@@ -4309,6 +4337,26 @@
 	)
 	(wire
 		(pts
+			(xy 135.89 172.72) (xy 143.51 172.72)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "56db1f5c-9a66-4f8c-98d4-845930110f9d")
+	)
+	(wire
+		(pts
+			(xy 118.11 172.72) (xy 125.73 172.72)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "57ea41ad-3d84-4fd6-b0a1-18c8a8ba2c96")
+	)
+	(wire
+		(pts
 			(xy 124.46 91.44) (xy 118.11 91.44)
 		)
 		(stroke
@@ -4336,6 +4384,16 @@
 			(type default)
 		)
 		(uuid "5dde64b5-3e8a-400e-b856-8a0952f428dc")
+	)
+	(wire
+		(pts
+			(xy 143.51 187.96) (xy 143.51 186.69)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "6053cda0-f651-4156-9276-a2da3016c8a0")
 	)
 	(wire
 		(pts
@@ -4439,6 +4497,16 @@
 	)
 	(wire
 		(pts
+			(xy 143.51 157.48) (xy 146.05 157.48)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "739fe97c-3d9d-4487-afff-0f26e25c8252")
+	)
+	(wire
+		(pts
 			(xy 237.49 111.76) (xy 237.49 104.14)
 		)
 		(stroke
@@ -4489,6 +4557,16 @@
 	)
 	(wire
 		(pts
+			(xy 143.51 172.72) (xy 148.59 172.72)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7fbfd7ca-85b5-4765-8a1b-a30763bdbe3c")
+	)
+	(wire
+		(pts
 			(xy 46.99 40.64) (xy 50.8 40.64)
 		)
 		(stroke
@@ -4496,6 +4574,16 @@
 			(type default)
 		)
 		(uuid "81e93a5b-b4ba-4f0d-b221-3f22e9a016e8")
+	)
+	(wire
+		(pts
+			(xy 143.51 161.29) (xy 143.51 157.48)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "850f36da-08c0-48b4-8970-c31e1710229b")
 	)
 	(wire
 		(pts
@@ -4526,6 +4614,16 @@
 			(type default)
 		)
 		(uuid "895b6af5-8511-4e99-bef2-a92ccd4f28ec")
+	)
+	(wire
+		(pts
+			(xy 143.51 186.69) (xy 143.51 184.15)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8b404a59-d6d9-4e7c-86f3-768025f47180")
 	)
 	(wire
 		(pts
@@ -4679,6 +4777,16 @@
 	)
 	(wire
 		(pts
+			(xy 143.51 168.91) (xy 143.51 172.72)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a4b952df-26b6-410b-912e-5935485fbb39")
+	)
+	(wire
+		(pts
 			(xy 50.8 172.72) (xy 55.88 172.72)
 		)
 		(stroke
@@ -4706,6 +4814,16 @@
 			(type default)
 		)
 		(uuid "b309649e-8aa1-4e4b-ac4d-9cf1c3197347")
+	)
+	(wire
+		(pts
+			(xy 118.11 186.69) (xy 143.51 186.69)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b37c4b4f-1459-4b76-a1aa-7880929399d9")
 	)
 	(wire
 		(pts
@@ -4766,6 +4884,16 @@
 			(type default)
 		)
 		(uuid "c51b530e-7b39-42a5-ac65-6f1cc10c2387")
+	)
+	(wire
+		(pts
+			(xy 118.11 172.72) (xy 118.11 186.69)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c5750e2b-d655-442d-b086-845b5f32c2a1")
 	)
 	(wire
 		(pts
@@ -5055,6 +5183,30 @@
 			)
 		)
 	)
+	(global_label "3V3_ESP"
+		(shape input)
+		(at 146.05 157.48 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "0d91cd74-67d2-46ed-897e-56b278a7467a")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 157.1389 157.48 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+	)
 	(global_label "GPS_TX"
 		(shape input)
 		(at 237.49 60.96 0)
@@ -5172,6 +5324,30 @@
 					(size 1.27 1.27)
 				)
 				(justify right)
+			)
+		)
+	)
+	(global_label "B_FUNC"
+		(shape output)
+		(at 148.59 172.72 0)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "3e9bf589-e179-4a25-87d0-d232f3b0fa0a")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 158.8324 172.72 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
 			)
 		)
 	)
@@ -5340,6 +5516,30 @@
 					(size 1.27 1.27)
 				)
 				(justify left)
+			)
+		)
+	)
+	(global_label "B_FUNC"
+		(shape input)
+		(at 207.01 99.06 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "7184495b-7783-43a8-8dbc-bdb32bde7bd2")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 196.7676 99.06 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
 			)
 		)
 	)
@@ -6128,7 +6328,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "0cbfab05-2aee-4457-91f8-310901bc856d")
-		(property "Reference" "#PWR08"
+		(property "Reference" "#PWR09"
 			(at 237.49 129.54 0)
 			(hide yes)
 			(show_name no)
@@ -6189,7 +6389,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "#PWR08")
+					(reference "#PWR09")
 					(unit 1)
 				)
 			)
@@ -6207,7 +6407,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "0d9bb48f-e1ad-41aa-a1a1-18be4505a3f9")
-		(property "Reference" "#PWR034"
+		(property "Reference" "#PWR08"
 			(at 222.25 118.11 0)
 			(hide yes)
 			(show_name no)
@@ -6267,7 +6467,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "#PWR034")
+					(reference "#PWR08")
 					(unit 1)
 				)
 			)
@@ -6350,6 +6550,88 @@
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
 					(reference "C7")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 143.51 165.1 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "16dd274f-fc50-46e5-9cff-fd40242cb92e")
+		(property "Reference" "R6"
+			(at 146.05 163.8299 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "10k"
+			(at 146.05 166.3699 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 141.732 165.1 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 143.51 165.1 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 143.51 165.1 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "e9c5e524-c33d-47bf-99bb-1a73a3123e30")
+		)
+		(pin "2"
+			(uuid "80ac1f7a-9bbe-45e9-88c5-a54bfc421731")
+		)
+		(instances
+			(project "mt07-esp32s3-telmod"
+				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
+					(reference "R6")
 					(unit 1)
 				)
 			)
@@ -6542,7 +6824,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "394c5cfc-f9a6-4cc8-add2-498f72ac29dd")
-		(property "Reference" "C8"
+		(property "Reference" "C9"
 			(at 252.73 57.1499 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -6606,7 +6888,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "C8")
+					(reference "C9")
 					(unit 1)
 				)
 			)
@@ -7339,7 +7621,7 @@
 		(in_pos_files yes)
 		(dnp no)
 		(uuid "669d1eba-97cd-4966-9f6a-eccd10ff0850")
-		(property "Reference" "C9"
+		(property "Reference" "C10"
 			(at 271.78 57.1499 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7403,7 +7685,85 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "C9")
+					(reference "C10")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 143.51 187.96 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "720cfc62-3af0-4559-abe5-6a8c2be74ee8")
+		(property "Reference" "#PWR07"
+			(at 143.51 194.31 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "GND"
+			(at 143.51 193.04 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 143.51 187.96 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 143.51 187.96 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 143.51 187.96 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "f56c6915-e3e4-4db9-ae67-7e4a57a71831")
+		)
+		(instances
+			(project "mt07-esp32s3-telmod"
+				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
+					(reference "#PWR07")
 					(unit 1)
 				)
 			)
@@ -7421,7 +7781,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "76188866-611b-4c2f-b7e3-b6f129040681")
-		(property "Reference" "R6"
+		(property "Reference" "R7"
 			(at 256.54 71.1199 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -7485,7 +7845,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "R6")
+					(reference "R7")
 					(unit 1)
 				)
 			)
@@ -7752,7 +8112,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "8bd8c7f7-2af8-4fed-b68b-15699cf6856d")
-		(property "Reference" "#PWR010"
+		(property "Reference" "#PWR012"
 			(at 267.97 71.12 0)
 			(hide yes)
 			(show_name no)
@@ -7812,7 +8172,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "#PWR010")
+					(reference "#PWR012")
 					(unit 1)
 				)
 			)
@@ -8018,6 +8378,88 @@
 		)
 	)
 	(symbol
+		(lib_id "Device:C")
+		(at 143.51 180.34 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "92e6d6ce-b61c-4090-a414-e6162c8fc766")
+		(property "Reference" "C8"
+			(at 147.32 179.0699 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "0u1F"
+			(at 147.32 181.6099 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
+			(at 144.4752 184.15 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 143.51 180.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Unpolarized capacitor"
+			(at 143.51 180.34 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "19fbab93-467a-4c12-b835-07c4290a8296")
+		)
+		(pin "2"
+			(uuid "83600d62-a0c3-448e-8302-471b06e0acca")
+		)
+		(instances
+			(project "mt07-esp32s3-telmod"
+				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
+					(reference "C8")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Device:R")
 		(at 50.8 165.1 0)
 		(unit 1)
@@ -8111,7 +8553,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "a3522776-9885-4175-9e25-a17c521edc34")
-		(property "Reference" "#PWR035"
+		(property "Reference" "#PWR010"
 			(at 243.84 162.56 0)
 			(hide yes)
 			(show_name no)
@@ -8171,7 +8613,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "#PWR035")
+					(reference "#PWR010")
 					(unit 1)
 				)
 			)
@@ -8925,6 +9367,86 @@
 		)
 	)
 	(symbol
+		(lib_id "Switch:SW_Push")
+		(at 130.81 172.72 0)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "affda709-4b76-472a-9208-c11be7c3d2f9")
+		(property "Reference" "SW3"
+			(at 130.81 165.1 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "SW_Push"
+			(at 130.81 167.64 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "footprints_telmod:SW_Push_Alex_custom"
+			(at 130.81 167.64 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 130.81 167.64 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Push button switch, generic, two pins"
+			(at 130.81 172.72 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "1"
+			(uuid "adedb39a-1098-4996-aff1-c3a28bb216ec")
+		)
+		(pin "2"
+			(uuid "faddd38e-f0a8-4664-a558-7b0e6a342ea5")
+		)
+		(instances
+			(project "mt07-esp32s3-telmod"
+				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
+					(reference "SW3")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Connector:Conn_01x05_Pin")
 		(at 248.92 151.13 180)
 		(unit 1)
@@ -9419,7 +9941,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "e6ee4415-64c9-4ee9-8f59-df4cca74a35d")
-		(property "Reference" "#PWR09"
+		(property "Reference" "#PWR011"
 			(at 254 92.71 0)
 			(hide yes)
 			(show_name no)
@@ -9479,7 +10001,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "#PWR09")
+					(reference "#PWR011")
 					(unit 1)
 				)
 			)
