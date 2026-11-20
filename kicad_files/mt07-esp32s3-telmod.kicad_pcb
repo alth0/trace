@@ -3404,7 +3404,7 @@
 		(descr "Through hole straight pin header, 1x03, 2.54mm pitch, single row")
 		(tags "Through hole pin header THT 1x03 2.54mm single row")
 		(property "Reference" "TERM1"
-			(at 0 -2.38 270)
+			(at -2.5 2.54 0)
 			(layer "F.SilkS")
 			(uuid "ecc0f678-7851-4536-ade3-9380a61650b8")
 			(effects
@@ -14453,6 +14453,16 @@
 			)
 		)
 	)
+	(gr_line
+		(start 135.1 105.225)
+		(end 135.1 100.975)
+		(stroke
+			(width 0.1)
+			(type default)
+		)
+		(layer "F.SilkS")
+		(uuid "0fe4876b-7cf8-41b9-8dcd-cf94c472d871")
+	)
 	(gr_rect
 		(start 139.6 116.4)
 		(end 146.8 123.6)
@@ -16183,8 +16193,20 @@
 			)
 		)
 	)
-	(gr_text "ESP32-S3		2026\nMotorcycle CAN\nTelemetry Module\nalexandros@theiakos.com"
-		(at 178.7 97.4 90)
+	(gr_text "3V3\n"
+		(at 135.4 101.625 270)
+		(layer "F.SilkS")
+		(uuid "e9037799-c5a9-47af-8779-daa6e3b926bd")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+			(justify left bottom)
+		)
+	)
+	(gr_text "ESP32-S3\nMotorcycle telemetry module\n2026 alexandros@theiakos.com"
+		(at 179.4 106.2 90)
 		(layer "B.SilkS")
 		(uuid "9f0a4444-e8e2-4952-9340-3d26cdf8ea94")
 		(effects
@@ -16192,7 +16214,7 @@
 				(size 1 1)
 				(thickness 0.15)
 			)
-			(justify left mirror)
+			(justify mirror)
 		)
 	)
 	(barcode
@@ -20049,20 +20071,12 @@
 		(uuid "8c3ea19b-b781-444d-a014-d90b26ac5c71")
 	)
 	(segment
-		(start 152.8 60.4)
-		(end 152.7 60.5)
+		(start 152.8 60.39)
+		(end 152.8 64.3)
 		(width 0.25)
 		(layer "B.Cu")
 		(net "CAN_TX")
-		(uuid "11215208-f154-4f36-a8a3-c2d08a14163b")
-	)
-	(segment
-		(start 152.7 64.4)
-		(end 151.75 65.35)
-		(width 0.25)
-		(layer "B.Cu")
-		(net "CAN_TX")
-		(uuid "5008a471-093a-472c-8176-1b918265824a")
+		(uuid "4907d7dd-4b41-48ec-9dad-c4e5cad3526c")
 	)
 	(segment
 		(start 151.75 65.35)
@@ -20070,23 +20084,15 @@
 		(width 0.25)
 		(layer "B.Cu")
 		(net "CAN_TX")
-		(uuid "522b1fed-3132-4271-a91d-803a02e86947")
+		(uuid "6fc76989-72aa-4ed4-b968-3d76e639a90a")
 	)
 	(segment
-		(start 152.7 60.5)
-		(end 152.7 64.4)
+		(start 152.8 64.3)
+		(end 151.75 65.35)
 		(width 0.25)
 		(layer "B.Cu")
 		(net "CAN_TX")
-		(uuid "95aeffe5-4614-4168-b940-0f7afc85fbe9")
-	)
-	(segment
-		(start 152.8 60.39)
-		(end 152.8 60.4)
-		(width 0.25)
-		(layer "B.Cu")
-		(net "CAN_TX")
-		(uuid "e67bf044-849a-4c4b-99e8-c820ce646121")
+		(uuid "9ebc3a35-5c1d-4a32-9b12-566f187c2ab6")
 	)
 	(segment
 		(start 155.8 61.6)
@@ -20201,28 +20207,12 @@
 		(uuid "837def45-64d9-4a32-8abb-1f0f1d78ba6d")
 	)
 	(segment
-		(start 153.5 64.6)
-		(end 152.6 65.5)
-		(width 0.25)
-		(layer "B.Cu")
-		(net "CAN_RX")
-		(uuid "0996a396-34f1-4091-9788-03a295d3c308")
-	)
-	(segment
 		(start 155.8 61.6)
 		(end 155.8 63.8)
 		(width 0.25)
 		(layer "B.Cu")
 		(net "CAN_RX")
-		(uuid "4c7532d9-540e-4349-8e5d-a4637e84de17")
-	)
-	(segment
-		(start 155 64.6)
-		(end 153.5 64.6)
-		(width 0.25)
-		(layer "B.Cu")
-		(net "CAN_RX")
-		(uuid "6a302643-34f3-4cfc-9b90-a32422589eab")
+		(uuid "1ca283e4-e764-48c8-b26d-54f936b6d1f0")
 	)
 	(segment
 		(start 152.6 65.5)
@@ -20230,7 +20220,7 @@
 		(width 0.25)
 		(layer "B.Cu")
 		(net "CAN_RX")
-		(uuid "6a4b1b49-2052-4601-a51c-ae09f0f3e6c5")
+		(uuid "55b695aa-45ef-4646-9bef-933a7c27be15")
 	)
 	(segment
 		(start 153.25 69.45)
@@ -20238,15 +20228,31 @@
 		(width 0.25)
 		(layer "B.Cu")
 		(net "CAN_RX")
-		(uuid "737b29b7-67e7-4cbc-a583-cc2194ceafbf")
+		(uuid "62f13ce7-65f7-4e8c-9196-3cbdfec28b34")
 	)
 	(segment
-		(start 155.8 63.8)
-		(end 155 64.6)
+		(start 155.1 64.5)
+		(end 153.6 64.5)
 		(width 0.25)
 		(layer "B.Cu")
 		(net "CAN_RX")
-		(uuid "a3a9065b-de27-42a7-8ba2-b508179ea61d")
+		(uuid "cb97c8be-99b4-4b7d-a77c-349b80a29026")
+	)
+	(segment
+		(start 153.6 64.5)
+		(end 152.6 65.5)
+		(width 0.25)
+		(layer "B.Cu")
+		(net "CAN_RX")
+		(uuid "d35508ba-1527-4be4-a2a2-96c4e4d56acc")
+	)
+	(segment
+		(start 155.8 63.8)
+		(end 155.1 64.5)
+		(width 0.25)
+		(layer "B.Cu")
+		(net "CAN_RX")
+		(uuid "e9224ed9-6909-4912-a73d-fbcd918bb1b2")
 	)
 	(segment
 		(start 152.6 68.8)
@@ -20254,7 +20260,7 @@
 		(width 0.25)
 		(layer "B.Cu")
 		(net "CAN_RX")
-		(uuid "aac54fe1-8cbe-49d1-80b9-09b2b6bacc02")
+		(uuid "f68f7471-63b5-4eee-9faf-95cd1efc3984")
 	)
 	(segment
 		(start 154.45 68.01)
@@ -22208,6 +22214,14 @@
 				(xy 151.5 111.977648) (xy 151.5 110.6) (xy 153.2 110.6) (xy 153.2 110.25) (xy 160.375336 110.25)
 			)
 		)
+	)
+	(group ""
+		(uuid "38626626-4cb8-4fb6-8e23-48ab9b78b784")
+		(members "b94dfe6f-6eea-483e-8041-5e6792c44c8a" "c1f89b7b-7c93-4fcf-a939-a840cdc065fb")
+	)
+	(group ""
+		(uuid "9b0fc78d-7cae-4349-a198-de5a4a898717")
+		(members "0fe4876b-7cf8-41b9-8dcd-cf94c472d871" "e9037799-c5a9-47af-8779-daa6e3b926bd")
 	)
 	(group ""
 		(uuid "9cac8f6a-706c-49f7-96a4-c09575d12a90")
