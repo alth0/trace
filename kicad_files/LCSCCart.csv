@@ -8,7 +8,7 @@
 7,C2907221,FRC0805F1103TS,FOJAN,0805,,110kΩ ±1% 125mW 0805 Thick Film Resistor,yes,200,100,100,0.0025,0.50,https://www.lcsc.com/product-detail/C2907221.html
 8,C274912,RC0805FR-0713K3L,YAGEO,0805,,125mW 13.3kΩ 150V Thick Film Resistor ±100ppm/℃ ±1% 0805 Chip Resistor - Surface Mount RoHS,yes,100,100,100,0.0074,0.74,https://www.lcsc.com/product-detail/C274912.html
 9,C5289356,XRNR4030-10uH/M,XR,"SMD,4x4mm",,"1.5A 10uH ±20% 100mΩ 1.95A Magnetic Shielded Inductor SMD,4x4mm Fixed Inductors ",yes,10,10,10,0.0414,0.41,https://www.lcsc.com/product-detail/C5289356.html
-10,C122413,430450400,MOLEX,"Through Hole,Right Angle,P=3mm",,Connector Header 4 position 3mm Pitch 8.5A Right Angle -40℃~+105℃,yes,6,6,6,0.3454,2.07,https://www.lcsc.com/product-detail/C122413.html
+10,C122413,430450400,MOLEX,"Through Hole,Right Angle,P=3mm",,Connector Header 4 position 3mm Pitch 8.5A Right Angle -40℃~+105℃,yes,6,6,6,0.3402,2.04,https://www.lcsc.com/product-detail/C122413.html
 11,C122417,430250400,MOLEX,P=3mm,,Connector Housing 4 Position 3mm Pitch Dual Row Micro-Fit(MX 3.0) Series -40℃~+105℃,yes,5,5,5,0.0983,0.49,https://www.lcsc.com/product-detail/C122417.html
 12,C259786,430300001,MOLEX,-,,Connector Terminal Micro-Fit(MX 3.0) Tin 20~24 AWG Crimp,yes,100,100,100,0.0152,1.52,https://www.lcsc.com/product-detail/C259786.html
 13,C2689176,F254D-02-065-PT-B,XFCN,P=2.54mm,,"Capped 2.54mm P=2.54mm Shunts, Jumpers ",yes,50,50,50,0.0166,0.83,https://www.lcsc.com/product-detail/C2689176.html
@@ -26,3 +26,9 @@
 25,C2907224,FRC0805F1200TS,FOJAN,0805,,120Ω ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0025,0.25,https://www.lcsc.com/product-detail/C2907224.html
 26,C2836813,BMI270,Bosch,LGA-14(2.5x3),,LGA-14(2.5x3) IMUs (Inertial Measurement Units) RoHS,yes,3,1,1,2.3981,7.19,https://www.lcsc.com/product-detail/C2836813.html
 27,C12084,SN65HVD230DR,TI,SOIC-8,,"3V~3.6V CAN Transceiver 1Mbps SOIC-8 Drivers, Receivers, Transceivers RoHS",yes,5,1,1,0.5719,2.86,https://www.lcsc.com/product-detail/C12084.html
+28,C144395,B4B-XH-A(LF)(SN),JST,"Through Hole,P=2.5mm",,Connector Header 4 position 2.5mm Pitch 3A Through Hole -25℃~+85℃,yes,10,10,10,0.0539,0.54,https://www.lcsc.com/product-detail/C144395.html
+29,C157991,B5B-XH-A(LF)(SN),JST,"Through Hole,P=2.5mm",,Connector Header 5 position 2.5mm Pitch 3A Through Hole -25℃~+85℃,yes,10,5,5,0.0910,0.91,https://www.lcsc.com/product-detail/C157991.html
+30,C144403,XHP-4,JST,P=2.5mm,,Connector Housing 4 Position 2.5mm Pitch Single Row XH Series PA6 -25℃~+85℃,yes,20,20,20,0.0241,0.48,https://www.lcsc.com/product-detail/C144403.html
+31,C144404,XHP-5,JST,P=2.5mm,,Connector Housing 5 Position 2.5mm Pitch Single Row XH Series PA6 -25℃~+85℃,yes,20,20,20,0.0258,0.52,https://www.lcsc.com/product-detail/C144404.html
+32,C140573,SXH-001T-P0.6,JST,-,,Connector Terminal XH Tin 22~28 AWG Crimp,yes,100,100,100,0.0125,1.25,https://www.lcsc.com/product-detail/C140573.html
+33,C22467629,AIWF017,MyAntenna,-,,RF ANTENNA Wi-Fi,yes,5,1,1,0.3115,1.56,https://www.lcsc.com/product-detail/C22467629.html
