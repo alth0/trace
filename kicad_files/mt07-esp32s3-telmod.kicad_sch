@@ -6977,7 +6977,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 50.8 180.34 0)
+		(at 50.8 180.34 180)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -6995,7 +6995,7 @@
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
+				(justify right)
 			)
 		)
 		(property "Value" "0u1F"
@@ -7006,11 +7006,11 @@
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
+				(justify right)
 			)
 		)
 		(property "Footprint" "Capacitor_SMD:C_0805_2012Metric_Pad1.18x1.45mm_HandSolder"
-			(at 51.7652 184.15 0)
+			(at 49.8348 176.53 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
