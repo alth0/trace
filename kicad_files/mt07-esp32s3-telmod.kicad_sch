@@ -3653,7 +3653,7 @@
 	)
 	(text "3.3V Rail Regulator"
 		(exclude_from_sim no)
-		(at 35.814 112.014 0)
+		(at 34.798 112.014 0)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -3681,7 +3681,7 @@
 		)
 		(uuid "862a0a54-f47e-4926-bf15-2cba4e92c3a6")
 	)
-	(text "RESET & BOOT Pushbuttons"
+	(text "RESET, BOOT and FUNC Pushbuttons"
 		(exclude_from_sim no)
 		(at 36.068 150.876 0)
 		(effects
@@ -8859,7 +8859,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "a66e0025-0e5a-4413-bc25-751ab62bbf60")
-		(property "Reference" "U2"
+		(property "Reference" "U1"
 			(at 222.25 40.64 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9183,7 +9183,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "U2")
+					(reference "U1")
 					(unit 1)
 				)
 			)
@@ -9201,7 +9201,7 @@
 		(dnp no)
 		(fields_autoplaced yes)
 		(uuid "a9ea6d53-1024-4b2c-973d-699789ec4f22")
-		(property "Reference" "U1"
+		(property "Reference" "U2"
 			(at 78.74 115.57 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -9272,7 +9272,7 @@
 		(instances
 			(project "mt07-esp32s3-telmod"
 				(path "/41541468-cbf2-4a96-8e06-9f9cfa3ab879"
-					(reference "U1")
+					(reference "U2")
 					(unit 1)
 				)
 			)
