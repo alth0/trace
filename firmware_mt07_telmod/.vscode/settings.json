@@ -24,5 +24,6 @@
     "--background-index",
     "--query-driver=**",
     "--compile-commands-dir=c:\\Users\\Alex\\Desktop\\mt07-esp32s3-telmod\\firmware_mt07_telmod\\build"
-  ]
+  ],
+  "idf.currentSetup": "C:\\esp\\v6.1.1\\esp-idf"
 }
