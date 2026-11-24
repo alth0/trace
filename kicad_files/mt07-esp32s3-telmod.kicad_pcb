@@ -480,7 +480,7 @@
 		(descr "Resistor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC-7351 nominal with elongated pad for handsoldering. (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
 		(tags "resistor handsolder")
 		(property "Reference" "R2"
-			(at 0 1.5 90)
+			(at 0 1.55 90)
 			(layer "F.SilkS")
 			(uuid "cc50c613-27b2-4943-8731-50cf999f3ff9")
 			(effects
@@ -3459,7 +3459,7 @@
 		(descr "Diode SMD 0201 (0603 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: https://www.vishay.com/docs/20052/crcw0201e3.pdf)")
 		(tags "diode handsolder")
 		(property "Reference" "D3"
-			(at 0 -1.05 90)
+			(at 0 -1 90)
 			(layer "F.SilkS")
 			(uuid "d11a3999-cd6f-4426-a66f-6b98a5114b2f")
 			(effects
@@ -19830,14 +19830,6 @@
 		(uuid "e4f7c42d-a422-433d-bfff-88b8d64db006")
 	)
 	(segment
-		(start 140.25 63.5)
-		(end 139.35 64.4)
-		(width 0.5)
-		(layer "F.Cu")
-		(net "USB_VBUS")
-		(uuid "010323ac-4701-4b4a-b94b-fdc404e21614")
-	)
-	(segment
 		(start 138.25 65.5)
 		(end 138 65.5)
 		(width 0.5)
@@ -19846,12 +19838,28 @@
 		(uuid "3d4b1cd6-f0cc-4fab-8256-8986c3377bf2")
 	)
 	(segment
+		(start 140.18 61.495)
+		(end 140.18 63.57)
+		(width 0.5)
+		(layer "F.Cu")
+		(net "USB_VBUS")
+		(uuid "54ced3bb-b1c7-4f57-895c-b533176a7954")
+	)
+	(segment
 		(start 147.795 97)
 		(end 147.825 96.97)
 		(width 0.6)
 		(layer "F.Cu")
 		(net "USB_VBUS")
 		(uuid "6f818499-c165-45cc-9b8f-612815899fc2")
+	)
+	(segment
+		(start 140.18 63.57)
+		(end 139.35 64.4)
+		(width 0.5)
+		(layer "F.Cu")
+		(net "USB_VBUS")
+		(uuid "7ca59614-d30a-48c3-bdc4-0e7aacdbf901")
 	)
 	(segment
 		(start 136 65.5)
@@ -19886,28 +19894,12 @@
 		(uuid "b79677e1-c380-47a2-a257-7c8545a75d58")
 	)
 	(segment
-		(start 140.18 61.495)
-		(end 140.25 61.565)
-		(width 0.5)
-		(layer "F.Cu")
-		(net "USB_VBUS")
-		(uuid "c3a33f32-c90e-4314-900d-d29b56251660")
-	)
-	(segment
 		(start 135.7125 64.2)
 		(end 135.45 63.9375)
 		(width 0.25)
 		(layer "F.Cu")
 		(net "USB_VBUS")
 		(uuid "c40ee61f-c982-4a9c-9574-d0ebee01ee3c")
-	)
-	(segment
-		(start 140.25 61.565)
-		(end 140.25 63.5)
-		(width 0.5)
-		(layer "F.Cu")
-		(net "USB_VBUS")
-		(uuid "cb489ff8-6217-4588-afe8-fafd060083ad")
 	)
 	(segment
 		(start 139.35 64.4)
