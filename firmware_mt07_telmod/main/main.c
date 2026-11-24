@@ -5,7 +5,8 @@
 #include "esp_log.h"
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
-#include "driver/twai.h"
+#include "esp_twai.h"
+#include "esp_twai_onchip.h"
 
 static const char *TAG = "HW_TEST";
 
@@ -49,8 +50,7 @@ void test_bmi270_imu(void) {
     spi_device_handle_t spi;
     ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &devcfg, &spi));
 
-    // Note: BMI270 boots in I2C mode and switches to SPI on the first CSB rising edge.
-    // Perform a dummy read first to switch interface to SPI.
+    // Dummy read to switch BMI270 from I2C mode to SPI mode on CSB rising edge
     uint8_t dummy_tx[3] = {BMI270_REG_CHIP_ID | 0x80, 0x00, 0x00};
     uint8_t dummy_rx[3] = {0};
     spi_transaction_t t_dummy = {
@@ -62,7 +62,6 @@ void test_bmi270_imu(void) {
     vTaskDelay(pdMS_TO_TICKS(10));
 
     // Actual CHIP_ID read: [Reg Address + Read Bit (0x80), Dummy Byte, Data Byte]
-    // BMI270 SPI reads require 1 dummy byte after the address!
     uint8_t tx_data[3] = {BMI270_REG_CHIP_ID | 0x80, 0x00, 0x00};
     uint8_t rx_data[3] = {0};
 
@@ -74,7 +73,7 @@ void test_bmi270_imu(void) {
 
     esp_err_t ret = spi_device_transmit(spi, &t);
     if (ret == ESP_OK) {
-        uint8_t chip_id = rx_data[2];
+        uint8_t chip_id = rx_data[2]; // Byte 0 = addr, Byte 1 = dummy, Byte 2 = CHIP_ID
         if (chip_id == BMI270_EXPECTED_ID) {
             ESP_LOGI(TAG, "BMI270 SUCCESS! Chip ID read: 0x%02X", chip_id);
         } else {
@@ -85,42 +84,47 @@ void test_bmi270_imu(void) {
     }
 }
 
-// --- 2. CAN Transceiver Test Function ---
+// --- 2. CAN Transceiver Test Function (New esp_twai API) ---
 void test_can_transceiver(void) {
     ESP_LOGI(TAG, "--- Initializing TWAI (CAN) for SN65HVD230 ---");
 
-    // Note: If testing without an external CAN node/ACK, change TWAI_MODE_NORMAL 
-    // to TWAI_MODE_NO_ACK so the controller doesn't throw a bus error waiting for an ACK.
-    twai_general_config_t g_config = TWAI_GENERAL_CONFIG_DEFAULT(CAN_TX_GPIO, CAN_RX_GPIO, TWAI_MODE_NO_ACK);
-    twai_timing_config_t t_config = TWAI_TIMING_CONFIG_500KBITS();
-    twai_filter_config_t f_config = TWAI_FILTER_CONFIG_ACCEPT_ALL();
+    twai_node_handle_t node_hdl = NULL;
 
-    if (twai_driver_install(&g_config, &t_config, &f_config) == ESP_OK) {
-        ESP_LOGI(TAG, "TWAI Driver installed");
-    } else {
-        ESP_LOGE(TAG, "Failed to install TWAI driver");
-        return;
-    }
-
-    if (twai_start() == ESP_OK) {
-        ESP_LOGI(TAG, "TWAI Driver started");
-    } else {
-        ESP_LOGE(TAG, "Failed to start TWAI driver");
-        return;
-    }
-
-    // Prepare a test message
-    twai_message_t message = {
-        .identifier = 0x123,
-        .data_length_code = 4,
-        .data = {0xDE, 0xAD, 0xBE, 0xEF},
+    twai_onchip_node_config_t node_config = {
+        .io_cfg = {
+            .tx = CAN_TX_GPIO,
+            .rx = CAN_RX_GPIO,
+            .quanta_clk_out = GPIO_NUM_NC,
+            .bus_off_indicator = GPIO_NUM_NC,
+        },
+        .bit_timing = {
+            .bitrate = 500000, // 500 kbps
+        },
+        .tx_queue_depth = 5,
+        .flags = {
+            // Enables single-node testing without requiring an external CAN ACK.
+            // Set to 0 when connecting to a live CAN bus with another node.
+            .enable_self_test = 1,
+        },
     };
 
-    // Transmit test message
-    if (twai_transmit(&message, pdMS_TO_TICKS(1000)) == ESP_OK) {
+    ESP_ERROR_CHECK(twai_new_node_onchip(&node_config, &node_hdl));
+    ESP_ERROR_CHECK(twai_node_enable(node_hdl));
+    ESP_LOGI(TAG, "TWAI Node created and enabled");
+
+    uint8_t payload[] = {0xDE, 0xAD, 0xBE, 0xEF};
+    twai_frame_t tx_frame = {
+        .header = {
+            .id = 0x123,
+        },
+        .buffer = payload,
+        .buffer_len = sizeof(payload),
+    };
+
+    if (twai_node_transmit(node_hdl, &tx_frame, 1000) == ESP_OK) {
         ESP_LOGI(TAG, "CAN Test Frame Transmitted (ID: 0x123)");
     } else {
-        ESP_LOGE(TAG, "Failed to queue CAN message for transmission");
+        ESP_LOGE(TAG, "Failed to transmit CAN frame");
     }
 }
 
