@@ -14,3 +14,7 @@ Custom ESP32-S3 telemetry and data logging PCB built for a 2025 Yamaha MT-07.
 - **Power:** 12V bike input with polyfuse, TVS protection, and a `TPS54302` buck converter. Diode-ORing allows simultaneous USB-C and bike power without backfeeding.
 - **Expansion:** 5-pin JST-XH header exposing `GND`, `IO6`, `IO7`, `5V`, and `3V3`
 - **Misc:** Native USB-C (flashing & debug console), onboard status LED, and `BOOT` / `RESET` / `FUNC` (programmable) buttons
+
+## Firmware
+
+- The current firmware state contains a basic IMU test and transmits a CAN frame to test transceiver functionality
