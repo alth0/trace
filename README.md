@@ -1,6 +1,6 @@
 # MT-07 Telemetry Logger
 
-<img width="716" height="882" alt="image" src="https://github.com/user-attachments/assets/61b7dc77-39fa-42b0-841a-6dbf153399a4" />
+<p align="center"><img width="358" height="441" alt="image" src="https://github.com/user-attachments/assets/61b7dc77-39fa-42b0-841a-6dbf153399a4" />
 
 
 Custom ESP32-S3 telemetry and data logging PCB built for a 2025 Yamaha MT-07.
