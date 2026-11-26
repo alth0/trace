@@ -14,6 +14,7 @@ fp-info-cache
 *.net
 *.cir
 *.raw
+.history/
 
 # ==========================================
 # Production directory (gerbers, etc.)
