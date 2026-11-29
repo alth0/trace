@@ -14647,7 +14647,7 @@
 		(property "Reference" "D8"
 			(at 0 -2.4 180)
 			(layer "F.SilkS")
-			(uuid "6822798c-9439-4a30-b52a-2b2dab816fb1")
+			(uuid "f4d3fb44-b7b4-464c-8a81-539bd40ee962")
 			(effects
 				(font
 					(size 1 1)
@@ -14659,7 +14659,7 @@
 			(at 0 2.4 180)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "0850cbd2-1669-4e67-95ce-476b886a781f")
+			(uuid "33464b94-161a-4ee8-8508-107d7bf823da")
 			(effects
 				(font
 					(size 1 1)
@@ -14671,7 +14671,7 @@
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "ece3dafb-10a0-4355-b386-6a55a21029b3")
+			(uuid "fd672309-182b-4731-b354-735ad9f9c535")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -14682,7 +14682,7 @@
 			(at 0 0 180)
 			(layer "F.Fab")
 			(hide yes)
-			(uuid "95e376ad-9e73-4058-b678-2c0f73c82c52")
+			(uuid "f7e832f7-815c-4414-a154-d2897078c1c3")
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -17266,6 +17266,14 @@
 		(uuid "4607698f-ea2f-4bc2-8e4d-05d9ea715d40")
 	)
 	(segment
+		(start 165.1375 113)
+		(end 166.4 113)
+		(width 0.6)
+		(layer "F.Cu")
+		(net "GND")
+		(uuid "4cd428fc-6cb0-41c7-96bf-07d5e8410a8e")
+	)
+	(segment
 		(start 179.7 106)
 		(end 179.7 107)
 		(width 0.25)
@@ -17464,14 +17472,6 @@
 		(layer "F.Cu")
 		(net "GND")
 		(uuid "c3af6a62-bb1e-4fc1-b767-84b27565e3c5")
-	)
-	(segment
-		(start 165.1375 113)
-		(end 166.4 113)
-		(width 0.6)
-		(layer "F.Cu")
-		(net "GND")
-		(uuid "cff02167-e652-4b9d-96b2-d81b948fa51a")
 	)
 	(segment
 		(start 164.3375 86.25)
