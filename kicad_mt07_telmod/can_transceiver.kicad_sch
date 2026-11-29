@@ -1747,6 +1747,12 @@
 		(color 0 0 0 0)
 		(uuid "821621df-1c60-42b2-9579-e439cda30833")
 	)
+	(junction
+		(at 45.72 60.96)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "bd8b3db7-f7c4-421c-a0be-d772c84600d0")
+	)
 	(no_connect
 		(at 52.07 58.42)
 		(uuid "d2b716a6-4aa9-4f0d-ac25-a10cea14500a")
@@ -1773,6 +1779,26 @@
 	)
 	(wire
 		(pts
+			(xy 45.72 67.31) (xy 45.72 60.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "03dedb69-1624-4ff7-ab16-a48fc52f1ccc")
+	)
+	(wire
+		(pts
+			(xy 45.72 60.96) (xy 52.07 60.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "2cee8348-fb61-474b-8aee-75930e2fdbd2")
+	)
+	(wire
+		(pts
 			(xy 76.2 55.88) (xy 72.39 55.88)
 		)
 		(stroke
@@ -1780,16 +1806,6 @@
 			(type default)
 		)
 		(uuid "3da9a67a-8e47-4a12-a62b-e755788aacf6")
-	)
-	(wire
-		(pts
-			(xy 46.99 60.96) (xy 52.07 60.96)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "4abd53b9-c23e-4c32-8fe0-ecbf486bcd98")
 	)
 	(wire
 		(pts
@@ -1810,6 +1826,26 @@
 			(type default)
 		)
 		(uuid "89afdd6d-0426-4ceb-a92d-40fa7f43f648")
+	)
+	(wire
+		(pts
+			(xy 31.75 60.96) (xy 34.29 60.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "959f9db5-303e-4acd-84c5-34c443d21fa5")
+	)
+	(wire
+		(pts
+			(xy 41.91 60.96) (xy 45.72 60.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a39bfb95-edd0-4744-9bd9-7ce2b064190a")
 	)
 	(wire
 		(pts
@@ -1855,7 +1891,7 @@
 			)
 		)
 	)
-	(global_label "CAN_H"
+	(global_label "CAN_P"
 		(shape input)
 		(at 76.2 55.88 0)
 		(fields_autoplaced yes)
@@ -1876,6 +1912,30 @@
 					(size 1.27 1.27)
 				)
 				(justify left)
+			)
+		)
+	)
+	(global_label "3V3_ESP"
+		(shape input)
+		(at 31.75 60.96 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "67286073-933c-4806-9da6-f63ad0f0929b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 20.6611 60.96 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
 			)
 		)
 	)
@@ -1903,7 +1963,7 @@
 			)
 		)
 	)
-	(global_label "CAN_L"
+	(global_label "CAN_N"
 		(shape input)
 		(at 76.2 58.42 0)
 		(fields_autoplaced yes)
@@ -1927,7 +1987,7 @@
 			)
 		)
 	)
-	(global_label "CAN_L"
+	(global_label "CAN_N"
 		(shape input)
 		(at 158.75 57.15 0)
 		(fields_autoplaced yes)
@@ -1951,7 +2011,7 @@
 			)
 		)
 	)
-	(global_label "CAN_H"
+	(global_label "CAN_P"
 		(shape input)
 		(at 224.79 48.26 180)
 		(fields_autoplaced yes)
@@ -1999,7 +2059,7 @@
 			)
 		)
 	)
-	(global_label "CAN_L"
+	(global_label "CAN_N"
 		(shape input)
 		(at 224.79 53.34 180)
 		(fields_autoplaced yes)
@@ -2023,7 +2083,7 @@
 			)
 		)
 	)
-	(global_label "CAN_H"
+	(global_label "CAN_P"
 		(shape input)
 		(at 133.35 57.15 180)
 		(fields_autoplaced yes)
@@ -2071,7 +2131,7 @@
 			)
 		)
 	)
-	(global_label "CAN_H"
+	(global_label "CAN_P"
 		(shape input)
 		(at 144.78 83.82 180)
 		(fields_autoplaced yes)
@@ -2095,7 +2155,7 @@
 			)
 		)
 	)
-	(global_label "CAN_L"
+	(global_label "CAN_N"
 		(shape input)
 		(at 144.78 81.28 180)
 		(fields_autoplaced yes)
@@ -2764,7 +2824,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 46.99 60.96 0)
+		(at 45.72 77.47 0)
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
@@ -2775,7 +2835,7 @@
 		(fields_autoplaced yes)
 		(uuid "80fb7e7c-39d0-4860-b3bf-22eacec3a3aa")
 		(property "Reference" "#PWR031"
-			(at 46.99 67.31 0)
+			(at 45.72 83.82 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2786,7 +2846,7 @@
 			)
 		)
 		(property "Value" "GND"
-			(at 46.99 66.04 0)
+			(at 45.72 82.55 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2796,7 +2856,7 @@
 			)
 		)
 		(property "Footprint" ""
-			(at 46.99 60.96 0)
+			(at 45.72 77.47 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2807,7 +2867,7 @@
 			)
 		)
 		(property "Datasheet" ""
-			(at 46.99 60.96 0)
+			(at 45.72 77.47 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2818,7 +2878,7 @@
 			)
 		)
 		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 46.99 60.96 0)
+			(at 45.72 77.47 0)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2835,6 +2895,86 @@
 			(project "mt07-esp32s3-telmod"
 				(path "/7db78957-9661-4e46-a569-fb6f435412ec"
 					(reference "#PWR031")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 38.1 60.96 90)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "82bac132-a0dd-44ea-9a87-f380f27a6df1")
+		(property "Reference" "R13"
+			(at 38.1 54.61 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "10k"
+			(at 38.1 57.15 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder"
+			(at 38.1 62.738 90)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 38.1 60.96 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 38.1 60.96 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "2"
+			(uuid "ef5bcde1-2dd5-447a-91d0-66fdc84a465d")
+		)
+		(pin "1"
+			(uuid "36d7d094-1472-4dc6-83f8-a7c0eebe02ca")
+		)
+		(instances
+			(project "mt07-esp32s3-telmod"
+				(path "/7db78957-9661-4e46-a569-fb6f435412ec"
+					(reference "R13")
 					(unit 1)
 				)
 			)
@@ -3014,6 +3154,88 @@
 			(project "mt07-esp32s3-telmod"
 				(path "/7db78957-9661-4e46-a569-fb6f435412ec"
 					(reference "U6")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Jumper:Jumper_2_Open")
+		(at 45.72 72.39 90)
+		(unit 1)
+		(body_style 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "f6544f28-ad78-4c52-b6b6-34973f4ba9d7")
+		(property "Reference" "TX_EN1"
+			(at 46.99 71.1199 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Value" "Jumper_2_Open"
+			(at 46.99 73.6599 90)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" "TestPoint:TestPoint_2Pads_Pitch2.54mm_Drill0.8mm"
+			(at 45.72 72.39 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 45.72 72.39 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Jumper, 2-pole, open"
+			(at 45.72 72.39 0)
+			(hide yes)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(pin "2"
+			(uuid "4af02b66-5991-46de-9632-a85724acf2b2")
+		)
+		(pin "1"
+			(uuid "344dbe67-a8ec-4e89-b617-847e6e56e14c")
+		)
+		(instances
+			(project "mt07-esp32s3-telmod"
+				(path "/7db78957-9661-4e46-a569-fb6f435412ec"
+					(reference "TX_EN1")
 					(unit 1)
 				)
 			)
