@@ -7340,7 +7340,7 @@
 	)
 	(symbol
 		(lib_id "LESD5D5.0CT1G:LESD5D5.0CT1G")
-		(at 99.06 64.77 270)
+		(at 99.06 64.77 90)
 		(mirror x)
 		(unit 1)
 		(body_style 1)
@@ -7352,7 +7352,7 @@
 		(fields_autoplaced yes)
 		(uuid "4bcd177f-881f-43ca-880a-a33aa6f824ef")
 		(property "Reference" "D3"
-			(at 96.52 63.4999 90)
+			(at 101.6 64.7699 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -7363,7 +7363,7 @@
 			)
 		)
 		(property "Value" ""
-			(at 96.52 66.0399 90)
+			(at 101.6 63.5001 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -7373,7 +7373,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Diode_SMD:D_0201_0603Metric_Pad0.64x0.40mm_HandSolder"
+		(property "Footprint" "Diode_SMD:D_0603_1608Metric_Pad1.05x0.95mm_HandSolder"
 			(at 99.06 64.77 0)
 			(hide yes)
 			(show_name no)
@@ -8902,7 +8902,7 @@
 	)
 	(symbol
 		(lib_id "LESD5D5.0CT1G:LESD5D5.0CT1G")
-		(at 86.36 64.77 270)
+		(at 86.36 64.77 90)
 		(mirror x)
 		(unit 1)
 		(body_style 1)
@@ -8914,7 +8914,7 @@
 		(fields_autoplaced yes)
 		(uuid "a39b1420-05ff-467c-a93c-d36b1905f2ec")
 		(property "Reference" "D1"
-			(at 83.82 63.4999 90)
+			(at 88.9 64.7699 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -8925,7 +8925,7 @@
 			)
 		)
 		(property "Value" ""
-			(at 83.82 66.0399 90)
+			(at 88.9 63.5001 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -8935,7 +8935,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Diode_SMD:D_0201_0603Metric_Pad0.64x0.40mm_HandSolder"
+		(property "Footprint" "Diode_SMD:D_0603_1608Metric_Pad1.05x0.95mm_HandSolder"
 			(at 86.36 64.77 0)
 			(hide yes)
 			(show_name no)
@@ -9984,7 +9984,7 @@
 	)
 	(symbol
 		(lib_id "LESD5D5.0CT1G:LESD5D5.0CT1G")
-		(at 92.71 64.77 270)
+		(at 92.71 64.77 90)
 		(mirror x)
 		(unit 1)
 		(body_style 1)
@@ -9996,7 +9996,7 @@
 		(fields_autoplaced yes)
 		(uuid "df7067d8-84c2-4f15-89dd-eb073359961a")
 		(property "Reference" "D2"
-			(at 90.17 63.4999 90)
+			(at 95.25 64.7699 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -10007,7 +10007,7 @@
 			)
 		)
 		(property "Value" ""
-			(at 90.17 66.0399 90)
+			(at 95.25 63.5001 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -10017,7 +10017,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" "Diode_SMD:D_0201_0603Metric_Pad0.64x0.40mm_HandSolder"
+		(property "Footprint" "Diode_SMD:D_0603_1608Metric_Pad1.05x0.95mm_HandSolder"
 			(at 92.71 64.77 0)
 			(hide yes)
 			(show_name no)
