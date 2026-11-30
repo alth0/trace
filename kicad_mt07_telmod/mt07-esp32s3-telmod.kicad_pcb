@@ -8931,7 +8931,7 @@
 		(uuid "a4b92e3e-7305-43a7-bc31-0f456c3a5d79")
 		(at 156.45 87.4)
 		(property "Reference" "U4"
-			(at 0 2.5 0)
+			(at 0 2.4 0)
 			(layer "F.SilkS")
 			(uuid "950a0c79-63ab-4376-aac4-41f7204beb70")
 			(effects
