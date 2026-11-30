@@ -78,11 +78,11 @@
       ],
       "drc_exclusions": [
         [
-          "silk_edge_clearance|137930000|54900000|c87860bb-6031-4815-a54c-be4a54d55e3c|e219decd-72ff-4ac3-bd8a-6f9a7ff6062e",
+          "silk_edge_clearance|134030000|64575000|c87860bb-6031-4815-a54c-be4a54d55e3c|e219decd-72ff-4ac3-bd8a-6f9a7ff6062e",
           "OK"
         ],
         [
-          "silk_edge_clearance|147330000|54900000|c87860bb-6031-4815-a54c-be4a54d55e3c|fecb893c-cd71-4597-85a2-318be0040713",
+          "silk_edge_clearance|143430000|64575000|c87860bb-6031-4815-a54c-be4a54d55e3c|fecb893c-cd71-4597-85a2-318be0040713",
           "OK"
         ]
       ],
