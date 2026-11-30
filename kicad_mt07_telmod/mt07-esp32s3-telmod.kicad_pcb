@@ -18520,7 +18520,7 @@
 		)
 	)
 	(gr_text "Motorcycle telemetry module, 2026, alexandros@theiakos.com"
-		(at 177.4 76.675 90)
+		(at 177.3 75.7 90)
 		(layer "B.SilkS")
 		(uuid "9f0a4444-e8e2-4952-9340-3d26cdf8ea94")
 		(effects
