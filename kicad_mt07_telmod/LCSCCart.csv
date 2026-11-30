@@ -1,33 +1,32 @@
 ﻿Index,LCSC#,MPN,Manufacturer,Package,Customer #,Description,RoHS,Quantity,MOQ,Multiple,Unit Price($),Extended Price($),Product Link
 1,C8678,SS34,MDD(Microdiode Semiconductor),SMA(DO-214AC),,Diode Independent 40V 3A Surface Mount SMA(DO-214AC),yes,20,20,20,0.0347,0.69,https://www.lcsc.com/product-detail/C8678.html
-2,C15771,"PESD1CAN,215",Nexperia,SOT-23,,70VC Clamp 3A@8/20us Ipp ESD DIODE SOT-23,yes,10,10,10,0.0606,0.61,https://www.lcsc.com/product-detail/C15771.html
-3,C7542958,1206L100/30NR,LUTE,1206,,Polymeric PTC Resettable Fuse 30V 1A Surface Mount 1206,yes,10,10,10,0.0521,0.52,https://www.lcsc.com/product-detail/C7542958.html
-4,C51118,AP2112K-3.3TRG1,DIODES,SOT-25-5,,"3.3V Positive Fixed SOT-25-5 Voltage Regulators - Linear, Low Drop Out (LDO) Regulators RoHS",yes,10,5,5,0.1683,1.68,https://www.lcsc.com/product-detail/C51118.html
-5,C311983,TPS54302DDCR,TI,TSOT-23-6,,Buck Switching Regulator IC Adjustable 1 Output 3A TSOT-23-6,yes,10,5,5,0.2514,2.51,https://www.lcsc.com/product-detail/C311983.html
+2,C15771,"PESD1CAN,215",Nexperia,SOT-23,,70VC Clamp 3A@8/20us Ipp ESD DIODE SOT-23,yes,10,10,10,0.0553,0.55,https://www.lcsc.com/product-detail/C15771.html
+3,C7542958,1206L100/30NR,LUTE,1206,,Polymeric PTC Resettable Fuse 30V 1A Surface Mount 1206,yes,10,10,10,0.0527,0.53,https://www.lcsc.com/product-detail/C7542958.html
+4,C51118,AP2112K-3.3TRG1,DIODES,SOT-25-5,,"3.3V Positive Fixed SOT-25-5 Voltage Regulators - Linear, Low Drop Out (LDO) Regulators RoHS",yes,10,5,5,0.1685,1.69,https://www.lcsc.com/product-detail/C51118.html
+5,C311983,TPS54302DDCR,TI,TSOT-23-6,,Buck Switching Regulator IC Adjustable 1 Output 3A TSOT-23-6,yes,10,5,5,0.2524,2.52,https://www.lcsc.com/product-detail/C311983.html
 6,C2862740,TPS7A2033PDBVR,TI,SOT-23-5,,Linear Voltage Regulator IC Positive Fixed 1 Output 300mA SOT-23-5,yes,10,5,5,0.2050,2.05,https://www.lcsc.com/product-detail/C2862740.html
 7,C2907221,FRC0805F1103TS,FOJAN,0805,,110kΩ ±1% 125mW 0805 Thick Film Resistor,yes,200,100,100,0.0025,0.50,https://www.lcsc.com/product-detail/C2907221.html
-8,C274912,RC0805FR-0713K3L,YAGEO,0805,,125mW 13.3kΩ 150V Thick Film Resistor ±100ppm/℃ ±1% 0805 Chip Resistor - Surface Mount RoHS,yes,100,100,100,0.0074,0.74,https://www.lcsc.com/product-detail/C274912.html
+8,C274912,RC0805FR-0713K3L,YAGEO,0805,,125mW 13.3kΩ 150V Thick Film Resistor ±100ppm/℃ ±1% 0805 Chip Resistor - Surface Mount RoHS,yes,100,100,100,0.0035,0.35,https://www.lcsc.com/product-detail/C274912.html
 9,C5289356,XRNR4030-10uH/M,XR,"SMD,4x4mm",,"1.5A 10uH ±20% 100mΩ 1.95A Magnetic Shielded Inductor SMD,4x4mm Fixed Inductors ",yes,10,10,10,0.0414,0.41,https://www.lcsc.com/product-detail/C5289356.html
 10,C122413,430450400,MOLEX,"Through Hole,Right Angle,P=3mm",,Connector Header 4 position 3mm Pitch 8.5A Right Angle -40℃~+105℃,yes,6,6,6,0.3402,2.04,https://www.lcsc.com/product-detail/C122413.html
-11,C122417,430250400,MOLEX,P=3mm,,Connector Housing 4 Position 3mm Pitch Dual Row Micro-Fit(MX 3.0) Series -40℃~+105℃,yes,5,5,5,0.0983,0.49,https://www.lcsc.com/product-detail/C122417.html
-12,C259786,430300001,MOLEX,-,,Connector Terminal Micro-Fit(MX 3.0) Tin 20~24 AWG Crimp,yes,100,100,100,0.0152,1.52,https://www.lcsc.com/product-detail/C259786.html
-13,C2689176,F254D-02-065-PT-B,XFCN,P=2.54mm,,"Capped 2.54mm P=2.54mm Shunts, Jumpers ",yes,50,50,50,0.0166,0.83,https://www.lcsc.com/product-detail/C2689176.html
-14,C113990,SMBJ16CA,MDD(Microdiode Semiconductor),DO-214AA(SMB),,26VC Clamp 23.1A@10/1000us Ipp TVS DIODE DO-214AA(SMB),yes,10,10,10,0.0438,0.44,https://www.lcsc.com/product-detail/C113990.html
-15,C49678,CC0805KRX7R9BB104,YAGEO,0805,,100nF ±10% 50V Ceramic Capacitor X7R 0805,yes,60,20,20,0.0139,0.83,https://www.lcsc.com/product-detail/C49678.html
-16,C15850,CL21A106KAYNNNE,Samsung Electro-Mechanics,0805,,10uF ±10% 25V Ceramic Capacitor X5R 0805,yes,40,20,20,0.0313,1.25,https://www.lcsc.com/product-detail/C15850.html
-17,C91185,CC0805KKX7R9BB105,YAGEO,0805,,1uF ±10% 50V Ceramic Capacitor X7R 0805,yes,40,20,20,0.0350,1.40,https://www.lcsc.com/product-detail/C91185.html
-18,C602037,CL21A226MAYNNNE,Samsung Electro-Mechanics,0805,,22uF ±20% 25V Ceramic Capacitor X5R 0805,yes,20,10,10,0.0908,1.82,https://www.lcsc.com/product-detail/C602037.html
-19,C17414,0805W8F1002T5E,UNI-ROYAL,0805,,10kΩ ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0033,0.33,https://www.lcsc.com/product-detail/C17414.html
-20,C27834,0805W8F5101T5E,UNI-ROYAL,0805,,5.1kΩ ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0030,0.30,https://www.lcsc.com/product-detail/C27834.html
-21,C17630,0805W8F3300T5E,UNI-ROYAL,0805,,330Ω ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0045,0.45,https://www.lcsc.com/product-detail/C17630.html
-22,C2907243,FRC0805F2202TS,FOJAN,0805,,22kΩ ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0024,0.24,https://www.lcsc.com/product-detail/C2907243.html
-23,C96346,RC0805FR-07100KL,YAGEO,0805,,125mW 100kΩ 150V Thick Film Resistor ±100ppm/℃ ±1% 0805 Chip Resistor - Surface Mount RoHS,yes,100,100,100,0.0038,0.38,https://www.lcsc.com/product-detail/C96346.html
-24,C2907224,FRC0805F1200TS,FOJAN,0805,,120Ω ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0025,0.25,https://www.lcsc.com/product-detail/C2907224.html
-25,C2836813,BMI270,Bosch,LGA-14(2.5x3),,LGA-14(2.5x3) IMUs (Inertial Measurement Units) RoHS,yes,3,1,1,2.3882,7.16,https://www.lcsc.com/product-detail/C2836813.html
-26,C12084,SN65HVD230DR,TI,SOIC-8,,"3V~3.6V CAN Transceiver 1Mbps SOIC-8 Drivers, Receivers, Transceivers RoHS",yes,10,1,1,0.4747,4.75,https://www.lcsc.com/product-detail/C12084.html
-27,C144395,B4B-XH-A(LF)(SN),JST,"Through Hole,P=2.5mm",,Connector Header 4 position 2.5mm Pitch 3A Through Hole -25℃~+85℃,yes,10,10,10,0.0533,0.53,https://www.lcsc.com/product-detail/C144395.html
-28,C157991,B5B-XH-A(LF)(SN),JST,"Through Hole,P=2.5mm",,Connector Header 5 position 2.5mm Pitch 3A Through Hole -25℃~+85℃,yes,10,5,5,0.0910,0.91,https://www.lcsc.com/product-detail/C157991.html
-29,C144403,XHP-4,JST,P=2.5mm,,Connector Housing 4 Position 2.5mm Pitch Single Row XH Series PA6 -25℃~+85℃,yes,20,20,20,0.0241,0.48,https://www.lcsc.com/product-detail/C144403.html
-30,C144404,XHP-5,JST,P=2.5mm,,Connector Housing 5 Position 2.5mm Pitch Single Row XH Series PA6 -25℃~+85℃,yes,20,20,20,0.0258,0.52,https://www.lcsc.com/product-detail/C144404.html
-31,C140573,SXH-001T-P0.6,JST,-,,Connector Terminal XH Tin 22~28 AWG Crimp,yes,100,100,100,0.0119,1.19,https://www.lcsc.com/product-detail/C140573.html
-32,C22467629,AIWF017,MyAntenna,-,,RF ANTENNA Wi-Fi,yes,5,1,1,0.3115,1.56,https://www.lcsc.com/product-detail/C22467629.html
+11,C2689176,F254D-02-065-PT-B,XFCN,P=2.54mm,,"Capped 2.54mm P=2.54mm Shunts, Jumpers ",yes,50,50,50,0.0166,0.83,https://www.lcsc.com/product-detail/C2689176.html
+12,C113990,SMBJ16CA,MDD(Microdiode Semiconductor),DO-214AA(SMB),,26VC Clamp 23.1A@10/1000us Ipp TVS DIODE DO-214AA(SMB),yes,10,10,10,0.0438,0.44,https://www.lcsc.com/product-detail/C113990.html
+13,C49678,CC0805KRX7R9BB104,YAGEO,0805,,100nF ±10% 50V Ceramic Capacitor X7R 0805,yes,80,20,20,0.0139,1.11,https://www.lcsc.com/product-detail/C49678.html
+14,C15850,CL21A106KAYNNNE,Samsung Electro-Mechanics,0805,,10uF ±10% 25V Ceramic Capacitor X5R 0805,yes,40,20,20,0.0307,1.23,https://www.lcsc.com/product-detail/C15850.html
+15,C91185,CC0805KKX7R9BB105,YAGEO,0805,,1uF ±10% 50V Ceramic Capacitor X7R 0805,yes,60,20,20,0.0350,2.10,https://www.lcsc.com/product-detail/C91185.html
+16,C602037,CL21A226MAYNNNE,Samsung Electro-Mechanics,0805,,22uF ±20% 25V Ceramic Capacitor X5R 0805,yes,20,10,10,0.0913,1.83,https://www.lcsc.com/product-detail/C602037.html
+17,C17414,0805W8F1002T5E,UNI-ROYAL,0805,,10kΩ ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0032,0.32,https://www.lcsc.com/product-detail/C17414.html
+18,C27834,0805W8F5101T5E,UNI-ROYAL,0805,,5.1kΩ ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0027,0.27,https://www.lcsc.com/product-detail/C27834.html
+19,C17630,0805W8F3300T5E,UNI-ROYAL,0805,,330Ω ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0045,0.45,https://www.lcsc.com/product-detail/C17630.html
+20,C2907243,FRC0805F2202TS,FOJAN,0805,,22kΩ ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0025,0.25,https://www.lcsc.com/product-detail/C2907243.html
+21,C96346,RC0805FR-07100KL,YAGEO,0805,,125mW 100kΩ 150V Thick Film Resistor ±100ppm/℃ ±1% 0805 Chip Resistor - Surface Mount RoHS,yes,100,100,100,0.0039,0.39,https://www.lcsc.com/product-detail/C96346.html
+22,C2907224,FRC0805F1200TS,FOJAN,0805,,120Ω ±1% 125mW 0805 Thick Film Resistor,yes,100,100,100,0.0025,0.25,https://www.lcsc.com/product-detail/C2907224.html
+23,C2836813,BMI270,Bosch,LGA-14(2.5x3),,LGA-14(2.5x3) IMUs (Inertial Measurement Units) RoHS,yes,3,1,1,2.4167,7.25,https://www.lcsc.com/product-detail/C2836813.html
+24,C12084,SN65HVD230DR,TI,SOIC-8,,"3V~3.6V CAN Transceiver 1Mbps SOIC-8 Drivers, Receivers, Transceivers RoHS",yes,10,1,1,0.4748,4.75,https://www.lcsc.com/product-detail/C12084.html
+25,C144395,B4B-XH-A(LF)(SN),JST,"Through Hole,P=2.5mm",,Connector Header 4 position 2.5mm Pitch 3A Through Hole -25℃~+85℃,yes,10,10,10,0.0510,0.51,https://www.lcsc.com/product-detail/C144395.html
+26,C157991,B5B-XH-A(LF)(SN),JST,"Through Hole,P=2.5mm",,Connector Header 5 position 2.5mm Pitch 3A Through Hole -25℃~+85℃,yes,10,5,5,0.0910,0.91,https://www.lcsc.com/product-detail/C157991.html
+27,C144403,XHP-4,JST,P=2.5mm,,Connector Housing 4 Position 2.5mm Pitch Single Row XH Series PA6 -25℃~+85℃,yes,20,20,20,0.0242,0.48,https://www.lcsc.com/product-detail/C144403.html
+28,C144404,XHP-5,JST,P=2.5mm,,Connector Housing 5 Position 2.5mm Pitch Single Row XH Series PA6 -25℃~+85℃,yes,20,20,20,0.0261,0.52,https://www.lcsc.com/product-detail/C144404.html
+29,C140573,SXH-001T-P0.6,JST,-,,Connector Terminal XH Tin 22~28 AWG Crimp,yes,100,100,100,0.0117,1.17,https://www.lcsc.com/product-detail/C140573.html
+30,C22467629,AIWF017,MyAntenna,-,,RF ANTENNA Wi-Fi,yes,5,1,1,0.3115,1.56,https://www.lcsc.com/product-detail/C22467629.html
+31,C1788487,ST-0-102-A01-T000-LF,YUEN FUNG,"Through Hole,8.3x5.2mm",,"125V SPDT Through Hole 3A Through Hole,8.3x5.2mm Toggle Switches RoHS",yes,5,1,1,0.6700,3.35,https://www.lcsc.com/product-detail/C1788487.html
