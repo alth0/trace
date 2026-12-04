@@ -1,3 +1,12 @@
+/**
+ * @file main.c
+ * @brief Runs board hardware checks, then streams BMI270 motion data on FUNC.
+ *
+ * The startup checks run in sequence. After they finish, the firmware waits
+ * for the active-low FUNC button before initializing the accelerometer and
+ * gyroscope for continuous logging.
+ */
+
 #include <stdio.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
@@ -11,29 +20,46 @@
 #include "bmi2.h"
 #include "bmi270.h"
 
+/** Logging tag shared by the hardware test and IMU streaming messages. */
 static const char *TAG = "HW_TEST";
+
+/** SPI device handle shared by the BMI270 test and motion-data driver. */
 static spi_device_handle_t imu_spi;
 
-// --- Pin Definitions from Schematic ---
-// BMI270 SPI Pins
+/** @name BMI270 SPI pins
+ * Pin assignments from the board schematic.
+ * @{
+ */
 #define PIN_NUM_MOSI    11
 #define PIN_NUM_CLK     12
 #define PIN_NUM_MISO    13
 #define PIN_NUM_CS      10
 #define PIN_NUM_INT1    9
+/** @} */
 
-// SN65HVD230 CAN (TWAI) Pins
+/** @name CAN and FUNC button pins
+ * @{
+ */
 #define CAN_TX_GPIO     GPIO_NUM_4
 #define CAN_RX_GPIO     GPIO_NUM_5
 #define FUNC_BUTTON_GPIO GPIO_NUM_14
+/** @} */
 
-// BMI270 Registers
+/** @name BMI270 SPI transfer limits
+ * @{
+ */
 #define BMI270_REG_CHIP_ID  0x00
 #define BMI270_EXPECTED_ID  0x24
 #define BMI270_SPI_BURST_SIZE 32
 #define BMI270_SPI_MAX_TRANSFER (BMI270_SPI_BURST_SIZE + 2)
+/** @} */
 
-// --- 1. BMI270 SPI Test Function ---
+/**
+ * @brief Initialize the BMI270 SPI connection and read its chip ID.
+ *
+ * The chip ID read verifies communication and leaves the SPI device available
+ * for subsequent sensor initialization.
+ */
 void test_bmi270_imu(void) {
     ESP_LOGI(TAG, "--- Initializing SPI for BMI270 ---");
 
@@ -90,6 +116,19 @@ void test_bmi270_imu(void) {
     }
 }
 
+/**
+ * @brief Read one or more BMI270 registers over SPI.
+ *
+ * The callback adds the SPI read bit and skips the BMI270's dummy byte before
+ * copying the requested register data to @p data.
+ *
+ * @param reg_addr First register address to read.
+ * @param data Destination buffer for the received register bytes.
+ * @param len Number of bytes to read; must not exceed
+ *            @ref BMI270_SPI_BURST_SIZE.
+ * @param intf_ptr Pointer to the SPI device handle supplied to the BMI2 API.
+ * @return BMI2_OK on success, or a BMI2 error code on failure.
+ */
 static BMI2_INTF_RETURN_TYPE bmi270_spi_read(uint8_t reg_addr, uint8_t *data,
                                              uint32_t len, void *intf_ptr) {
     spi_device_handle_t spi = *(spi_device_handle_t *)intf_ptr;
@@ -114,6 +153,16 @@ static BMI2_INTF_RETURN_TYPE bmi270_spi_read(uint8_t reg_addr, uint8_t *data,
     return BMI2_OK;
 }
 
+/**
+ * @brief Write one or more BMI270 registers over SPI.
+ *
+ * @param reg_addr First register address to write.
+ * @param data Source buffer containing the bytes to write.
+ * @param len Number of bytes to write; must not exceed
+ *            @ref BMI270_SPI_BURST_SIZE.
+ * @param intf_ptr Pointer to the SPI device handle supplied to the BMI2 API.
+ * @return BMI2_OK on success, or a BMI2 error code on failure.
+ */
 static BMI2_INTF_RETURN_TYPE bmi270_spi_write(uint8_t reg_addr, const uint8_t *data,
                                               uint32_t len, void *intf_ptr) {
     spi_device_handle_t spi = *(spi_device_handle_t *)intf_ptr;
@@ -132,11 +181,24 @@ static BMI2_INTF_RETURN_TYPE bmi270_spi_write(uint8_t reg_addr, const uint8_t *d
     return spi_device_transmit(spi, &transaction) == ESP_OK ? BMI2_OK : BMI2_E_COM_FAIL;
 }
 
+/**
+ * @brief Provide the microsecond delay callback required by the BMI2 API.
+ *
+ * @param period Delay duration in microseconds.
+ * @param intf_ptr Interface context; unused by this implementation.
+ */
 static void bmi270_delay_us(uint32_t period, void *intf_ptr) {
     (void)intf_ptr;
     esp_rom_delay_us(period);
 }
 
+/**
+ * @brief Log a BMI270 API failure and translate its status to ESP-IDF status.
+ *
+ * @param result Status returned by a BMI2 API call.
+ * @param operation Short operation name included in the error log.
+ * @return ESP_OK when @p result is BMI2_OK; otherwise ESP_FAIL.
+ */
 static esp_err_t check_bmi270_result(int8_t result, const char *operation) {
     if (result != BMI2_OK) {
         ESP_LOGE(TAG, "BMI270 %s failed (code %d)", operation, result);
@@ -145,6 +207,15 @@ static esp_err_t check_bmi270_result(int8_t result, const char *operation) {
     return ESP_OK;
 }
 
+/**
+ * @brief Initialize and configure BMI270 accel/gyro streaming.
+ *
+ * Configures both sensors for 100 Hz, enables them, and continuously logs
+ * acceleration in g and angular rate in degrees per second.
+ *
+ * @return ESP_FAIL if initialization or configuration fails. On success, this
+ *         function does not return because it owns the streaming loop.
+ */
 static esp_err_t initialize_bmi270(void) {
     struct bmi2_dev imu = {0};
     imu.intf = BMI2_SPI_INTF;
@@ -210,7 +281,12 @@ static esp_err_t initialize_bmi270(void) {
     }
 }
 
-// --- 2. CAN Transceiver Test Function (New esp_twai API) ---
+/**
+ * @brief Run a single-node TWAI self-test transmission.
+ *
+ * Creates and enables the on-chip TWAI node in self-test mode, then attempts
+ * to transmit a fixed test frame without requiring an external CAN ACK.
+ */
 void test_can_transceiver(void) {
     ESP_LOGI(TAG, "--- Initializing TWAI (CAN) for SN65HVD230 ---");
 
@@ -254,6 +330,13 @@ void test_can_transceiver(void) {
     }
 }
 
+/**
+ * @brief Run startup hardware checks and wait for FUNC to start IMU streaming.
+ *
+ * The BMI270 chip-ID check and CAN self-test run first. GPIO14 is then treated
+ * as an active-low input with a short debounce delay; pressing FUNC starts
+ * sensor initialization and continuous motion-data logging.
+ */
 void app_main(void) {
     vTaskDelay(pdMS_TO_TICKS(500)); // Wait for power rails (3V3_ESP & 3V3_IMU) to stabilize
     
