@@ -1,4 +1,10 @@
+/**
+ * @file bmi270_imu.c
+ * @brief BMI270 SPI setup, register access, and motion-data streaming.
+ */
+
 #include <string.h>
+#include <stdbool.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -9,25 +15,48 @@
 #include "bmi270.h"
 #include "bmi270_imu.h"
 
+/** Logging tag for BMI270-related messages. */
 static const char *TAG = "BMI270";
+
+/** SPI device handle shared by the connection check and sensor driver. */
 static spi_device_handle_t imu_spi;
 
+/** True after the BMI270 SPI device has been registered. */
+static bool imu_spi_ready;
+
+/** @name BMI270 SPI pins and transfer limits
+ * Pin assignments and maximum transfer size used by the SPI callbacks.
+ * @{
+ */
+/** GPIO number connected to BMI270 MOSI. */
 #define PIN_NUM_MOSI              11
+/** GPIO number connected to BMI270 SCK. */
 #define PIN_NUM_CLK               12
+/** GPIO number connected to BMI270 MISO. */
 #define PIN_NUM_MISO              13
+/** GPIO number connected to BMI270 chip select. */
 #define PIN_NUM_CS                10
+/** Address of the BMI270 chip-ID register. */
 #define BMI270_REG_CHIP_ID        0x00
+/** Expected value of the BMI270 chip-ID register. */
 #define BMI270_EXPECTED_ID        0x24
+/** Maximum register-data burst accepted by the SPI callbacks. */
 #define BMI270_SPI_BURST_SIZE     32
+/** SPI transaction buffer size, including address and dummy bytes. */
 #define BMI270_SPI_MAX_TRANSFER   (BMI270_SPI_BURST_SIZE + 2)
+/** @} */
 
 /**
- * @brief Initialize the BMI270 SPI connection and read its chip ID.
+ * @brief Initialize the BMI270 SPI connection and verify its chip ID.
  *
- * The chip ID read verifies communication and leaves the SPI device available
- * for subsequent sensor initialization.
+ * Configures SPI2, performs the dummy transaction required to switch the
+ * BMI270 into SPI mode, and reads the chip ID. The SPI device remains
+ * initialized for @ref bmi270_start_stream.
+ *
+ * @return ESP_OK if the expected chip ID is read, ESP_FAIL if it does not
+ *         match, or the ESP-IDF error returned by an SPI operation.
  */
-void bmi270_test_connection(void) {
+esp_err_t bmi270_test_connection(void) {
     ESP_LOGI(TAG, "--- Initializing SPI for BMI270 ---");
 
     spi_bus_config_t buscfg = {
@@ -46,8 +75,18 @@ void bmi270_test_connection(void) {
         .queue_size = 1,
     };
 
-    ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO));
-    ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &devcfg, &imu_spi));
+    esp_err_t ret = spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "SPI bus initialization failed: %s", esp_err_to_name(ret));
+        return ret;
+    }
+
+    ret = spi_bus_add_device(SPI2_HOST, &devcfg, &imu_spi);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "BMI270 SPI device initialization failed: %s", esp_err_to_name(ret));
+        return ret;
+    }
+    imu_spi_ready = true;
 
     // Dummy read to switch BMI270 from I2C mode to SPI mode on CSB rising edge
     uint8_t dummy_tx[3] = {BMI270_REG_CHIP_ID | 0x80, 0x00, 0x00};
@@ -57,7 +96,11 @@ void bmi270_test_connection(void) {
         .tx_buffer = dummy_tx,
         .rx_buffer = dummy_rx,
     };
-    spi_device_transmit(imu_spi, &t_dummy);
+    ret = spi_device_transmit(imu_spi, &t_dummy);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "BMI270 SPI mode switch failed: %s", esp_err_to_name(ret));
+        return ret;
+    }
     vTaskDelay(pdMS_TO_TICKS(10));
 
     // Actual CHIP_ID read: [Reg Address + Read Bit (0x80), Dummy Byte, Data Byte]
@@ -69,21 +112,24 @@ void bmi270_test_connection(void) {
         .rx_buffer = rx_data,
     };
 
-    esp_err_t ret = spi_device_transmit(imu_spi, &t);
+    ret = spi_device_transmit(imu_spi, &t);
     if (ret == ESP_OK) {
         uint8_t chip_id = rx_data[2]; // Byte 0 = addr, Byte 1 = dummy, Byte 2 = CHIP_ID
         if (chip_id == BMI270_EXPECTED_ID) {
             ESP_LOGI(TAG, "BMI270 SUCCESS! Chip ID read: 0x%02X", chip_id);
+            return ESP_OK;
         } else {
             ESP_LOGE(TAG, "BMI270 ERROR! Expected 0x24, but read: 0x%02X", chip_id);
+            return ESP_FAIL;
         }
     } else {
         ESP_LOGE(TAG, "SPI Transmit failed: %s", esp_err_to_name(ret));
+        return ret;
     }
 }
 
 /**
- * @brief Read one or more BMI270 registers over SPI.
+ * @brief Read a burst of BMI270 registers over SPI.
  *
  * The callback adds the SPI read bit and skips the BMI270's dummy byte before
  * copying the requested register data to @p data.
@@ -93,7 +139,8 @@ void bmi270_test_connection(void) {
  * @param len Number of bytes to read; must not exceed
  *            @ref BMI270_SPI_BURST_SIZE.
  * @param intf_ptr Pointer to the SPI device handle supplied to the BMI2 API.
- * @return BMI2_OK on success, or a BMI2 error code on failure.
+ * @return BMI2_OK on success, BMI2_E_INVALID_INPUT if @p len exceeds the
+ *         supported burst size, or BMI2_E_COM_FAIL if the SPI transaction fails.
  */
 static BMI2_INTF_RETURN_TYPE bmi270_spi_read(uint8_t reg_addr, uint8_t *data,
                                              uint32_t len, void *intf_ptr) {
@@ -120,14 +167,15 @@ static BMI2_INTF_RETURN_TYPE bmi270_spi_read(uint8_t reg_addr, uint8_t *data,
 }
 
 /**
- * @brief Write one or more BMI270 registers over SPI.
+ * @brief Write a burst of BMI270 registers over SPI.
  *
  * @param reg_addr First register address to write.
  * @param data Source buffer containing the bytes to write.
  * @param len Number of bytes to write; must not exceed
  *            @ref BMI270_SPI_BURST_SIZE.
  * @param intf_ptr Pointer to the SPI device handle supplied to the BMI2 API.
- * @return BMI2_OK on success, or a BMI2 error code on failure.
+ * @return BMI2_OK on success, BMI2_E_INVALID_INPUT if @p len exceeds the
+ *         supported burst size, or BMI2_E_COM_FAIL if the SPI transaction fails.
  */
 static BMI2_INTF_RETURN_TYPE bmi270_spi_write(uint8_t reg_addr, const uint8_t *data,
                                               uint32_t len, void *intf_ptr) {
@@ -174,15 +222,24 @@ static esp_err_t check_bmi270_result(int8_t result, const char *operation) {
 }
 
 /**
- * @brief Initialize and configure BMI270 accel/gyro streaming.
+ * @brief Initialize and configure BMI270 accelerometer/gyroscope streaming.
  *
- * Configures both sensors for 100 Hz, enables them, and continuously logs
- * acceleration in g and angular rate in degrees per second.
+ * Requires the SPI device to have been registered by
+ * @ref bmi270_test_connection. Configures both sensors for 100 Hz, enables
+ * them, and continuously logs acceleration in g and angular rate in degrees
+ * per second.
  *
- * @return ESP_FAIL if initialization or configuration fails. On success, this
- *         function does not return because it owns the streaming loop.
+ * @return ESP_ERR_INVALID_STATE if the SPI device is not initialized, or
+ *         ESP_FAIL if BMI2 initialization or sensor configuration fails.
+ *         On success, this function does not return because it owns the
+ *         streaming loop.
  */
 esp_err_t bmi270_start_stream(void) {
+    if (!imu_spi_ready) {
+        ESP_LOGE(TAG, "Cannot start streaming before BMI270 SPI initialization");
+        return ESP_ERR_INVALID_STATE;
+    }
+
     struct bmi2_dev imu = {0};
     imu.intf = BMI2_SPI_INTF;
     imu.read = bmi270_spi_read;
