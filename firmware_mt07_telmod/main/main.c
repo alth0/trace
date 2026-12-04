@@ -173,8 +173,8 @@ static esp_err_t initialize_bmi270(void) {
     sensor_config[0].cfg.acc.filter_perf = BMI2_PERF_OPT_MODE;
     sensor_config[1].cfg.gyr.odr = BMI2_GYR_ODR_100HZ;
     sensor_config[1].cfg.gyr.range = BMI2_GYR_RANGE_1000;
-    sensor_config[1].cfg.gyr.bwp = BMI2_GYR_NORMAL_MODE;
-    sensor_config[1].cfg.gyr.noise_perf = BMI2_POWER_OPT_MODE;
+    sensor_config[1].cfg.gyr.bwp = BMI2_GYR_OSR4_MODE;
+    sensor_config[1].cfg.gyr.noise_perf = BMI2_PERF_OPT_MODE;
     sensor_config[1].cfg.gyr.filter_perf = BMI2_PERF_OPT_MODE;
 
     if (check_bmi270_result(bmi2_set_sensor_config(sensor_config, 2, &imu),
