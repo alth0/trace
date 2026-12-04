@@ -30,7 +30,7 @@ static const char *TAG = "HW_TEST";
  * @param on True to illuminate the LED; false to turn it off.
  */
 static void set_status_led(bool on) {
-    ESP_ERROR_CHECK(gpio_set_level(STAT_LED_GPIO, on ? 1 : 0));
+    ESP_ERROR_CHECK(gpio_set_level(STAT_LED_GPIO, on));
 }
 
 /** @brief Configure STAT as an output and start with it turned off. */
