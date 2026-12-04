@@ -1,0 +1,2 @@
+dependencies:
+  espressif2022/bmi270: "1.1.0~2"

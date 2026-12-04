@@ -3,12 +3,16 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 #include "esp_twai.h"
 #include "esp_twai_onchip.h"
+#include "bmi2.h"
+#include "bmi270.h"
 
 static const char *TAG = "HW_TEST";
+static spi_device_handle_t imu_spi;
 
 // --- Pin Definitions from Schematic ---
 // BMI270 SPI Pins
@@ -21,10 +25,13 @@ static const char *TAG = "HW_TEST";
 // SN65HVD230 CAN (TWAI) Pins
 #define CAN_TX_GPIO     GPIO_NUM_4
 #define CAN_RX_GPIO     GPIO_NUM_5
+#define FUNC_BUTTON_GPIO GPIO_NUM_14
 
 // BMI270 Registers
 #define BMI270_REG_CHIP_ID  0x00
 #define BMI270_EXPECTED_ID  0x24
+#define BMI270_SPI_BURST_SIZE 32
+#define BMI270_SPI_MAX_TRANSFER (BMI270_SPI_BURST_SIZE + 2)
 
 // --- 1. BMI270 SPI Test Function ---
 void test_bmi270_imu(void) {
@@ -36,7 +43,7 @@ void test_bmi270_imu(void) {
         .sclk_io_num = PIN_NUM_CLK,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = 32,
+        .max_transfer_sz = BMI270_SPI_MAX_TRANSFER,
     };
 
     spi_device_interface_config_t devcfg = {
@@ -47,8 +54,7 @@ void test_bmi270_imu(void) {
     };
 
     ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO));
-    spi_device_handle_t spi;
-    ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &devcfg, &spi));
+    ESP_ERROR_CHECK(spi_bus_add_device(SPI2_HOST, &devcfg, &imu_spi));
 
     // Dummy read to switch BMI270 from I2C mode to SPI mode on CSB rising edge
     uint8_t dummy_tx[3] = {BMI270_REG_CHIP_ID | 0x80, 0x00, 0x00};
@@ -58,7 +64,7 @@ void test_bmi270_imu(void) {
         .tx_buffer = dummy_tx,
         .rx_buffer = dummy_rx,
     };
-    spi_device_transmit(spi, &t_dummy);
+    spi_device_transmit(imu_spi, &t_dummy);
     vTaskDelay(pdMS_TO_TICKS(10));
 
     // Actual CHIP_ID read: [Reg Address + Read Bit (0x80), Dummy Byte, Data Byte]
@@ -71,7 +77,7 @@ void test_bmi270_imu(void) {
         .rx_buffer = rx_data,
     };
 
-    esp_err_t ret = spi_device_transmit(spi, &t);
+    esp_err_t ret = spi_device_transmit(imu_spi, &t);
     if (ret == ESP_OK) {
         uint8_t chip_id = rx_data[2]; // Byte 0 = addr, Byte 1 = dummy, Byte 2 = CHIP_ID
         if (chip_id == BMI270_EXPECTED_ID) {
@@ -81,6 +87,126 @@ void test_bmi270_imu(void) {
         }
     } else {
         ESP_LOGE(TAG, "SPI Transmit failed: %s", esp_err_to_name(ret));
+    }
+}
+
+static BMI2_INTF_RETURN_TYPE bmi270_spi_read(uint8_t reg_addr, uint8_t *data,
+                                             uint32_t len, void *intf_ptr) {
+    spi_device_handle_t spi = *(spi_device_handle_t *)intf_ptr;
+    if (len > BMI270_SPI_BURST_SIZE) {
+        return BMI2_E_INVALID_INPUT;
+    }
+
+    uint8_t tx_data[BMI270_SPI_MAX_TRANSFER] = {0};
+    uint8_t rx_data[BMI270_SPI_MAX_TRANSFER] = {0};
+    tx_data[0] = reg_addr | 0x80;
+
+    spi_transaction_t transaction = {
+        .length = (len + 2) * 8,
+        .tx_buffer = tx_data,
+        .rx_buffer = rx_data,
+    };
+    if (spi_device_transmit(spi, &transaction) != ESP_OK) {
+        return BMI2_E_COM_FAIL;
+    }
+
+    memcpy(data, &rx_data[2], len);
+    return BMI2_OK;
+}
+
+static BMI2_INTF_RETURN_TYPE bmi270_spi_write(uint8_t reg_addr, const uint8_t *data,
+                                              uint32_t len, void *intf_ptr) {
+    spi_device_handle_t spi = *(spi_device_handle_t *)intf_ptr;
+    if (len > BMI270_SPI_BURST_SIZE) {
+        return BMI2_E_INVALID_INPUT;
+    }
+
+    uint8_t tx_data[BMI270_SPI_MAX_TRANSFER] = {0};
+    tx_data[0] = reg_addr & 0x7F;
+    memcpy(&tx_data[1], data, len);
+
+    spi_transaction_t transaction = {
+        .length = (len + 1) * 8,
+        .tx_buffer = tx_data,
+    };
+    return spi_device_transmit(spi, &transaction) == ESP_OK ? BMI2_OK : BMI2_E_COM_FAIL;
+}
+
+static void bmi270_delay_us(uint32_t period, void *intf_ptr) {
+    (void)intf_ptr;
+    esp_rom_delay_us(period);
+}
+
+static esp_err_t check_bmi270_result(int8_t result, const char *operation) {
+    if (result != BMI2_OK) {
+        ESP_LOGE(TAG, "BMI270 %s failed (code %d)", operation, result);
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t initialize_bmi270(void) {
+    struct bmi2_dev imu = {0};
+    imu.intf = BMI2_SPI_INTF;
+    imu.read = bmi270_spi_read;
+    imu.write = bmi270_spi_write;
+    imu.delay_us = bmi270_delay_us;
+    imu.intf_ptr = &imu_spi;
+    imu.read_write_len = BMI270_SPI_BURST_SIZE;
+
+    ESP_LOGI(TAG, "Loading BMI270 configuration and enabling accelerometer/gyroscope");
+    if (check_bmi270_result(bmi270_init(&imu), "initialization") != ESP_OK) {
+        return ESP_FAIL;
+    }
+
+    struct bmi2_sens_config sensor_config[2] = {0};
+    sensor_config[0].type = BMI2_ACCEL;
+    sensor_config[1].type = BMI2_GYRO;
+    if (check_bmi270_result(bmi2_get_sensor_config(sensor_config, 2, &imu),
+                            "configuration read") != ESP_OK) {
+        return ESP_FAIL;
+    }
+
+    sensor_config[0].cfg.acc.odr = BMI2_ACC_ODR_100HZ;
+    sensor_config[0].cfg.acc.range = BMI2_ACC_RANGE_4G;
+    sensor_config[0].cfg.acc.bwp = BMI2_ACC_NORMAL_AVG4;
+    sensor_config[0].cfg.acc.filter_perf = BMI2_PERF_OPT_MODE;
+    sensor_config[1].cfg.gyr.odr = BMI2_GYR_ODR_100HZ;
+    sensor_config[1].cfg.gyr.range = BMI2_GYR_RANGE_1000;
+    sensor_config[1].cfg.gyr.bwp = BMI2_GYR_NORMAL_MODE;
+    sensor_config[1].cfg.gyr.noise_perf = BMI2_POWER_OPT_MODE;
+    sensor_config[1].cfg.gyr.filter_perf = BMI2_PERF_OPT_MODE;
+
+    if (check_bmi270_result(bmi2_set_sensor_config(sensor_config, 2, &imu),
+                            "configuration write") != ESP_OK) {
+        return ESP_FAIL;
+    }
+
+    uint8_t sensors[] = {BMI2_ACCEL, BMI2_GYRO};
+    if (check_bmi270_result(bmi2_sensor_enable(sensors, 2, &imu),
+                            "sensor enable") != ESP_OK) {
+        return ESP_FAIL;
+    }
+
+    ESP_LOGI(TAG, "BMI270 motion streaming started at 100 Hz");
+    struct bmi2_sens_data sensor_data = {0};
+    const float accel_scale = 4.0f / 32768.0f;
+    const float gyro_scale = 1000.0f / 32768.0f;
+    while (1) {
+        int8_t result = bmi2_get_sensor_data(&sensor_data, &imu);
+        if (result != BMI2_OK) {
+            ESP_LOGE(TAG, "BMI270 data read failed (code %d)", result);
+        } else if ((sensor_data.status & BMI2_DRDY_ACC) &&
+                   (sensor_data.status & BMI2_DRDY_GYR)) {
+            ESP_LOGI(TAG, "acc[g]=(%.3f, %.3f, %.3f) gyro[dps]=(%.2f, %.2f, %.2f)",
+                     sensor_data.acc.x * accel_scale,
+                     sensor_data.acc.y * accel_scale,
+                     sensor_data.acc.z * accel_scale,
+                     sensor_data.gyr.x * gyro_scale,
+                     sensor_data.gyr.y * gyro_scale,
+                     sensor_data.gyr.z * gyro_scale);
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 
@@ -134,7 +260,25 @@ void app_main(void) {
     test_bmi270_imu();
     test_can_transceiver();
 
+    const gpio_config_t func_button_config = {
+        .pin_bit_mask = 1ULL << FUNC_BUTTON_GPIO,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&func_button_config));
+    ESP_LOGI(TAG, "Press FUNC on GPIO14 to start BMI270 motion streaming");
+
     while (1) {
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        while (gpio_get_level(FUNC_BUTTON_GPIO) != 0) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+        vTaskDelay(pdMS_TO_TICKS(30));
+        if (gpio_get_level(FUNC_BUTTON_GPIO) == 0) {
+            break;
+        }
     }
+
+    ESP_ERROR_CHECK(initialize_bmi270());
 }
