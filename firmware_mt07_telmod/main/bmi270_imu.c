@@ -3,6 +3,8 @@
  * @brief BMI270 SPI setup, register access, and motion-data streaming.
  */
 
+#include <inttypes.h>
+#include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
 
@@ -227,7 +229,8 @@ static esp_err_t check_bmi270_result(int8_t result, const char *operation) {
  * Requires the SPI device to have been registered by
  * @ref bmi270_test_connection. Configures both sensors for 100 Hz, enables
  * them, and continuously logs acceleration in g and angular rate in degrees
- * per second.
+ * per second as CSV on stdout. The CSV columns are
+ * @c t_ms, @c ax_g, @c ay_g, @c az_g, @c gx_dps, @c gy_dps, and @c gz_dps.
  *
  * @return ESP_ERR_INVALID_STATE if the SPI device is not initialized, or
  *         ESP_FAIL if BMI2 initialization or sensor configuration fails.
@@ -283,6 +286,9 @@ esp_err_t bmi270_start_stream(void) {
     }
 
     ESP_LOGI(TAG, "BMI270 motion streaming started at 100 Hz");
+    printf("t_ms,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps\n");
+    fflush(stdout);
+
     struct bmi2_sens_data sensor_data = {0};
     const float accel_scale = 4.0f / 32768.0f;
     const float gyro_scale = 1000.0f / 32768.0f;
@@ -292,13 +298,15 @@ esp_err_t bmi270_start_stream(void) {
             ESP_LOGE(TAG, "BMI270 data read failed (code %d)", result);
         } else if ((sensor_data.status & BMI2_DRDY_ACC) &&
                    (sensor_data.status & BMI2_DRDY_GYR)) {
-            ESP_LOGI(TAG, "acc[g]=(%.3f, %.3f, %.3f) gyro[dps]=(%.2f, %.2f, %.2f)",
-                     sensor_data.acc.x * accel_scale,
-                     sensor_data.acc.y * accel_scale,
-                     sensor_data.acc.z * accel_scale,
-                     sensor_data.gyr.x * gyro_scale,
-                     sensor_data.gyr.y * gyro_scale,
-                     sensor_data.gyr.z * gyro_scale);
+            printf("%" PRIu32 ",%.3f,%.3f,%.3f,%.2f,%.2f,%.2f\n",
+                   esp_log_timestamp(),
+                   sensor_data.acc.x * accel_scale,
+                   sensor_data.acc.y * accel_scale,
+                   sensor_data.acc.z * accel_scale,
+                   sensor_data.gyr.x * gyro_scale,
+                   sensor_data.gyr.y * gyro_scale,
+                   sensor_data.gyr.z * gyro_scale);
+            fflush(stdout);
         }
         vTaskDelay(pdMS_TO_TICKS(10));
     }
