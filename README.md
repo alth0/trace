@@ -1,7 +1,7 @@
 # MT-07 Telemetry Logger
 
 A custom ESP32-S3 board for a 2025 Yamaha MT-07. The repository contains the
-KiCad design and two ESP-IDF applications for the same board. Use the
+KiCad design and three ESP-IDF applications for the same board. Use the
 hardware-test firmware to check the hardware and plot motion live, or flash the
 GVRET bridge to capture Classic CAN traffic in SavvyCAN.
 
@@ -32,9 +32,10 @@ liability that applicable law makes mandatory still applies.
 | --- | --- |
 | [Hardware-test firmware](hwtest_mt07_telmod/) | Boot-time hardware checks, BMI270 streaming, a UBX GPS test, and a Python serial plotter |
 | [GVRET bridge](gvret_mt07_telmod/README.md) | Classic CAN capture over USB serial or Wi-Fi TCP for SavvyCAN |
+| [BLE sensor test](bletest_mt07_telmod/README.md) | Concurrent IMU and GPS notifications for Android nRF Connect |
 | [KiCad hardware](kicad_mt07_telmod/) | [Project file](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pro), schematics, [PCB layout](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb), and production files |
 
-To open both firmware projects and the hardware folder in VS Code, use the
+To open all firmware projects and the hardware folder in VS Code, use the
 [repository workspace](mt07-esp32s3-telmod.code-workspace).
 
 ## Hardware
@@ -53,7 +54,7 @@ To open both firmware projects and the hardware folder in VS Code, use the
 
 Use an **ESP-IDF 6.1.1** terminal and connect the board over USB-C. The
 commands below start from the repository root. Replace `COM5` with the board's
-serial port. Flashing either project replaces the application currently on the board.
+serial port. Flashing a firmware project replaces the application currently on the board.
 
 ### Stream motion data
 
@@ -100,6 +101,12 @@ idf.py -p COM5 flash
 | --- | --- |
 | USB | Choose **Serial Connection (GVRET)** and open the board's serial port. |
 | Wi-Fi | Attach the external antenna and set a WPA2 passphrase in `menuconfig` before building. After flashing, join `MT07-GVRET` and choose **Network connection (GVRET)** at `192.168.4.1:23`. |
+
+### Stream GPS and IMU over BLE
+
+Build and flash the [BLE sensor test](bletest_mt07_telmod/README.md), then
+connect to **MT07-BLE** in nRF Connect for Mobile. Subscribe to the GPS and
+IMU characteristics to see both streams.
 
 ## GVRET protocol
 
@@ -157,7 +164,9 @@ F1 00 01 02 03 04 23 01 00 00 02 AA BB 00
 The [hardware-test firmware overview](hwtest_mt07_telmod/README.md) covers
 the boot sequence and source files. The [GVRET bridge guide](gvret_mt07_telmod/README.md)
 covers transport settings, CAN behavior, and the bridge internals.
+The [BLE sensor test guide](bletest_mt07_telmod/README.md) covers the Android
+setup and GATT payloads.
 
-Run `doxygen Doxyfile` inside either firmware project and open
+Run `doxygen Doxyfile` inside any firmware project and open
 `doc/html/index.html`. Each project generates its own reference in a
 Git-ignored `doc/` folder.

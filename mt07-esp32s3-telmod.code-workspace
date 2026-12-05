@@ -8,6 +8,9 @@
 		},
 		{
 			"path": "gvret_mt07_telmod"
+		},
+		{
+			"path": "bletest_mt07_telmod"
 		}
 	],
 	"settings": {

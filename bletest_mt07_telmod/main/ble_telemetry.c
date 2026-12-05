@@ -1,0 +1,293 @@
+/**
+ * @file ble_telemetry.c
+ * @brief NimBLE advertising, GATT service, and sensor notification scheduling.
+ */
+
+#include "ble_telemetry.h"
+#include "telemetry_payload.h"
+
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "host/ble_hs.h"
+#include "nimble/nimble_port.h"
+#include "nimble/nimble_port_freertos.h"
+#include "os/os_mbuf.h"
+#include "services/gap/ble_svc_gap.h"
+#include "services/gatt/ble_svc_gatt.h"
+
+/** Device name shown in the BLE scanner. */
+#define DEVICE_NAME "MT07-BLE"
+/** IMU publication period in microseconds (60 Hz rounded to the nearest µs). */
+#define PUBLISH_INTERVAL_US 16667
+
+/** Logging tag for the BLE service. */
+static const char *TAG = "BLE_TEST";
+
+/** Construct a telemetry UUID in NimBLE byte order.
+ * Service ends in 0001,
+ * IMU characteristic in 0002, and GPS characteristic in 0003.
+ * @param suffix Least significant UUID byte.
+ */
+#define TELEMETRY_UUID(suffix) BLE_UUID128_INIT(suffix, 0x00, 0x3B, 0x78, \
+    0x14, 0x92, 0xE2, 0x91, 0xEB, 0x4C, 0xB6, 0x92, 0x00, 0x07, 0x74, 0x4D)
+
+/** UUID of the telemetry service. */
+static const ble_uuid128_t service_uuid = TELEMETRY_UUID(0x01);
+/** UUID of the IMU characteristic. */
+static const ble_uuid128_t imu_uuid = TELEMETRY_UUID(0x02);
+/** UUID of the GPS characteristic. */
+static const ble_uuid128_t gps_uuid = TELEMETRY_UUID(0x03);
+
+/** Single-item queue for the newest IMU sample. */
+static QueueHandle_t imu_queue;
+/** Single-item queue for the newest GPS sample. */
+static QueueHandle_t gps_queue;
+/** Timer for publishing the newest samples on the host task. */
+static esp_timer_handle_t publish_timer;
+/** Event that transfers timer ticks to the NimBLE host task. */
+static struct ble_npl_event publish_event;
+/** Address type selected by NimBLE during host synchronization. */
+static uint8_t address_type;
+
+/** Read and notify value owned by the NimBLE host task. */
+typedef struct {
+    uint16_t handle;                 /**< GATT value handle. */
+    uint8_t bytes[GPS_PACKET_SIZE];   /**< Encoded value. */
+    uint8_t length;                  /**< Number of payload bytes. */
+    bool available;                  /**< At least one sample has been published. */
+} characteristic_value_t;
+
+// These values are only accessed on the NimBLE host's event queue.
+/** Most recently published IMU characteristic value. */
+static characteristic_value_t imu_value = {.length = IMU_PACKET_SIZE};
+/** Most recently published GPS characteristic value. */
+static characteristic_value_t gps_value = {.length = GPS_PACKET_SIZE};
+
+/**
+ * @brief Copy the most recent characteristic value into a GATT response.
+ * @param connection Connection handle supplied by NimBLE.
+ * @param attribute Value handle supplied by NimBLE.
+ * @param context GATT access operation and response buffer.
+ * @param arg Characteristic value associated with this callback.
+ * @return Zero on success, or a BLE ATT error.
+ */
+static int read_telemetry(uint16_t connection, uint16_t attribute,
+                          struct ble_gatt_access_ctxt *context, void *arg) {
+    (void)connection;
+    (void)attribute;
+    characteristic_value_t *value = arg;
+    if (context->op != BLE_GATT_ACCESS_OP_READ_CHR) {
+        return BLE_ATT_ERR_READ_NOT_PERMITTED;
+    }
+    if (!value->available) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    return os_mbuf_append(context->om, value->bytes, value->length) == 0 ?
+           0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+}
+
+/** Telemetry service definition with read and notify characteristics. */
+static const struct ble_gatt_svc_def services[] = {
+    {
+        .type = BLE_GATT_SVC_TYPE_PRIMARY,
+        .uuid = &service_uuid.u,
+        .characteristics = (const struct ble_gatt_chr_def[]) {
+            {
+                .uuid = &imu_uuid.u,
+                .access_cb = read_telemetry,
+                .arg = &imu_value,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &imu_value.handle,
+            },
+            {
+                .uuid = &gps_uuid.u,
+                .access_cb = read_telemetry,
+                .arg = &gps_value,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &gps_value.handle,
+            },
+            {0},
+        },
+    },
+    {0},
+};
+
+/**
+ * @brief Publish new queue samples on the NimBLE host task.
+ * @param event Publish event from the host queue.
+ */
+static void publish_samples(struct ble_npl_event *event) {
+    (void)event;
+    if (!ble_hs_synced()) {
+        return;
+    }
+    bmi270_sample_t imu;
+    if (xQueueReceive(imu_queue, &imu, 0) == pdTRUE) {
+        telemetry_encode_imu(imu_value.bytes, &imu);
+        imu_value.available = true;
+        ble_gatts_chr_updated(imu_value.handle);
+    }
+
+    gps_sample_t gps;
+    if (xQueueReceive(gps_queue, &gps, 0) == pdTRUE) {
+        telemetry_encode_gps(gps_value.bytes, &gps);
+        gps_value.available = true;
+        ble_gatts_chr_updated(gps_value.handle);
+    }
+}
+
+/**
+ * @brief Post one publish event from the ESP Timer task.
+ * @param arg Unused timer argument.
+ */
+static void schedule_publish(void *arg) {
+    (void)arg;
+    ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &publish_event);
+}
+
+static int on_gap_event(struct ble_gap_event *event, void *arg);
+
+/** Advertise the telemetry service and device name. */
+static void advertise(void) {
+    struct ble_hs_adv_fields fields = {
+        .flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP,
+        .uuids128 = &service_uuid,
+        .num_uuids128 = 1,
+        .uuids128_is_complete = 1,
+    };
+    struct ble_hs_adv_fields response = {
+        .name = (const uint8_t *)DEVICE_NAME,
+        .name_len = sizeof(DEVICE_NAME) - 1,
+        .name_is_complete = 1,
+    };
+    const struct ble_gap_adv_params params = {
+        .conn_mode = BLE_GAP_CONN_MODE_UND,
+        .disc_mode = BLE_GAP_DISC_MODE_GEN,
+    };
+    int result = ble_gap_adv_set_fields(&fields);
+    if (result == 0) {
+        result = ble_gap_adv_rsp_set_fields(&response);
+    }
+    if (result == 0) {
+        result = ble_gap_adv_start(address_type, NULL, BLE_HS_FOREVER, &params, on_gap_event, NULL);
+    }
+    if (result != 0) {
+        ESP_LOGE(TAG, "Advertising failed (%d)", result);
+    } else {
+        ESP_LOGI(TAG, "Advertising as %s", DEVICE_NAME);
+    }
+}
+
+/**
+ * @brief Handle connections and restore advertising when the link closes.
+ * @param event GAP event supplied by NimBLE.
+ * @param arg Unused callback argument.
+ * @return Zero to accept the event.
+ */
+static int on_gap_event(struct ble_gap_event *event, void *arg) {
+    (void)arg;
+    switch (event->type) {
+    case BLE_GAP_EVENT_CONNECT:
+        if (event->connect.status != 0) {
+            advertise();
+        } else {
+            ESP_LOGI(TAG, "Phone connected");
+            const struct ble_gap_upd_params preferred = {
+                .itvl_min = BLE_GAP_CONN_ITVL_MS(15),
+                .itvl_max = BLE_GAP_CONN_ITVL_MS(30),
+                .supervision_timeout = 400, // 4 seconds in 10 ms units.
+            };
+            int result = ble_gap_update_params(event->connect.conn_handle, &preferred);
+            if (result != 0) {
+                ESP_LOGI(TAG, "Connection interval request was not queued (%d)", result);
+            }
+        }
+        break;
+    case BLE_GAP_EVENT_DISCONNECT:
+    case BLE_GAP_EVENT_ADV_COMPLETE:
+        advertise();
+        break;
+    default:
+        break;
+    }
+    return 0;
+}
+
+/** Select the BLE address and start advertising and periodic publishing. */
+static void on_host_sync(void) {
+    int result = ble_hs_id_infer_auto(0, &address_type);
+    if (result != 0) {
+        ESP_LOGE(TAG, "Could not select a BLE address (%d)", result);
+        return;
+    }
+    advertise();
+    esp_err_t err = esp_timer_start_periodic(publish_timer, PUBLISH_INTERVAL_US);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Could not start the publish timer (%s)", esp_err_to_name(err));
+    }
+}
+
+/**
+ * @brief Stop publishing until the host synchronizes again.
+ * @param reason NimBLE reset reason.
+ */
+static void on_host_reset(int reason) {
+    esp_timer_stop(publish_timer);
+    ESP_LOGW(TAG, "NimBLE host reset (%d)", reason);
+}
+
+/**
+ * @brief Run the NimBLE event loop on its dedicated task.
+ * @param arg Unused task argument.
+ */
+static void run_host(void *arg) {
+    (void)arg;
+    nimble_port_run();
+    nimble_port_freertos_deinit();
+}
+
+void ble_telemetry_submit_imu(const bmi270_sample_t *sample) {
+    xQueueOverwrite(imu_queue, sample);
+}
+
+void ble_telemetry_submit_gps(const gps_sample_t *sample) {
+    xQueueOverwrite(gps_queue, sample);
+}
+
+esp_err_t ble_telemetry_start(void) {
+    imu_queue = xQueueCreate(1, sizeof(bmi270_sample_t));
+    gps_queue = xQueueCreate(1, sizeof(gps_sample_t));
+    if (!imu_queue || !gps_queue) {
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_err_t err = nimble_port_init();
+    if (err != ESP_OK) {
+        return err;
+    }
+    ble_svc_gap_init();
+    ble_svc_gatt_init();
+
+    if (ble_svc_gap_device_name_set(DEVICE_NAME) != 0 ||
+        ble_gatts_count_cfg(services) != 0 || ble_gatts_add_svcs(services) != 0) {
+        ESP_LOGE(TAG, "Could not register the BLE telemetry service");
+        return ESP_FAIL;
+    }
+
+    ble_npl_event_init(&publish_event, publish_samples, NULL);
+    const esp_timer_create_args_t timer_config = {
+        .callback = schedule_publish,
+        .name = "ble_publish",
+        .skip_unhandled_events = true,
+    };
+    err = esp_timer_create(&timer_config, &publish_timer);
+    if (err != ESP_OK) {
+        return err;
+    }
+    ble_hs_cfg.sync_cb = on_host_sync;
+    ble_hs_cfg.reset_cb = on_host_reset;
+    nimble_port_freertos_init(run_host);
+    return ESP_OK;
+}

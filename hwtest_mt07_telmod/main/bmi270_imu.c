@@ -214,7 +214,30 @@ static esp_err_t check_bmi270_result(int8_t result, const char *operation) {
     return ESP_OK;
 }
 
-esp_err_t bmi270_start_stream(bool (*stop_requested)(void)) {
+/**
+ * @brief Print a raw sample as the hardware test's CSV row.
+ * @param sample Motion sample to print.
+ */
+static void print_sample(const bmi270_sample_t *sample) {
+    const float accel_scale = 4.0f / 32768.0f;
+    const float gyro_scale = 1000.0f / 32768.0f;
+    printf("%" PRIu32 ",%.3f,%.3f,%.3f,%.2f,%.2f,%.2f\n", sample->timestamp_ms,
+           sample->accel[0] * accel_scale, sample->accel[1] * accel_scale,
+           sample->accel[2] * accel_scale, sample->gyro[0] * gyro_scale,
+           sample->gyro[1] * gyro_scale, sample->gyro[2] * gyro_scale);
+    fflush(stdout);
+}
+
+/**
+ * @brief Run the BMI270 sampling loop for either hardware-test output.
+ * @param stop_requested Optional callback that returns true to stop.
+ * @param on_sample Callback for each complete motion sample.
+ * @param print_csv_header True to print the serial plotter's column names.
+ * @return ESP_OK when stopped, or an initialization error.
+ */
+static esp_err_t stream_samples(bool (*stop_requested)(void),
+                                void (*on_sample)(const bmi270_sample_t *),
+                                bool print_csv_header) {
     if (!imu_spi_ready) {
         ESP_LOGE(TAG, "Cannot start streaming before BMI270 SPI initialization");
         return ESP_ERR_INVALID_STATE;
@@ -263,31 +286,37 @@ esp_err_t bmi270_start_stream(bool (*stop_requested)(void)) {
     }
 
     ESP_LOGI(TAG, "BMI270 motion streaming started at 100 Hz");
-    printf("t_ms,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps\n");
-    fflush(stdout);
+    if (print_csv_header) {
+        printf("t_ms,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps\n");
+        fflush(stdout);
+    }
 
     struct bmi2_sens_data sensor_data = {0};
-    const float accel_scale = 4.0f / 32768.0f;
-    const float gyro_scale = 1000.0f / 32768.0f;
-    while (!stop_requested()) {
+    while (!stop_requested || !stop_requested()) {
         int8_t result = bmi2_get_sensor_data(&sensor_data, &imu);
         if (result != BMI2_OK) {
             ESP_LOGE(TAG, "BMI270 data read failed (code %d)", result);
         } else if ((sensor_data.status & BMI2_DRDY_ACC) &&
                    (sensor_data.status & BMI2_DRDY_GYR)) {
-            printf("%" PRIu32 ",%.3f,%.3f,%.3f,%.2f,%.2f,%.2f\n",
-                   esp_log_timestamp(),
-                   sensor_data.acc.x * accel_scale,
-                   sensor_data.acc.y * accel_scale,
-                   sensor_data.acc.z * accel_scale,
-                   sensor_data.gyr.x * gyro_scale,
-                   sensor_data.gyr.y * gyro_scale,
-                   sensor_data.gyr.z * gyro_scale);
-            fflush(stdout);
+            const bmi270_sample_t sample = {
+                .timestamp_ms = esp_log_timestamp(),
+                .accel = {sensor_data.acc.x, sensor_data.acc.y, sensor_data.acc.z},
+                .gyro = {sensor_data.gyr.x, sensor_data.gyr.y, sensor_data.gyr.z},
+            };
+            on_sample(&sample);
         }
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 
     check_bmi270_result(bmi2_sensor_disable(sensors, 2, &imu), "sensor disable");
     return ESP_OK;
+}
+
+esp_err_t bmi270_stream_samples(bool (*stop_requested)(void),
+                                void (*on_sample)(const bmi270_sample_t *)) {
+    return stream_samples(stop_requested, on_sample, false);
+}
+
+esp_err_t bmi270_start_stream(bool (*stop_requested)(void)) {
+    return stream_samples(stop_requested, print_sample, true);
 }

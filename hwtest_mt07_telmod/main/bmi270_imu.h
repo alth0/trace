@@ -2,8 +2,25 @@
 #define BMI270_IMU_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "esp_err.h"
+
+/** Raw motion sample using the configured ±4 g and ±1000 °/s ranges. */
+typedef struct {
+    uint32_t timestamp_ms; /**< Device uptime in milliseconds. */
+    int16_t accel[3];      /**< Signed accelerometer counts in X, Y, Z order. */
+    int16_t gyro[3];       /**< Signed gyroscope counts in X, Y, Z order. */
+} bmi270_sample_t;
+
+/**
+ * @brief Configure and sample the BMI270 until requested to stop.
+ * @param stop_requested Optional callback that returns true to stop.
+ * @param on_sample Callback for each complete accelerometer and gyroscope sample.
+ * @return ESP_OK when stopped, or an initialization error.
+ */
+esp_err_t bmi270_stream_samples(bool (*stop_requested)(void),
+                                void (*on_sample)(const bmi270_sample_t *));
 
 /**
  * @brief Register the SPI device and verify the BMI270 chip ID.

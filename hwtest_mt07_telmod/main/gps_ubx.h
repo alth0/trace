@@ -6,8 +6,33 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "esp_err.h"
+
+/** Decoded u-blox NAV-PVT sample in its native integer units. */
+typedef struct {
+    uint32_t timestamp_ms;  /**< Device uptime in milliseconds. */
+    int32_t latitude_e7;    /**< Latitude in 10^-7 degrees. */
+    int32_t longitude_e7;   /**< Longitude in 10^-7 degrees. */
+    int32_t altitude_mm;    /**< Altitude above mean sea level in millimeters. */
+    int32_t speed_mm_s;     /**< Ground speed in millimeters per second. */
+    uint8_t fix_type;       /**< UBX fix type. */
+    uint8_t satellites;     /**< Satellites used in the solution. */
+    bool position_valid;   /**< The UBX solution has valid position data. */
+} gps_sample_t;
+
+/**
+ * @brief Configure 10 Hz GPS output and deliver validated UBX-NAV-PVT samples.
+ *
+ * Use a UART baud rate of at least 19200 for headroom. Receiver changes
+ * apply to volatile RAM.
+ * @param stop_requested Optional callback that returns true to stop.
+ * @param on_sample Callback for each reported navigation sample.
+ * @return ESP_OK when stopped, or an ESP-IDF error.
+ */
+esp_err_t gps_stream_samples(bool (*stop_requested)(void),
+                             void (*on_sample)(const gps_sample_t *));
 
 /**
  * @brief Poll the FOXEER M10Q-250 for UBX navigation data and log the results.
