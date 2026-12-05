@@ -79,6 +79,57 @@ Active CAN is available for bench use.
 | USB | Choose **Serial Connection (GVRET)** and open the board's serial port. |
 | Wi-Fi | Attach the external antenna and set a WPA2 passphrase in `menuconfig` before building. After flashing, join `MT07-GVRET` and choose **Network connection (GVRET)** at `192.168.4.1:23`. |
 
+## GVRET protocol
+
+The bridge implements the binary GVRET subset used by SavvyCAN for one
+Classic CAN bus, **bus 0**. USB serial and Wi-Fi TCP carry the same byte
+stream. The host sends `E7` to enable capture output. Commands start with
+`F1` followed by an opcode, and replies use the same prefix and opcode.
+Multi-byte values are little-endian.
+
+### Commands supported by this bridge
+
+| Opcode | Request | Bridge behavior |
+| --- | --- | --- |
+| `00` | Send a Classic CAN frame | In active CAN mode, submits valid bus 0 requests to TWAI. Listen-only mode ignores these requests. There is no GVRET reply. |
+| `01` | Time sync | Returns the low 32 bits of device uptime in microseconds. |
+| `05` | Set CAN bus configuration | Consumes the request without changing settings. Configure bitrate and CAN mode in `menuconfig`. |
+| `06` | Read CAN bus configuration | Returns bus 0's configured bitrate and flags. The flag byte is `11` in listen-only mode or `01` in active mode. The bus 1 fields are zero. |
+| `07` | Read device information | Returns bridge build number 1 and zeroes for the remaining device fields. |
+| `09` | Keepalive | Replies `F1 09 DE AD`. |
+| `0C` | Count CAN buses | Replies `F1 0C 01`, indicating one bus. |
+| `0D` | Read extra bus parameters | Returns 15 zero bytes after `F1 0D`, indicating no SWCAN or LIN buses. |
+
+All byte values above are hexadecimal unless described as counts or build
+numbers. The parser also consumes the GPIO output (`04`), single-wire mode
+(`08`), system type (`0A`), and echo (`0B`) requests without acting on them.
+The bridge supports standard and extended Classic CAN data frames with
+0–8 data bytes. Remote frames are filtered, and CAN FD is outside this subset.
+
+### CAN frame layout
+
+Both directions use opcode `00`. The top bit of the 32-bit wire ID marks
+a 29-bit extended CAN identifier.
+
+| Direction | Bytes in wire order |
+| --- | --- |
+| Bridge → host | `F1 00`, timestamp (4 bytes), CAN ID (4 bytes), bus/length (1 byte), data (0–8 bytes), `00` |
+| Host → bridge | `F1 00`, CAN ID (4 bytes), bus (1 byte), length (1 byte), data (0–8 bytes). SavvyCAN appends a `00` trailer, which the bridge discards. |
+
+In a capture packet, the high nibble of the bus/length byte holds the bus
+number and the low nibble holds the payload length. The timestamp is the
+low 32 bits of the bridge's microsecond uptime and wraps after about 71.6
+minutes. For example, a bus 0 frame with standard ID `0x123`, payload
+`AA BB`, and timestamp `0x04030201` is encoded as:
+
+```text
+F1 00 01 02 03 04 23 01 00 00 02 AA BB 00
+```
+
+[Bridge implementation](gvret_mt07_telmod/main/bridge.c) ·
+[GVRET binary protocol reference](https://github.com/collin80/M2RET/blob/master/CommProtocol.txt) ·
+[SavvyCAN GVRET client](https://github.com/collin80/SavvyCAN/blob/master/connections/gvretserial.cpp)
+
 ## Documentation
 
 The [telemetry firmware overview](firmware_mt07_telmod/firmware.md) covers
