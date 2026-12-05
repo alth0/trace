@@ -59,7 +59,7 @@ captured frames in batches of up to 32. Disconnecting or accepting a new TCP
 client clears the queued frames and parser state.
 
 Run `doxygen Doxyfile` from this directory to generate the API reference at
-`build/doxygen/html/index.html`. The reference covers the GVRET parser,
+`doc/html/index.html`. The reference covers the GVRET parser,
 TWAI receive callback, bench transmit path, and shared transport API.
 
 See the [GVRET wire protocol](https://github.com/collin80/M2RET/blob/master/CommProtocol.txt)

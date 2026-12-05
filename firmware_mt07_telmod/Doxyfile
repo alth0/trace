@@ -2,7 +2,7 @@
 
 PROJECT_NAME           = "MT-07 ESP32-S3 Telmod Firmware"
 PROJECT_BRIEF          = "Hardware checks and BMI270 motion-data streaming"
-OUTPUT_DIRECTORY       = build/doxygen
+OUTPUT_DIRECTORY       = doc
 
 INPUT                  = main docs/firmware.md
 FILE_PATTERNS          = *.c *.h *.md

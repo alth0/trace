@@ -2,7 +2,7 @@
 
 PROJECT_NAME           = "MT-07 GVRET Bridge"
 PROJECT_BRIEF          = "Classic CAN capture over USB serial or Wi-Fi TCP"
-OUTPUT_DIRECTORY       = build/doxygen
+OUTPUT_DIRECTORY       = doc
 
 INPUT                  = README.md main
 FILE_PATTERNS          = *.c *.h *.md

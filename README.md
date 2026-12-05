@@ -58,7 +58,7 @@ python tools/plot_bmi270.py --port COM5
 
 See the [firmware overview](firmware_mt07_telmod/docs/firmware.md) for the boot
 sequence and source guide. Run `doxygen Doxyfile` from `firmware_mt07_telmod`
-to generate the API reference at `build/doxygen/html/index.html`.
+to generate the API reference at `doc/html/index.html`.
 
 ## GVRET bridge for SavvyCAN
 
@@ -82,4 +82,4 @@ at `192.168.4.1` on TCP port `23`.
 
 See the [GVRET bridge guide](gvret_mt07_telmod/README.md) for connection details.
 Run `doxygen Doxyfile` from `gvret_mt07_telmod` to generate the API reference at
-`build/doxygen/html/index.html`.
+`doc/html/index.html`.
