@@ -12,6 +12,7 @@
 #include "driver/gpio.h"
 #include "bmi270_imu.h"
 #include "can_transceiver_test.h"
+#include "gps_ubx.h"
 
 /** Logging tag for application startup messages. */
 static const char *TAG = "HW_TEST";
@@ -54,6 +55,28 @@ static void flash_status_led_during_boot(void) {
 }
 
 /**
+ * @brief Debounce both edges of the active-low FUNC input.
+ * @return True once per stable press.
+ */
+static bool func_pressed(void) {
+    static bool raw_pressed;
+    static bool stable_pressed;
+    static TickType_t last_edge;
+
+    const bool pressed = gpio_get_level(FUNC_BUTTON_GPIO) == 0;
+    const TickType_t now = xTaskGetTickCount();
+    if (pressed != raw_pressed) {
+        raw_pressed = pressed;
+        last_edge = now;
+    }
+    if (raw_pressed != stable_pressed && now - last_edge >= pdMS_TO_TICKS(30)) {
+        stable_pressed = raw_pressed;
+        return stable_pressed;
+    }
+    return false;
+}
+
+/**
  * @brief Blink STAT while waiting for FUNC, then turn it on solid.
  * @param self_tests_succeeded True toggles STAT every 500 ms. False toggles it
  * every 100 ms.
@@ -63,14 +86,7 @@ static void wait_for_func_button(bool self_tests_succeeded) {
     TickType_t last_toggle = xTaskGetTickCount();
     bool led_on = false;
 
-    while (1) {
-        if (gpio_get_level(FUNC_BUTTON_GPIO) == 0) {
-            vTaskDelay(pdMS_TO_TICKS(30));
-            if (gpio_get_level(FUNC_BUTTON_GPIO) == 0) {
-                break;
-            }
-        }
-
+    while (!func_pressed()) {
         TickType_t now = xTaskGetTickCount();
         if (now - last_toggle >= blink_interval) {
             led_on = !led_on;
@@ -84,11 +100,11 @@ static void wait_for_func_button(bool self_tests_succeeded) {
 }
 
 /**
- * @brief Run startup hardware checks and wait for FUNC to start IMU streaming.
+ * @brief Run startup checks and switch between IMU and GPS tests on FUNC.
  *
  * Runs the @ref bmi270_test_connection() and @ref can_transceiver_self_test()
- * checks in order. A check failure changes the STAT blink rate while waiting
- * for FUNC. A debounced press turns STAT on and calls @ref bmi270_start_stream().
+ * checks in order. The first FUNC press starts IMU streaming. Each later
+ * press stops the current test and starts the other.
  */
 void app_main(void) {
     initialize_status_led();
@@ -113,5 +129,17 @@ void app_main(void) {
     ESP_LOGI(TAG, "Press FUNC on GPIO14 to start BMI270 motion streaming");
     wait_for_func_button(self_tests_succeeded);
 
-    ESP_ERROR_CHECK(bmi270_start_stream());
+    bool imu_mode = true;
+    while (true) {
+        ESP_LOGI(TAG, "Press FUNC to switch to the %s test", imu_mode ? "GPS" : "BMI270");
+        esp_err_t err = imu_mode ? bmi270_start_stream(func_pressed) : gps_run_test(func_pressed);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "%s test failed (%s). Press FUNC to continue",
+                     imu_mode ? "BMI270" : "GPS", esp_err_to_name(err));
+            while (!func_pressed()) {
+                vTaskDelay(pdMS_TO_TICKS(10));
+            }
+        }
+        imu_mode = !imu_mode;
+    }
 }

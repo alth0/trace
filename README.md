@@ -30,7 +30,7 @@ liability that applicable law makes mandatory still applies.
 
 | Project | What it contains |
 | --- | --- |
-| [Hardware-test firmware](hwtest_mt07_telmod/) | Boot-time hardware checks, BMI270 streaming, and a Python serial plotter |
+| [Hardware-test firmware](hwtest_mt07_telmod/) | Boot-time hardware checks, BMI270 streaming, a UBX GPS test, and a Python serial plotter |
 | [GVRET bridge](gvret_mt07_telmod/README.md) | Classic CAN capture over USB serial or Wi-Fi TCP for SavvyCAN |
 | [KiCad hardware](kicad_mt07_telmod/) | [Project file](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pro), schematics, [PCB layout](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb), and production files |
 
@@ -69,6 +69,11 @@ self-test frame. While waiting for **FUNC**, **STAT** blinks slowly if both
 checks pass and quickly if either reports an error. Press **FUNC** to start
 timestamped accelerometer and gyroscope CSV output. Both sensors are
 configured for 100 Hz.
+
+Release and press **FUNC** again to stop the IMU stream and start the
+FOXEER M10Q-250 UBX test. Each later press switches tests. GPS UART pin
+order and baud rate are configurable in **MT-07 hardware tests** in
+`idf.py menuconfig`.
 
 To plot the stream, close the ESP-IDF monitor and run the plotter from
 `hwtest_mt07_telmod/`.

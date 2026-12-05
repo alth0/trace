@@ -1,6 +1,8 @@
 #ifndef BMI270_IMU_H
 #define BMI270_IMU_H
 
+#include <stdbool.h>
+
 #include "esp_err.h"
 
 /**
@@ -29,12 +31,15 @@ esp_err_t bmi270_test_connection(void);
  * The first field is the ESP-IDF log timestamp in milliseconds. Acceleration
  * is in g and angular velocity is in degrees per second.
  *
- * @note On success this function stays in the sampling loop. Read errors
- * are logged and sampling continues.
+ * Read errors are logged and sampling continues until the stop callback
+ * returns true. The function then attempts to disable both sensors.
+ *
+ * @param stop_requested Callback that returns true on the next FUNC press.
+ * @retval ESP_OK Streaming stopped on request.
  *
  * @retval ESP_ERR_INVALID_STATE The SPI device has not been registered.
  * @retval ESP_FAIL Sensor initialization, configuration, or enablement failed.
  */
-esp_err_t bmi270_start_stream(void);
+esp_err_t bmi270_start_stream(bool (*stop_requested)(void));
 
 #endif

@@ -214,7 +214,7 @@ static esp_err_t check_bmi270_result(int8_t result, const char *operation) {
     return ESP_OK;
 }
 
-esp_err_t bmi270_start_stream(void) {
+esp_err_t bmi270_start_stream(bool (*stop_requested)(void)) {
     if (!imu_spi_ready) {
         ESP_LOGE(TAG, "Cannot start streaming before BMI270 SPI initialization");
         return ESP_ERR_INVALID_STATE;
@@ -269,7 +269,7 @@ esp_err_t bmi270_start_stream(void) {
     struct bmi2_sens_data sensor_data = {0};
     const float accel_scale = 4.0f / 32768.0f;
     const float gyro_scale = 1000.0f / 32768.0f;
-    while (1) {
+    while (!stop_requested()) {
         int8_t result = bmi2_get_sensor_data(&sensor_data, &imu);
         if (result != BMI2_OK) {
             ESP_LOGE(TAG, "BMI270 data read failed (code %d)", result);
@@ -287,4 +287,7 @@ esp_err_t bmi270_start_stream(void) {
         }
         vTaskDelay(pdMS_TO_TICKS(10));
     }
+
+    check_bmi270_result(bmi2_sensor_disable(sensors, 2, &imu), "sensor disable");
+    return ESP_OK;
 }
