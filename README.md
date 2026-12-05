@@ -2,7 +2,7 @@
 
 A custom ESP32-S3 board for a 2025 Yamaha MT-07. The repository contains the
 KiCad design and two ESP-IDF applications for the same board. Use the
-telemetry firmware to check the hardware and plot motion live, or flash the
+hardware-test firmware to check the hardware and plot motion live, or flash the
 GVRET bridge to capture Classic CAN traffic in SavvyCAN.
 
 <p align="center">
@@ -30,7 +30,7 @@ liability that applicable law makes mandatory still applies.
 
 | Project | What it contains |
 | --- | --- |
-| [Telemetry firmware](firmware_mt07_telmod/) | Boot-time hardware checks, BMI270 streaming, and a Python serial plotter |
+| [Hardware-test firmware](hwtest_mt07_telmod/) | Boot-time hardware checks, BMI270 streaming, and a Python serial plotter |
 | [GVRET bridge](gvret_mt07_telmod/README.md) | Classic CAN capture over USB serial or Wi-Fi TCP for SavvyCAN |
 | [KiCad hardware](kicad_mt07_telmod/) | [Project file](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pro), schematics, [PCB layout](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb), and production files |
 
@@ -58,7 +58,7 @@ serial port. Flashing either project replaces the application currently on the b
 ### Stream motion data
 
 ```sh
-cd firmware_mt07_telmod
+cd hwtest_mt07_telmod
 idf.py set-target esp32s3
 idf.py build
 idf.py -p COM5 flash monitor
@@ -71,7 +71,7 @@ timestamped accelerometer and gyroscope CSV output. Both sensors are
 configured for 100 Hz.
 
 To plot the stream, close the ESP-IDF monitor and run the plotter from
-`firmware_mt07_telmod/`.
+`hwtest_mt07_telmod/`.
 
 ```sh
 python -m pip install pyserial matplotlib
@@ -149,7 +149,7 @@ F1 00 01 02 03 04 23 01 00 00 02 AA BB 00
 
 ## Documentation
 
-The [telemetry firmware overview](firmware_mt07_telmod/firmware.md) covers
+The [hardware-test firmware overview](hwtest_mt07_telmod/README.md) covers
 the boot sequence and source files. The [GVRET bridge guide](gvret_mt07_telmod/README.md)
 covers transport settings, CAN behavior, and the bridge internals.
 

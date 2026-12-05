@@ -1,6 +1,6 @@
-# Firmware overview
+# MT-07 Hardware Test Firmware
 
-The MT-07 telemetry board firmware uses the ESP32-S3 to check the BMI270
+The MT-07 hardware-test firmware uses the ESP32-S3 to check the BMI270
 motion sensor and CAN interface at boot. Pressing FUNC starts a serial stream
 of accelerometer and gyroscope data.
 

@@ -1,13 +1,13 @@
 # Doxygen configuration for the ESP32-S3 firmware.
 
-PROJECT_NAME           = "MT-07 ESP32-S3 Telmod Firmware"
+PROJECT_NAME           = "MT-07 Hardware Test Firmware"
 PROJECT_BRIEF          = "Hardware checks and BMI270 motion-data streaming"
 OUTPUT_DIRECTORY       = doc
 
-INPUT                  = main firmware.md
+INPUT                  = main README.md
 FILE_PATTERNS          = *.c *.h *.md
 RECURSIVE              = YES
-USE_MDFILE_AS_MAINPAGE = firmware.md
+USE_MDFILE_AS_MAINPAGE = README.md
 INPUT_ENCODING         = UTF-8
 
 OPTIMIZE_OUTPUT_FOR_C  = YES

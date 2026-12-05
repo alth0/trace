@@ -1,7 +1,7 @@
 {
 	"folders": [
 		{
-			"path": "firmware_mt07_telmod"
+			"path": "hwtest_mt07_telmod"
 		},
 		{
 			"path": "kicad_mt07_telmod"
