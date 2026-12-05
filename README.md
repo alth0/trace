@@ -81,7 +81,7 @@ Active CAN is available for bench use.
 
 ## Documentation
 
-The [telemetry firmware overview](firmware_mt07_telmod/docs/firmware.md) covers
+The [telemetry firmware overview](firmware_mt07_telmod/firmware.md) covers
 the boot sequence and source files. The [GVRET bridge guide](gvret_mt07_telmod/README.md)
 covers transport settings, CAN behavior, and the bridge internals.
 
