@@ -5,7 +5,18 @@
 		},
 		{
 			"path": "kicad_mt07_telmod"
+		},
+		{
+			"path": "gvret_mt07_telmod"
 		}
 	],
-	"settings": {}
+	"settings": {
+		"clangd.path": "C:\\Espressif\\tools\\esp-clangd\\esp-21.1.3_20260408\\esp-clangd\\bin\\clangd.exe",
+		"clangd.arguments": [
+			"--background-index",
+			"--query-driver=**"
+		],
+		"C_Cpp.intelliSenseEngine": "disabled",
+		"idf.currentSetup": "C:\\esp\\v6.1.1\\esp-idf"
+	}
 }

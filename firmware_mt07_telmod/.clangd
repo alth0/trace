@@ -1,2 +1,4 @@
 CompileFlags:
+    CompilationDatabase: build
+    BuiltinHeaders: QueryDriver
     Remove: [-f*, -m*]

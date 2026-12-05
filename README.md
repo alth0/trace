@@ -8,6 +8,7 @@ Custom ESP32-S3 telemetry and data logging PCB built for a 2025 Yamaha MT-07.
 ## Repository layout
 
 - [`firmware_mt07_telmod/`](firmware_mt07_telmod/) contains the ESP-IDF firmware, serial plotting tool, and Doxygen configuration.
+- [`gvret_mt07_telmod/`](gvret_mt07_telmod/) contains the standalone USB and Wi-Fi CAN bridge for SavvyCAN.
 - [`kicad_mt07_telmod/`](kicad_mt07_telmod/) contains the KiCad project, schematics, PCB layout, and production files.
 
 ## Hardware
