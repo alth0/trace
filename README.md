@@ -9,6 +9,23 @@ GVRET bridge to capture Classic CAN traffic in SavvyCAN.
   <img width="358" height="441" alt="MT-07 telemetry logger PCB" src="https://github.com/user-attachments/assets/61b7dc77-39fa-42b0-841a-6dbf153399a4" />
 </p>
 
+## Safety and liability
+
+This is an experimental hardware and firmware project for development and
+testing. Do not rely on it for any safety-critical motorcycle function.
+Test the hardware and wiring on a bench before connecting it to a motorcycle.
+Use active CAN mode only on an isolated bench bus.
+
+Anyone who builds, installs, or uses this project does so at their own risk
+and is responsible for safe installation and operation, vehicle compatibility,
+and compliance with applicable laws.
+
+To the extent permitted by applicable law, the hardware designs, firmware,
+and documentation are provided as is, without express or implied warranties.
+The author and contributors disclaim liability for claims, losses, or damages
+arising from building, installing, modifying, or using the project. Any
+liability that applicable law makes mandatory still applies.
+
 ## Projects
 
 | Project | What it contains |
@@ -63,16 +80,16 @@ python tools/plot_bmi270.py --port COM5
 
 ### Capture CAN in SavvyCAN
 
+In **MT-07 GVRET bridge**, choose the transport, CAN bitrate, and CAN mode.
+The defaults are **native USB serial**, **500 kbps**, and **listen-only**.
+Active CAN is available for bench use.
+
 ```sh
 cd gvret_mt07_telmod
 idf.py menuconfig
 idf.py build
 idf.py -p COM5 flash
 ```
-
-In **MT-07 GVRET bridge**, choose the transport, CAN bitrate, and CAN mode.
-The defaults are **native USB serial**, **500 kbps**, and **listen-only**.
-Active CAN is available for bench use.
 
 | Transport | SavvyCAN connection |
 | --- | --- |
@@ -87,7 +104,7 @@ stream. The host sends `E7` to enable capture output. Commands start with
 `F1` followed by an opcode, and replies use the same prefix and opcode.
 Multi-byte values are little-endian.
 
-### Commands supported by this bridge
+### GVRET commands and bridge behavior
 
 | Opcode | Request | Bridge behavior |
 | --- | --- | --- |
