@@ -1,0 +1,73 @@
+/**
+ * @file lean_ekf.h
+ * @brief Input, estimate, and state for the motorcycle lean EKF.
+ */
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/**
+ * @brief Correction used for a valid estimate.
+ */
+typedef enum {
+    LEAN_GYRO_ONLY = 1,
+    LEAN_GRAVITY_AIDED = 2,
+    LEAN_GPS_AIDED = 3,
+} lean_aiding_t;
+
+/**
+ * @brief Attitude estimate for one IMU sample.
+ */
+typedef struct {
+    uint32_t timestamp_ms; /**< IMU sample time in device uptime milliseconds. */
+    float roll_rad; /**< Roll in radians. Positive is right lean. */
+    float pitch_rad; /**< Pitch in radians. Positive is nose up. */
+    lean_aiding_t aiding; /**< Correction used for this estimate. */
+} lean_estimate_t;
+
+/**
+ * @brief Filter state and most recent GPS velocity pair. Zero-initialize before use.
+ */
+typedef struct {
+    float state[4]; /**< Roll, pitch, and X/Y gyro biases. */
+    float covariance[4][4]; /**< State covariance in the same order as state. */
+    uint32_t imu_ms; /**< Previous IMU timestamp in device uptime milliseconds. */
+    uint32_t quiet_ms; /**< Accumulated quiet time before initialization. */
+    bool initialized; /**< True if attitude and biases are initialized. */
+
+    uint32_t gps_ms; /**< Latest accepted GPS receive time in device uptime milliseconds. */
+    uint32_t gps_epoch_ms; /**< Latest accepted GPS time of week in milliseconds. */
+    float north_m_s; /**< Latest north velocity in m/s. */
+    float east_m_s; /**< Latest east velocity in m/s. */
+    float speed_m_s; /**< Latest horizontal speed in m/s. */
+    float forward_m_s2; /**< Smoothed forward acceleration in m/s². */
+    float right_m_s2; /**< Smoothed rightward acceleration in m/s². */
+    bool gps_valid; /**< True after a receiver fix passes validation. */
+    bool gps_moving; /**< Last accepted velocity indicated movement. */
+    bool acceleration_valid; /**< True if the GPS velocity pair yielded usable acceleration. */
+} lean_ekf_t;
+
+/**
+ * @brief Update the cached GPS velocity and derive horizontal acceleration.
+ * @param[in,out] filter Zero-initialized filter instance.
+ * @param[in] timestamp_ms Device uptime when the GPS packet was received.
+ * @param[in] epoch_ms Receiver time of week in milliseconds.
+ * @param[in] north_m_s North velocity in m/s.
+ * @param[in] east_m_s East velocity in m/s.
+ * @param[in] valid Whether the receiver fix and speed accuracy passed validation.
+ */
+void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
+                  float north_m_s, float east_m_s, bool valid);
+
+/**
+ * @brief Process one IMU sample in motorcycle forward, right, down axes.
+ * @param[in,out] filter Zero-initialized filter instance.
+ * @param[in] timestamp_ms IMU sample timestamp in device uptime milliseconds.
+ * @param[in] accel Accelerometer specific force in m/s².
+ * @param[in] gyro Gyro angular rates in rad/s.
+ * @param[out] estimate Output written when a valid estimate is available.
+ * @return True if the estimate was written.
+ */
+bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float accel[3],
+                     const float gyro[3], lean_estimate_t *estimate);

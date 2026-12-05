@@ -1,7 +1,7 @@
 # MT-07 Telemetry Logger
 
 A custom ESP32-S3 board for a 2025 Yamaha MT-07. The repository contains the
-KiCad design and three ESP-IDF applications for the same board. Use the
+KiCad design and four ESP-IDF applications for the same board. Use the
 hardware-test firmware to check the hardware and plot motion live, or flash the
 GVRET bridge to capture Classic CAN traffic in SavvyCAN.
 
@@ -30,6 +30,7 @@ liability that applicable law makes mandatory still applies.
 
 | Project | What it contains |
 | --- | --- |
+| [Telemetry firmware](firmware_mt07_telmod/README.md) | GPS-aided EKF for motorcycle lean and pitch with raw IMU and GPS over BLE |
 | [Hardware-test firmware](hwtest_mt07_telmod/) | Boot-time hardware checks, BMI270 streaming, a UBX GPS test, and a Python serial plotter |
 | [GVRET bridge](gvret_mt07_telmod/README.md) | Classic CAN capture over USB serial or Wi-Fi TCP for SavvyCAN |
 | [BLE sensor test](bletest_mt07_telmod/README.md) | Concurrent IMU and GPS notifications for Android nRF Connect |
@@ -108,6 +109,13 @@ Build and flash the [BLE sensor test](bletest_mt07_telmod/README.md), then
 connect to **MT07-BLE** in nRF Connect for Mobile. Subscribe to the GPS and
 IMU characteristics to see both streams.
 
+### Stream estimated lean angle
+
+Build and flash the [telemetry firmware](firmware_mt07_telmod/README.md),
+configure the IMU mounting angles, and keep the assembly still at startup.
+Connect to **MT07-LEAN** in nRF Connect and subscribe to the lean
+characteristic ending in `783b0004`.
+
 ## GVRET protocol
 
 The bridge implements the binary GVRET subset used by SavvyCAN for one
@@ -166,6 +174,8 @@ the boot sequence and source files. The [GVRET bridge guide](gvret_mt07_telmod/R
 covers transport settings, CAN behavior, and the bridge internals.
 The [BLE sensor test guide](bletest_mt07_telmod/README.md) covers the Android
 setup and GATT payloads.
+The [lean EKF math guide](firmware_mt07_telmod/lean_ekf.md) explains the
+estimator equations, GPS aiding, and BLE status values.
 
 Run `doxygen Doxyfile` inside any firmware project and open
 `doc/html/index.html`. Each project generates its own reference in a

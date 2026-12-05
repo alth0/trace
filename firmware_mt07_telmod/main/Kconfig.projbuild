@@ -1,0 +1,24 @@
+rsource "../../hwtest_mt07_telmod/main/Kconfig.projbuild"
+
+config MT07_LEAN_FUSION
+    bool
+    default y
+
+menu "MT-07 IMU mounting"
+
+config MT07_IMU_MOUNT_ROLL
+    int "Sensor-to-motorcycle X rotation (degrees)"
+    range -180 180
+    default 0
+
+config MT07_IMU_MOUNT_PITCH
+    int "Sensor-to-motorcycle Y rotation (degrees)"
+    range -180 180
+    default 0
+
+config MT07_IMU_MOUNT_YAW
+    int "Sensor-to-motorcycle Z rotation (degrees)"
+    range -180 180
+    default 0
+
+endmenu

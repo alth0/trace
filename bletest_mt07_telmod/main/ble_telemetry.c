@@ -13,12 +13,18 @@
 #include "host/ble_hs.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
+#include "os/endian.h"
 #include "os/os_mbuf.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 
+#ifdef CONFIG_MT07_LEAN_FUSION
+#define DEVICE_NAME "MT07-LEAN"
+#define LEAN_PACKET_SIZE 9
+#else
 /** Device name shown in the BLE scanner. */
 #define DEVICE_NAME "MT07-BLE"
+#endif
 /** IMU publication period in microseconds (60 Hz rounded to the nearest µs). */
 #define PUBLISH_INTERVAL_US 16667
 
@@ -39,6 +45,10 @@ static const ble_uuid128_t service_uuid = TELEMETRY_UUID(0x01);
 static const ble_uuid128_t imu_uuid = TELEMETRY_UUID(0x02);
 /** UUID of the GPS characteristic. */
 static const ble_uuid128_t gps_uuid = TELEMETRY_UUID(0x03);
+#ifdef CONFIG_MT07_LEAN_FUSION
+static const ble_uuid128_t lean_uuid = TELEMETRY_UUID(0x04);
+static QueueHandle_t lean_queue;
+#endif
 
 /** Single-item queue for the newest IMU sample. */
 static QueueHandle_t imu_queue;
@@ -64,6 +74,9 @@ typedef struct {
 static characteristic_value_t imu_value = {.length = IMU_PACKET_SIZE};
 /** Most recently published GPS characteristic value. */
 static characteristic_value_t gps_value = {.length = GPS_PACKET_SIZE};
+#ifdef CONFIG_MT07_LEAN_FUSION
+static characteristic_value_t lean_value = {.length = LEAN_PACKET_SIZE};
+#endif
 
 /**
  * @brief Copy the most recent characteristic value into a GATT response.
@@ -108,6 +121,15 @@ static const struct ble_gatt_svc_def services[] = {
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &gps_value.handle,
             },
+#ifdef CONFIG_MT07_LEAN_FUSION
+            {
+                .uuid = &lean_uuid.u,
+                .access_cb = read_telemetry,
+                .arg = &lean_value,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &lean_value.handle,
+            },
+#endif
             {0},
         },
     },
@@ -136,6 +158,17 @@ static void publish_samples(struct ble_npl_event *event) {
         gps_value.available = true;
         ble_gatts_chr_updated(gps_value.handle);
     }
+#ifdef CONFIG_MT07_LEAN_FUSION
+    ble_lean_sample_t lean;
+    if (xQueueReceive(lean_queue, &lean, 0) == pdTRUE) {
+        put_le32(lean_value.bytes, lean.timestamp_ms);
+        put_le16(lean_value.bytes + 4, (uint16_t)lean.roll_cdeg);
+        put_le16(lean_value.bytes + 6, (uint16_t)lean.pitch_cdeg);
+        lean_value.bytes[8] = lean.aiding;
+        lean_value.available = true;
+        ble_gatts_chr_updated(lean_value.handle);
+    }
+#endif
 }
 
 /**
@@ -256,12 +289,24 @@ void ble_telemetry_submit_gps(const gps_sample_t *sample) {
     xQueueOverwrite(gps_queue, sample);
 }
 
+#ifdef CONFIG_MT07_LEAN_FUSION
+void ble_telemetry_submit_lean(const ble_lean_sample_t *sample) {
+    xQueueOverwrite(lean_queue, sample);
+}
+#endif
+
 esp_err_t ble_telemetry_start(void) {
     imu_queue = xQueueCreate(1, sizeof(bmi270_sample_t));
     gps_queue = xQueueCreate(1, sizeof(gps_sample_t));
     if (!imu_queue || !gps_queue) {
         return ESP_ERR_NO_MEM;
     }
+#ifdef CONFIG_MT07_LEAN_FUSION
+    lean_queue = xQueueCreate(1, sizeof(ble_lean_sample_t));
+    if (!lean_queue) {
+        return ESP_ERR_NO_MEM;
+    }
+#endif
 
     esp_err_t err = nimble_port_init();
     if (err != ESP_OK) {

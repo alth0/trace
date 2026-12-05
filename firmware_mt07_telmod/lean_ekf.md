@@ -1,0 +1,187 @@
+# Lean angle EKF
+
+This page describes the equations and thresholds used by the firmware.
+The filter estimates the motorcycle frame's attitude relative to gravity
+and reports which correction was used for each sample.
+
+## Frames and units
+
+The motorcycle frame uses **forward, right, down** axes. Positive roll tips
+the motorcycle right, and positive pitch raises the nose. The mounting
+angles in `menuconfig` rotate both measured IMU vectors from sensor axes
+into motorcycle axes. With column vectors and right-handed rotation
+matrices, the configured mounting angles φₘ, θₘ, and ψₘ give this transform in `init_mount_rotation()`:
+
+$$
+\mathbf v_{\mathrm{body}}
+= R_z(\psi_m)\,R_y(\theta_m)\,R_x(\phi_m)\,\mathbf v_{\mathrm{sensor}}
+$$
+
+The rotations act right to left. At zero mounting angles the sensor axes
+must already point forward, right, and down. The accelerometer scale is
+`4 g / 32768` per count, with `g = 9.80665 m/s²`. The gyroscope scale is
+`1000 °/s / 32768` per count. The EKF uses radians, radians per second,
+meters, and seconds. Specific force on an upright stationary
+motorcycle reads approximately `[0, 0, -g]` in body coordinates.
+
+## State and gyro prediction
+
+The state is roll `φ`, pitch `θ`, and the gyro biases `bₓ` and `bᵧ`
+on the body X and Y axes. Let `p, q, r` be the body gyro rates. In
+`predict()`, define `q̃ = q − bᵧ`, `k = sin(φ) q̃ + cos(φ) r`,
+and `l = cos(φ) q̃ − sin(φ) r`.
+
+$$
+\begin{aligned}
+\dot{\phi} &= p-b_x+\tan(\theta)\,k,\\
+\dot{\theta} &= l,\\
+\dot{b}_x &= 0, \qquad \dot{b}_y = 0.
+\end{aligned}
+$$
+
+The filter advances the angles with a forward Euler step using the elapsed
+IMU timestamp. It wraps roll to the range −π through +π. Pitch outside ±75° or an
+IMU gap over 100 ms invalidates the estimate and requires reinitialization.
+The model uses body yaw rate `r` without estimating a separate yaw bias.
+
+For state order `[φ, θ, bₓ, bᵧ]`, the discrete prediction Jacobian is:
+
+$$
+\begin{aligned}
+F &=
+\begin{bmatrix}
+1+\Delta t\tan(\theta)l &
+\Delta t\,k\bigl(1+\tan^2(\theta)\bigr) &
+-\Delta t & -\Delta t\sin(\phi)\tan(\theta)\\
+-\Delta t\,k & 1 & 0 & -\Delta t\cos(\phi)\\
+0 & 0 & 1 & 0\\
+0 & 0 & 0 & 1
+\end{bmatrix},\\[4pt]
+P^- &= FPF^{\mathsf T}
+ +\Delta t\,\operatorname{diag}(0.0012,\;0.0012,\;0.00002,\;0.00002).
+\end{aligned}
+$$
+
+The first two process noise densities apply to the angles and the last two
+to the bias random walks. These values are tuning parameters.
+
+## GPS acceleration
+
+NAV-PVT provides north/east velocity and GPS time of week. Compute the
+velocity derivative over successive GPS epochs, handling the week rollover.
+The ESP32 receive timestamp separately checks how recently data arrived.
+
+$$
+\begin{aligned}
+\mathbf v &= \begin{bmatrix}v_N & v_E\end{bmatrix}^{\mathsf T},\\
+\mathbf a &= \frac{\mathbf v_k-\mathbf v_{k-1}}{\Delta t_{\mathrm{GPS}}},\\
+\mathbf u &= \frac{\mathbf v_k+\mathbf v_{k-1}}{\left\lVert\mathbf v_k+\mathbf v_{k-1}\right\rVert},\\
+a_f &= a_N u_N + a_E u_E,\\
+a_r &= a_E u_N - a_N u_E.
+\end{aligned}
+$$
+
+Here, a_f and a_r are the forward and rightward accelerations.
+The first accepted acceleration is used directly. Subsequent samples are
+smoothed with `gain = Δt_GPS / (0.15 s + Δt_GPS)`. The firmware accepts
+positions with a reported speed accuracy of at most 0.5 m/s. It ignores
+duplicate GPS epochs, accepts epoch spacing from 50 to 400 ms, and uses GPS
+acceleration only while the data are at most 500 ms old. Both endpoint
+speeds and the midpoint speed must be at least 2.5 m/s. The horizontal
+acceleration magnitude must be at most 18 m/s².
+
+This projection uses course over ground as an approximation for the
+motorcycle's heading. Slip, poor GPS conditions, vertical acceleration,
+and the delay of velocity differentiation and smoothing can reduce accuracy.
+
+## Accelerometer correction
+
+The accelerometer measures specific force, which is acceleration minus
+gravity. The filter predicts its reading by rotating the horizontal GPS
+acceleration and the vertical gravity term into the motorcycle frame:
+
+$$
+\begin{aligned}
+\mathbf h(\mathbf x)
+ &= R_x(-\phi)\,R_y(-\theta)
+    \begin{bmatrix}a_f & a_r & -g\end{bmatrix}^{\mathsf T},\\
+X &= \cos(\theta)\,a_f+\sin(\theta)\,g,\\
+W &= \sin(\theta)\,a_f-\cos(\theta)\,g,\\
+Y &= \cos(\phi)\,a_r+\sin(\phi)\,W,\\
+Z &= -\sin(\phi)\,a_r+\cos(\phi)\,W,\\
+\mathbf h &= \begin{bmatrix}X & Y & Z\end{bmatrix}^{\mathsf T},\\[4pt]
+H &=
+\begin{bmatrix}
+0 & -W & 0 & 0\\
+Z & \sin(\phi)\,X & 0 & 0\\
+-Y & \cos(\phi)\,X & 0 & 0
+\end{bmatrix}.
+\end{aligned}
+$$
+
+`correct_axis()` updates X, Y, and Z sequentially and relinearizes after
+each axis. For one measurement `zᵢ`, use the corresponding row `Hᵢ` and
+the current covariance `P`:
+
+$$
+\begin{aligned}
+\mathbf v &= P H_i^{\mathsf T},\\
+S &= H_i \mathbf v + R,\\
+K &= \frac{\mathbf v}{S},\\
+\mathbf x &\leftarrow \mathbf x + K(z_i-h_i),\\
+P &\leftarrow P - K\mathbf v^{\mathsf T}.
+\end{aligned}
+$$
+
+The per-axis measurement variance `R` is 4.0 (m/s²)² with GPS aiding
+and 0.36 (m/s²)² with gravity aiding. Gravity aiding sets forward and right
+acceleration to zero. GPS aiding requires the measured accelerometer
+magnitude to be within 2.5 m/s² of the predicted magnitude
+`sqrt(forward² + right² + g²)`.
+
+## Initialization and reporting
+
+Initialization requires 500 ms of consecutive quiet IMU samples. Quiet
+means accelerometer magnitude within 0.5 m/s² of gravity, gyro magnitude
+below 0.08 rad/s, and no movement latched from a valid GPS speed of at least
+0.6 m/s. If movement has been latched, GPS loss keeps it latched until a
+valid fix reports a lower speed. Start with the motorcycle still, since
+the filter can initialize before it has GPS reception.
+
+$$
+\begin{aligned}
+\phi_0 &= \operatorname{atan2}(-f_y,-f_z),\\
+\theta_0 &= \operatorname{atan2}\!\left(f_x,\sqrt{f_y^2+f_z^2}\right),\\
+b_{x,0} &= p, \qquad b_{y,0} = q,\\
+P_0 &= \operatorname{diag}(0.04,\;0.04,\;0.0025,\;0.0025).
+\end{aligned}
+$$
+
+| BLE status | Interpretation |
+| ---: | --- |
+| 0 | No estimate is ready. Both angle fields are zero. |
+| 1 | No accelerometer correction was applied at this sample. Gyro propagation can drift over time. |
+| 2 | The estimate used gravity at initialization or for a correction in quiet conditions. |
+| 3 | The estimate used an accelerometer correction with GPS-derived acceleration. |
+
+The status describes how the sample was produced. It provides no numerical
+accuracy bound.
+
+## Worked check
+
+At 12 m/s and a right-turn rate of 0.5 rad/s, a steady turn produces about
+6 m/s² of rightward acceleration. For a balanced turn with level pitch:
+
+$$
+a_r = 6\,\mathrm{m/s^2},
+\qquad \phi = \operatorname{atan2}(6,\,9.80665) \approx +31.5^\circ.
+$$
+
+Substituting that roll into the
+measurement model gives body Y near zero and body Z near −11.5 m/s².
+The raw Y accelerometer alone would give little indication of the lean.
+
+The host tests in `tests/test_lean_ekf.c` check static tilt, left and right
+turns, GPS dropout, GPS week rollover, and an IMU timing gap. These cases
+exercise the model and its signs. Installed mounting alignment and
+on-motorcycle accuracy require separate measurements.

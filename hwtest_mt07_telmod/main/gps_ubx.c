@@ -208,6 +208,10 @@ static gps_sample_t decode_nav_pvt(const uint8_t *pvt) {
     const uint8_t fix_type = pvt[20];
     return (gps_sample_t) {
         .timestamp_ms = esp_log_timestamp(),
+        .epoch_ms = ubx_le32(&pvt[0]),
+        .north_mm_s = (int32_t)ubx_le32(&pvt[48]),
+        .east_mm_s = (int32_t)ubx_le32(&pvt[52]),
+        .speed_accuracy_mm_s = ubx_le32(&pvt[68]),
         .latitude_e7 = (int32_t)ubx_le32(&pvt[28]),
         .longitude_e7 = (int32_t)ubx_le32(&pvt[24]),
         .altitude_mm = (int32_t)ubx_le32(&pvt[36]),

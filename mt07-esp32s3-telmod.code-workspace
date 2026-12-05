@@ -11,6 +11,9 @@
 		},
 		{
 			"path": "bletest_mt07_telmod"
+		},
+		{
+			"path": "firmware_mt07_telmod"
 		}
 	],
 	"settings": {
