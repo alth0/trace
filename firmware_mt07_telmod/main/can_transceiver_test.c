@@ -24,16 +24,6 @@ static const char *TAG = "CAN_TEST";
 #define CAN_RX_GPIO GPIO_NUM_5
 /** @} */
 
-/**
- * @brief Run a single-node TWAI self-test transmission.
- *
- * Creates and enables the on-chip TWAI node at 500 kbps in self-test mode,
- * then transmits a four-byte test frame with ID 0x123 without requiring an
- * external CAN acknowledgement.
- *
- * @return ESP_OK if the test frame is transmitted, or the ESP-IDF error from
- *         node creation, enablement, or transmission.
- */
 esp_err_t can_transceiver_self_test(void) {
     ESP_LOGI(TAG, "--- Initializing TWAI (CAN) for SN65HVD230 ---");
 

@@ -4,12 +4,14 @@
 #include "esp_err.h"
 
 /**
- * @brief Run a single-node TWAI self-test transmission.
+ * @brief Queue one CAN test frame using the on-chip TWAI controller.
  *
- * The fixed test frame is sent in self-test mode without requiring an
- * external CAN acknowledgement.
+ * Creates and enables a 500 kbps node in self-test mode, then queues a
+ * four-byte frame with standard ID 0x123. Self-test mode allows transmission
+ * without an external CAN acknowledgment. Intended for one call at startup.
  *
- * @return ESP_OK if the frame is transmitted; an error otherwise.
+ * @retval ESP_OK The transmit request was accepted.
+ * @return The ESP-IDF error from node creation, enablement, or transmission.
  */
 esp_err_t can_transceiver_self_test(void);
 

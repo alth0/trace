@@ -26,7 +26,7 @@ static spi_device_handle_t imu_spi;
 /** True after the BMI270 SPI device has been registered. */
 static bool imu_spi_ready;
 
-/** @name BMI270 SPI pins and transfer limits
+/** @name BMI270 SPI pins and register constants
  * Pin assignments and maximum transfer size used by the SPI callbacks.
  * @{
  */
@@ -48,16 +48,7 @@ static bool imu_spi_ready;
 #define BMI270_SPI_MAX_TRANSFER   (BMI270_SPI_BURST_SIZE + 2)
 /** @} */
 
-/**
- * @brief Initialize the BMI270 SPI connection and verify its chip ID.
- *
- * Configures SPI2, performs the dummy transaction required to switch the
- * BMI270 into SPI mode, and reads the chip ID. The SPI device remains
- * initialized for @ref bmi270_start_stream.
- *
- * @return ESP_OK if the expected chip ID is read, ESP_FAIL if it does not
- *         match, or the ESP-IDF error returned by an SPI operation.
- */
+/* A dummy SPI transaction selects SPI mode before the chip-ID read. */
 esp_err_t bmi270_test_connection(void) {
     ESP_LOGI(TAG, "--- Initializing SPI for BMI270 ---");
 
@@ -223,20 +214,6 @@ static esp_err_t check_bmi270_result(int8_t result, const char *operation) {
     return ESP_OK;
 }
 
-/**
- * @brief Initialize and configure BMI270 accelerometer/gyroscope streaming.
- *
- * Requires the SPI device to have been registered by
- * @ref bmi270_test_connection. Configures both sensors for 100 Hz, enables
- * them, and continuously logs acceleration in g and angular rate in degrees
- * per second as CSV on stdout. The CSV columns are
- * @c t_ms, @c ax_g, @c ay_g, @c az_g, @c gx_dps, @c gy_dps, and @c gz_dps.
- *
- * @return ESP_ERR_INVALID_STATE if the SPI device is not initialized, or
- *         ESP_FAIL if BMI2 initialization or sensor configuration fails.
- *         On success, this function does not return because it owns the
- *         streaming loop.
- */
 esp_err_t bmi270_start_stream(void) {
     if (!imu_spi_ready) {
         ESP_LOGE(TAG, "Cannot start streaming before BMI270 SPI initialization");

@@ -1,10 +1,6 @@
 /**
  * @file main.c
- * @brief Runs board hardware checks, then streams BMI270 motion data on FUNC.
- *
- * The startup checks run in sequence. After they finish, the firmware waits
- * for the active-low FUNC button before initializing the accelerometer and
- * gyroscope for continuous logging.
+ * @brief Application startup, status LED, and FUNC button handling.
  */
 
 #include <stdbool.h>
@@ -59,7 +55,8 @@ static void flash_status_led_during_boot(void) {
 
 /**
  * @brief Blink STAT while waiting for FUNC, then turn it on solid.
- * @param self_tests_succeeded True selects slow blink; false selects rapid blink.
+ * @param self_tests_succeeded True toggles STAT every 500 ms. False toggles it
+ * every 100 ms.
  */
 static void wait_for_func_button(bool self_tests_succeeded) {
     const TickType_t blink_interval = pdMS_TO_TICKS(self_tests_succeeded ? 500 : 100);
@@ -89,9 +86,9 @@ static void wait_for_func_button(bool self_tests_succeeded) {
 /**
  * @brief Run startup hardware checks and wait for FUNC to start IMU streaming.
  *
- * The BMI270 chip-ID check and CAN self-test run first. GPIO14 is then treated
- * as an active-low input with a short debounce delay; pressing FUNC starts
- * sensor initialization and continuous motion-data logging.
+ * Runs the @ref bmi270_test_connection() and @ref can_transceiver_self_test()
+ * checks in order. A check failure changes the STAT blink rate while waiting
+ * for FUNC. A debounced press turns STAT on and calls @ref bmi270_start_stream().
  */
 void app_main(void) {
     initialize_status_led();
