@@ -28,7 +28,8 @@ bridge**, choose a transport and a CAN operating mode.
 **USB.** Choose **Serial Connection (GVRET)** and open the board's USB port.
 Application logs use UART0, leaving the USB port for binary GVRET data.
 
-**Wi-Fi.** Attach the external antenna to the board's U.FL connector. In `menuconfig`, select **Wi-Fi access point and TCP** and set a
+**Wi-Fi.** Attach the external antenna to the board's U.FL connector. In
+`menuconfig`, select **Wi-Fi access point and TCP** and set a
 WPA2 passphrase of 8 to 63 bytes before building. The default AP name is
 `MT07-GVRET`. After flashing, join that network, then choose
 **Network connection (GVRET)** in SavvyCAN and enter `192.168.4.1` as the host.
@@ -47,6 +48,19 @@ private because GVRET applies no separate authentication after Wi-Fi association
 - Both transports support Classic CAN standard and extended data frames.
   Remote frames are filtered. The RAM queue drops new samples if the reader
   falls behind. Use a recent SavvyCAN build for zero-length data frames.
+
+## Bridge internals
+
+At startup, the bridge initializes the selected USB or TCP transport and
+starts the on-chip TWAI controller. The receive interrupt timestamps CAN data
+frames in microseconds and pushes them into a 128-frame queue. The main loop
+decodes incoming GVRET commands and, once the host enables streaming, sends
+captured frames in batches of up to 32. Disconnecting or accepting a new TCP
+client clears the queued frames and parser state.
+
+Run `doxygen Doxyfile` from this directory to generate the API reference at
+`build/doxygen/html/index.html`. The reference covers the GVRET parser,
+TWAI receive callback, bench transmit path, and shared transport API.
 
 See the [GVRET wire protocol](https://github.com/collin80/M2RET/blob/master/CommProtocol.txt)
 and [SavvyCAN serial and TCP implementation](https://github.com/collin80/SavvyCAN/blob/master/connections/gvretserial.cpp).

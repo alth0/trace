@@ -59,3 +59,27 @@ python tools/plot_bmi270.py --port COM5
 See the [firmware overview](firmware_mt07_telmod/docs/firmware.md) for the boot
 sequence and source guide. Run `doxygen Doxyfile` from `firmware_mt07_telmod`
 to generate the API reference at `build/doxygen/html/index.html`.
+
+## GVRET bridge for SavvyCAN
+
+The standalone bridge exposes the board's Classic CAN interface to SavvyCAN
+over native USB serial or a Wi-Fi access point. It defaults to **500 kbps,
+listen-only**. In the **MT-07 GVRET bridge** menu, select the transport, set
+the bus bitrate, and choose whether to enable active CAN for bench use.
+Flashing this project replaces the application currently on the board.
+
+```sh
+cd gvret_mt07_telmod
+idf.py menuconfig
+idf.py build
+idf.py -p COM5 flash
+```
+
+Replace `COM5` with the board's native USB serial port. For USB, choose
+**Serial Connection (GVRET)** in SavvyCAN. For Wi-Fi, set a WPA2 passphrase
+before building, join `MT07-GVRET`, and choose **Network connection (GVRET)**
+at `192.168.4.1` on TCP port `23`.
+
+See the [GVRET bridge guide](gvret_mt07_telmod/README.md) for connection details.
+Run `doxygen Doxyfile` from `gvret_mt07_telmod` to generate the API reference at
+`build/doxygen/html/index.html`.

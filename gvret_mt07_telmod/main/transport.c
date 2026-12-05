@@ -1,3 +1,7 @@
+/**
+ * @file transport.c
+ * @brief Native USB serial and Wi-Fi TCP implementations of the GVRET transport.
+ */
 #include "transport.h"
 
 #include "esp_err.h"
@@ -18,18 +22,28 @@
 #include "lwip/sockets.h"
 #include "nvs_flash.h"
 
+/** TCP port used by SavvyCAN network connections. */
 #define GVRET_TCP_PORT 23
 
+/** Log tag for the Wi-Fi and TCP transport. */
 static const char *TAG = "GVRET_TCP";
+/** Socket listening for new GVRET clients. */
 static int listener = -1;
+/** Current client socket, or -1 when disconnected. */
 static int client = -1;
 
+/**
+ * @brief Close the client socket and leave the listener ready for the next client.
+ */
 static void close_client(void)
 {
     close(client);
     client = -1;
 }
 
+/**
+ * @brief Start the WPA2 access point using the settings from Kconfig.
+ */
 static void start_access_point(void)
 {
     const char ssid[] = CONFIG_GVRET_WIFI_SSID;

@@ -1,0 +1,23 @@
+# Doxygen configuration for the standalone GVRET bridge.
+
+PROJECT_NAME           = "MT-07 GVRET Bridge"
+PROJECT_BRIEF          = "Classic CAN capture over USB serial or Wi-Fi TCP"
+OUTPUT_DIRECTORY       = build/doxygen
+
+INPUT                  = README.md main
+FILE_PATTERNS          = *.c *.h *.md
+USE_MDFILE_AS_MAINPAGE = README.md
+OPTIMIZE_OUTPUT_FOR_C  = YES
+EXTRACT_STATIC         = YES
+FULL_PATH_NAMES        = NO
+SOURCE_BROWSER         = YES
+
+# Include TCP internals and the active CAN path in the reference.
+# The shared transport API describes both build-time transport choices.
+PREDEFINED             = CONFIG_GVRET_WIFI CONFIG_GVRET_ACTIVE_CAN
+
+GENERATE_TREEVIEW      = YES
+GENERATE_LATEX         = NO
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_NO_PARAMDOC       = YES

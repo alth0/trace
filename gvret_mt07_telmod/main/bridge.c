@@ -1,3 +1,7 @@
+/**
+ * @file bridge.c
+ * @brief Encode and decode GVRET traffic for the board's Classic CAN controller.
+ */
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -12,12 +16,20 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
+/** Prefix for binary commands and replies. */
 #define GVRET_START 0xF1
+/** Host byte that enables capture streaming. */
 #define GVRET_BINARY 0xE7
+/** Bit that marks an extended CAN ID on the wire. */
 #define GVRET_EXTENDED_ID (UINT32_C(1) << 31)
+/** Maximum Classic CAN data length in bytes. */
 #define CAN_PAYLOAD_SIZE 8
+/** Maximum number of frames processed per bridge loop iteration. */
 #define CAN_BATCH_SIZE 32
 
+/**
+ * @brief GVRET command bytes recognized by the parser.
+ */
 enum gvret_command {
     GVRET_FRAME = 0,
     GVRET_TIME_SYNC = 1,
@@ -33,25 +45,37 @@ enum gvret_command {
     GVRET_EXTRA_BUSES = 13,
 };
 
+/**
+ * @brief CAN data frame copied from the TWAI interrupt to the capture queue.
+ */
 typedef struct {
-    uint32_t timestamp_us;
-    uint32_t wire_id;
-    uint8_t length;
-    uint8_t data[CAN_PAYLOAD_SIZE];
+    uint32_t timestamp_us;          /**< Low 32 bits of device uptime in microseconds. */
+    uint32_t wire_id;               /**< CAN identifier with the GVRET extended-frame flag. */
+    uint8_t length;                 /**< Number of payload bytes. */
+    uint8_t data[CAN_PAYLOAD_SIZE]; /**< Classic CAN payload. */
 } can_sample_t;
 
+/**
+ * @brief State for assembling commands from one host byte stream.
+ */
 typedef struct {
-    bool have_prefix;
-    bool streaming;
-    uint8_t command;
-    size_t used;
-    size_t expected;
-    uint8_t payload[6 + UINT8_MAX];
-    int64_t last_byte_us;
+    bool have_prefix;               /**< A binary command prefix has been read. */
+    bool streaming;                 /**< The host has enabled captured-frame output. */
+    uint8_t command;                /**< Command byte being processed. */
+    size_t used;                    /**< Number of command payload bytes received. */
+    size_t expected;                /**< Total payload length, or zero when idle. */
+    uint8_t payload[6 + UINT8_MAX]; /**< Command header and its declared data bytes. */
+    int64_t last_byte_us;           /**< Device uptime when the previous byte arrived. */
 } gvret_parser_t;
 
+/** TWAI controller for GVRET bus 0. */
 static twai_node_handle_t can_node;
 
+/**
+ * @brief Write a little-endian 32-bit wire value.
+ * @param[out] bytes Destination with space for four bytes.
+ * @param[in] value Value to encode.
+ */
 static void put_le32(uint8_t *bytes, uint32_t value)
 {
     for (unsigned i = 0; i < 4; ++i) {
@@ -59,6 +83,12 @@ static void put_le32(uint8_t *bytes, uint32_t value)
     }
 }
 
+/**
+ * @brief Encode one captured CAN frame as a GVRET bus 0 packet.
+ * @param[out] packet Destination with room for 12 bytes plus the payload.
+ * @param[in] sample Captured frame to encode.
+ * @return The number of bytes written, including the terminating zero.
+ */
 static size_t encode_sample(uint8_t *packet, const can_sample_t *sample)
 {
     packet[0] = GVRET_START;
@@ -71,6 +101,16 @@ static size_t encode_sample(uint8_t *packet, const can_sample_t *sample)
     return 12 + sample->length;
 }
 
+/**
+ * @brief Queue a captured frame from the TWAI receive interrupt.
+ *
+ * The frame is timestamped in microseconds and dropped if the queue is full.
+ *
+ * @param[in] node TWAI controller that received the frame.
+ * @param[in] event Receive event supplied by the driver.
+ * @param[in] context Capture queue handle supplied during registration.
+ * @return True if the queue send woke a higher-priority task.
+ */
 static bool receive_can(twai_node_handle_t node, const twai_rx_done_event_data_t *event,
                         void *context)
 {
@@ -90,6 +130,15 @@ static bool receive_can(twai_node_handle_t node, const twai_rx_done_event_data_t
 }
 
 #ifdef CONFIG_GVRET_ACTIVE_CAN
+/**
+ * @brief Submit one host frame to TWAI in active CAN mode.
+ *
+ * Only valid Classic CAN data frames for bus 0 are accepted. The driver owns
+ * the transmit buffer until completion. Requests that arrive while a frame
+ * is pending are dropped.
+ *
+ * @param[in] payload Parsed GVRET request with its six-byte transmit header.
+ */
 static void transmit_can(const uint8_t *payload)
 {
     static uint8_t tx_data[CAN_PAYLOAD_SIZE];
@@ -117,6 +166,10 @@ static void transmit_can(const uint8_t *payload)
 }
 #endif
 
+/**
+ * @brief Handle a complete host request and send a reply when applicable.
+ * @param[in] parser Parser containing the command and its payload.
+ */
 static void handle_command(const gvret_parser_t *parser)
 {
     uint8_t reply[17] = {GVRET_START, parser->command};
@@ -163,6 +216,11 @@ static void handle_command(const gvret_parser_t *parser)
     gvret_transport_write(reply, length);
 }
 
+/**
+ * @brief Determine how many bytes to read before processing the command or its variable data.
+ * @param[in] command GVRET command byte.
+ * @return The fixed number of payload bytes.
+ */
 static size_t command_payload_size(uint8_t command)
 {
     switch (command) {
@@ -180,6 +238,15 @@ static size_t command_payload_size(uint8_t command)
     }
 }
 
+/**
+ * @brief Advance the parser by one byte from USB or TCP.
+ *
+ * A gap longer than 250 ms clears an incomplete command. Capture streaming
+ * remains enabled until the transport requests a session reset.
+ *
+ * @param[in,out] parser State for the current host connection.
+ * @param[in] byte Next byte from the transport.
+ */
 static void parse_byte(gvret_parser_t *parser, uint8_t byte)
 {
     const int64_t now = esp_timer_get_time();
@@ -220,6 +287,12 @@ static void parse_byte(gvret_parser_t *parser, uint8_t byte)
     }
 }
 
+/**
+ * @brief Initialize the selected transport and service CAN and GVRET traffic.
+ *
+ * The main loop processes host commands and batches captured frames.
+ * A transport reset clears the parser and capture queue before the next session.
+ */
 void app_main(void)
 {
     gvret_transport_init();
