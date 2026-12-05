@@ -42,7 +42,7 @@ To open both firmware projects and the hardware folder in VS Code, use the
 | Subsystem | Components and connections |
 | --- | --- |
 | Microcontroller | ESP32-S3-WROOM-1U-N16 with 16 MB flash and a U.FL connector for an external antenna |
-| Motion sensor | Bosch BMI270 over SPI, powered by a dedicated low-noise TPS7A2033 3.3 V LDO |
+| IMU | Bosch BMI270 over SPI, powered by a dedicated low-noise TPS7A2033 3.3 V LDO |
 | CAN | SN65HVD230 transceiver with ESD protection and switchable 120 Ω termination |
 | GPS | Foxeer M10Q-250 on a 4-pin JST-XH header with 5 V power and 3.3 V UART |
 | Power | 12 V motorcycle input via Molex Micro-Fit 3.0, with polyfuse, TVS protection, and a TPS54302 buck converter. Diode-ORing allows both USB-C and bike power to be connected. |
