@@ -1,8 +1,5 @@
 # MT07 BLE simulator for Windows
 
-This Windows console app emulates the bletest IMU and GPS notifications.
-In MT07 Telemetry, choose **Connect to simulator** to view and record a
-synthetic ride without the ESP32.
+The simulator publishes synthetic IMU and GPS packets over BLE for testing the Android app without an ESP32-S3. Start the Windows executable, select **Simulator** in MT07 Telemetry and tap **Connect**. The app saves the simulated stream as telemetry CSV.
 
-See the [Windows simulator wiki guide](https://github.com/alth0/mt07-esp32s3-telmod/wiki/Android-and-Windows#test-with-the-windows-ble-simulator)
-for Bluetooth requirements, startup, and source build instructions.
+The .NET 10 project targets the Windows 19041 API level. Advertising requires a BLE adapter with peripheral role support. Use the .NET 10 SDK to build and run `dotnet run -- --self-test` to validate the simulator without a radio. [Windows simulator setup and build](../../wiki/Android-and-Windows.md#test-with-the-windows-ble-simulator)

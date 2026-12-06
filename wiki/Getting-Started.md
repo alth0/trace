@@ -1,50 +1,31 @@
 # Getting started
 
-Read [Safety and liability](../README.md#safety-and-liability) before
-connecting the board to a motorcycle. Start on a bench with USB-C power and
-the CAN bus disconnected.
+Start on a bench with USB-C power and the motorcycle harness disconnected. The four ESP-IDF applications are alternative images for the ESP32-S3. [Safety and liability](../README.md#safety-and-liability) · [Hardware reference](Hardware.md)
 
 ## Choose the application
 
-Each ESP-IDF application is a standalone project. Flashing an application
-replaces the one currently on the ESP32-S3.
-
 | Directory | Use |
 | --- | --- |
-| `hwtest_mt07_telmod` | First bring-up, BMI270 streaming, and GPS UART checks |
-| `gvret_mt07_telmod` | Classic CAN capture in SavvyCAN over native USB or Wi-Fi TCP |
-| `bletest_mt07_telmod` | Raw IMU and GPS over BLE for nRF Connect or the Android recorder |
-| `firmware_mt07_telmod` | Live GPS-aided lean and pitch estimation over BLE |
+| `hwtest_mt07_telmod` | Board bring-up, BMI270 streaming and UBX GPS checks. [Hardware test](Hardware-Test.md) |
+| `gvret_mt07_telmod` | Classic CAN capture in SavvyCAN over native USB or Wi-Fi TCP. [GVRET bridge](GVRET-Bridge.md) |
+| `bletest_mt07_telmod` | Raw IMU/GPS and optional listen-only CAN over BLE. [BLE telemetry](BLE-Telemetry.md) |
+| `firmware_mt07_telmod` | Live roll and pitch, mounting tare and BLE. [Telemetry firmware](Telemetry-Firmware.md) |
 
-The Android recorder and Windows BLE simulator are host applications. The
-[Android and Windows guide](Android-and-Windows.md) explains how to use
-them with or without the board.
+Keep the sibling projects together. The two BLE builds use sources from the hardware-test directory, and the telemetry build also uses the bletest GATT sources. [System architecture](01-System-Architecture.md#application-boundaries)
 
 ## Build and flash
 
-Install **ESP-IDF 6.1.1** and open an ESP-IDF terminal. For VS Code, open the
-[repository workspace](../mt07-esp32s3-telmod.code-workspace) and select the
-ESP-IDF project you want to work on. The four firmware projects target
-`esp32s3` and default to 16 MB flash. The module has no PSRAM.
+1. Install ESP-IDF 6.1.1 and its ESP32-S3 tools. Open an ESP-IDF terminal. For VS Code, open the repository workspace and select the intended project folder for ESP-IDF actions. [Workspace](../mt07-esp32s3-telmod.code-workspace)
+2. From the repository root, build the bench image. On a fresh configuration, choose the target first. The projects use ESP32-S3 defaults for 16 MB flash without PSRAM.
 
-For the first bench test, run these commands from the repository root.
-Use the native USB serial port assigned to your board in place of `COM5`.
+   ```sh
+   cd hwtest_mt07_telmod
+   idf.py set-target esp32s3
+   idf.py build
+   idf.py -p COM5 flash monitor
+   ```
 
-```sh
-cd hwtest_mt07_telmod
-idf.py set-target esp32s3
-idf.py build
-idf.py -p COM5 flash monitor
-```
+3. Substitute the native USB serial port assigned to your board for `COM5`. For another image, run the ESP-IDF commands from its project folder. Use `idf.py menuconfig` before building to change GPS UART settings, mounting angles or CAN and GVRET options.
+4. Close the serial monitor before opening SavvyCAN or a serial plotter on the same port. Use `idf.py -p COM5 flash` without `monitor` for the native USB GVRET image. Attach the external antenna before starting BLE or Wi-Fi. [Troubleshooting](Troubleshooting.md)
 
-For another firmware project, change into its directory and follow its
-wiki guide. Use `idf.py menuconfig` in that directory for settings such as
-GPS UART assignment, GVRET transport and bitrate, or IMU mounting angles.
-
-Attach the external antenna before running BLE or Wi-Fi. Close the serial
-monitor before handing the port to another program. For the USB GVRET
-bridge, open the port in SavvyCAN after flashing.
-
-Continue with the [hardware test](Hardware-Test.md) for the boot checks and
-FUNC button sequence. See [troubleshooting](Troubleshooting.md) if the USB
-port or toolchain is missing.
+For live lean, complete the [mounting and calibration workflow](03-Hardware-Mounting-and-Calibration.md). For desktop tools, see [Android and Windows](Android-and-Windows.md) and [Simulation and validation](04-Simulation-and-Validation.md).

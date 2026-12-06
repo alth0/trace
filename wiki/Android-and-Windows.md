@@ -1,72 +1,44 @@
-# Android recorder and Windows BLE simulator
+# Android and Windows
 
-**MT07 Telemetry** displays live raw acceleration and gyro readings,
-GPS position, ground speed, and receiver quality. It saves the original
-BLE fields as CSV for offline replay. The Windows simulator supplies the
-same packet formats for testing without the board.
+**MT07 Telemetry** supports three connection contexts. Select the context and tap **Connect**. Grant the Bluetooth permissions Android requests. Disconnect nRF Connect before connecting the app to either ESP32 image.
+
+| Context | Source | Recording and controls |
+| --- | --- | --- |
+| **Telemetry module** | `MT07-LEAN` | `.mt07` with raw IMU, GPS, live roll/pitch and calibration status. Speed and lean gauges, GPS trail, **Calibrate mounting** and timeline replay. |
+| **bletest** | `MT07-BLE` | `.mt07` with raw IMU and GPS. Optional separate SavvyCAN GVRET Native `-gvret.csv`. |
+| **Simulator** | Windows BLE peripheral | Raw IMU and GPS in the telemetry CSV layout used by desktop replay. |
+
+The board supplies the GPS data. The live trail and recording work offline. In **Telemetry module**, **Load OpenStreetMap** enables online basemap tiles. [Android project](../android_mt07_telmod) · [BLE layouts](BLE-Telemetry.md#wire-fields)
 
 ## Record from the board
 
-1. Flash the [BLE sensor test](BLE-Telemetry.md#connect-to-the-ble-test) with
-   the GPS replay characteristic `783b0005` and close any nRF Connect
-   session on the board.
-2. Tap **Connect to bletest**. Grant the Bluetooth permissions Android
-   requests. The app scans for **MT07-BLE**.
-3. For screen-off recording, tap **Disable battery optimization** under
-   **Screen-off capture** and approve Android's prompt. Allow notifications
-   to show and stop the capture from the foreground service notification.
-4. Wait for GPS updates, tap **Start recording**, and stay still for at
-   least one second so the offline EKF can initialize. You can then lock
-   the phone or switch apps.
-5. Tap **Mark event** to flag the next 100 ms of samples, starting from
-   the timestamp of the next recorded sample. Overlapping taps extend
-   the marked interval.
-6. Tap **Stop recording** and **Export CSV**, then choose the capture and
-   destination. The app stores captures in its private storage and
-   finishes saving received samples if the board disconnects.
+1. Flash [telemetry firmware](Telemetry-Firmware.md#set-up-the-board) or [bletest](BLE-Telemetry.md#connect-to-the-ble-test), then connect in the matching context.
+2. For optional CAN in **bletest**, enable **Include CAN (GVRET CSV)** before recording. The board needs the CAN capture characteristic, a compatible ATT MTU and traffic at the configured bitrate. Capture is listen-only and defaults to 500 kbit/s. [CAN notification](BLE-Telemetry.md#can-notification)
+3. Tap **Record telemetry (.mt07)**. Include an initial stationary interval for desktop replay. Tap **Mark event** to flag 100 ms of telemetry, starting at the next recorded sample's device timestamp. Overlapping marks extend the interval.
+4. Tap **Stop recording** and **Export recording**. Pick a capture and a destination. Export the `.mt07` and optional `-gvret.csv` separately. CAN timestamps are device uptime in microseconds, while telemetry uses device uptime in milliseconds. Marker flags are stored with telemetry records.
+5. For a capture from **Telemetry module**, use **Replay recording** to review the saved estimates. Use the timeline slider, Play, five-second skips, or **Previous mark** and **Next mark**. The gauges and the GPS cursor follow the replay position. **Open .mt07 file…** in the replay picker can open an exported capture. Use the [desktop replay guide](Replay-and-Simulation.md) to recompute the EKF from raw measurements.
 
-The foreground service keeps the BLE connection and holds a CPU wake lock
-while recording. Android requires approval for the battery exemption. If
-the prompt is unavailable, find the app in Android's battery optimization
-settings. Force-stopping the app or restarting the phone ends the session.
+### Screen-off capture
 
-See [Replay and simulation](Replay-and-Simulation.md) to turn the CSV into
-estimated angles and an interactive report.
+Start the capture while the app is visible. The foreground service holds a CPU wake lock during recording and provides a stop action in its notification. Allow notifications if Android prompts for them. Under **Screen-off capture**, **Disable battery optimization** opens Android's exemption prompt. Approve it or set the app's exemption in system settings. Service availability still depends on the system and BLE link. Disconnecting ends the current recording. [Capture service](../android_mt07_telmod/app/src/main/java/org/mt07/telmod/CaptureService.java)
 
 ## Test with the Windows BLE simulator
 
-Use Windows 10 version 2004 or newer with an enabled Bluetooth LE adapter
-that supports peripheral mode. Use MT07 Telemetry 1.2 or newer for
-simulator connections and 1.3 or newer for event markers.
+Use a Windows version supported by .NET 10 and an enabled Bluetooth LE adapter with peripheral role support. The project targets the Windows 19041 API level. Run `Mt07BleSimulator.exe`, then use **Simulator → Connect** on the phone. Start recording during the first eight seconds at rest. The 36-second ride includes acceleration, quick roll changes and a temporary invalid GPS fix. Disconnect and reconnect to restart the ride. Press Ctrl+C on Windows to stop the peripheral. [Microsoft .NET Windows support](https://learn.microsoft.com/en-us/dotnet/core/install/windows#supported-versions)
 
-Run `Mt07BleSimulator.exe`, then tap **Connect to simulator** on the
-phone. Start recording during the first eight seconds at rest. The
-36-second cycle includes acceleration, rapid left/right transitions, and
-a temporary loss of GPS fix. Disconnect and reconnect to restart at rest.
-Press Ctrl+C on Windows to stop the simulator.
-
-The simulator advertises
-`4d740700-92b6-4ceb-91e2-9214783b0101` so the app can distinguish it from
-the board. It sends the [same packet formats](BLE-Telemetry.md#wire-fields)
-on `0002`, `0003`, and `0005` at nominal rates of 60 Hz IMU and 10 Hz GPS.
-Scheduling and BLE delivery affect observed rates.
+The simulated service UUID is `4d740700-92b6-4ceb-91e2-9214783b0101`. It reuses the `783b0002`, `783b0003` and `783b0005` characteristic layouts. Nominal rates are 60 Hz IMU and 10 Hz GPS. [BLE server](../android_mt07_telmod/windows-simulator/BleServer.cs) · [Simulated ride](../android_mt07_telmod/windows-simulator/SimulatedRide.cs)
 
 ## Build the host applications
 
-Open [android_mt07_telmod](../android_mt07_telmod) in Android Studio with
-JDK 17 and Android SDK 35. The minimum Android version is 8.0 (API 26).
-From that directory, run `./gradlew assembleDebug` on macOS/Linux or
-`.\gradlew.bat assembleDebug` on Windows. The debug APK appears at
-`app/build/outputs/apk/debug/app-debug.apk` in the Android project.
+Install JDK 17 and Android SDK 35. The app builds with the included Gradle wrapper and targets API 35. It supports Android 8.0 (API 26) and above. From `android_mt07_telmod`, run `./gradlew assembleDebug` on macOS/Linux or `.\gradlew.bat assembleDebug` on Windows. The APK is `app/build/outputs/apk/debug/app-debug.apk`. [Android build settings](../android_mt07_telmod/app/build.gradle)
 
-To publish the simulator, install the .NET 10 SDK and run this from
-`android_mt07_telmod/windows-simulator`.
+Install the .NET 10 SDK to build the Windows simulator. Run this from `android_mt07_telmod/windows-simulator`.
 
 ```powershell
 dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o build/win-x64
 .\build\win-x64\Mt07BleSimulator.exe
 ```
 
-Use `win-arm64` for an ARM64 Windows PC. To check packet encoding and the
-ride model without BLE, run `dotnet run -- --self-test` or pass
-`--self-test` to the published executable.
+Use `win-arm64` and a matching output path for ARM64. Run `dotnet run -- --self-test` or pass `--self-test` to the published executable to check the packet and ride model without BLE. [Windows project](../android_mt07_telmod/windows-simulator/Mt07BleSimulator.csproj)
+
+[Home](Home.md) · [Troubleshooting](Troubleshooting.md)

@@ -1,31 +1,79 @@
 # MT-07 Telemetry Logger
 
-Experimental ESP32-S3 telemetry hardware for a 2025 Yamaha MT-07, with
-firmware for bench diagnostics, Classic CAN capture, raw BLE logging, and
-GPS-aided lean estimation.
+This repository contains an ESP32-S3 motorcycle telemetry module for the 2025 Yamaha MT-07 with a Bosch BMI270 IMU and a FOXEER M10Q-250 receiver based on u-blox M10. The telemetry firmware estimates roll and pitch with a four-state EKF and streams the estimate and raw sensor data to an Android recorder over BLE.
 
-**[Open the GitHub Wiki](https://github.com/alth0/mt07-esp32s3-telmod/wiki)** for setup, hardware pinouts,
-protocols, Android recording, replay, and troubleshooting. The
-[wiki source](wiki/Home.md) is browsable in this checkout.
+## Hardware and wiring
 
-<p align="center">
-  <img width="358" height="441" alt="MT-07 telemetry logger PCB" src="https://github.com/user-attachments/assets/61b7dc77-39fa-42b0-841a-6dbf153399a4" />
-</p>
+The PCB uses an ESP32-S3-WROOM-1U with an external antenna connector. The four ESP-IDF projects are configured for 16 MB flash and no PSRAM. The board powers the IMU from a dedicated 3.3 V rail and uses an SN65HVD230 for Classic CAN. [KiCad schematic](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_sch) · [PCB layout](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb)
+
+GPIO numbers and UART directions are relative to the ESP32-S3. Connector numbers refer to the PCB connectors.
+
+| Interface | ESP32-S3 pins or connector | Signal or wiring |
+| --- | --- | --- |
+| USB-C | J1, GPIO19 / GPIO20 | Native USB Serial/JTAG, D− / D+. Use a data cable for flashing. |
+| BMI270 SPI2 | GPIO10 / 11 / 12 / 13 | CS / MOSI / SCK / MISO. The IMU is on the PCB. |
+| GPS UART1 | GPIO17 TX / GPIO18 RX | GPS1 pin 3 → receiver RX, receiver TX → GPS1 pin 2. GPS1 pin 1 is GND and pin 4 is the board's `VCC_5V` rail. |
+| CAN controller | GPIO4 TX / GPIO5 RX | On-board connection to SN65HVD230. Connect the bus at J2. |
+| CAN and vehicle power | J2 pins 1 / 2 / 3 / 4 | `MT_12V` / GND / CAN H (`CAN_P`) / CAN L (`CAN_N`). This is the PCB pinout. Verify the vehicle-side harness separately. |
+| Controls | GPIO14 / GPIO21 | FUNC input, active low / STAT output, active high. BOOT pulls GPIO0 low and RESET pulls `CHIP_PU` low. |
+
+The default GPS UART setting is 115200 baud. Match the receiver's current baud rate and select the swapped TX/RX setting in `idf.py menuconfig` if the wiring requires it. For passive CAN capture, leave `TX_EN1` open. Use `TERM1` pins 1–2 only when the board is meant to provide a 120 Ω end termination. [Hardware and connector reference](wiki/Hardware.md)
+
+## Quick start
+
+Install ESP-IDF 6.1.1 with the ESP32-S3 tools and open an ESP-IDF terminal. For a first bench check, use USB-C power and leave the vehicle harness disconnected. From the repository root, substitute the board's serial port for `COM5`.
+
+```sh
+cd hwtest_mt07_telmod
+idf.py set-target esp32s3
+idf.py build
+idf.py -p COM5 flash monitor
+```
+
+Press FUNC to start the IMU stream. Release and press it again to switch to the UBX GPS check. For live lean and pitch, repeat the build and flash steps in `firmware_mt07_telmod`, attach the external antenna, and select **Telemetry module** in the Android app. Set the GPS UART and mounting yaw under `idf.py menuconfig` before building if your setup differs from the defaults. [Build and flash](wiki/Getting-Started.md) · [Mount and calibrate](wiki/03-Hardware-Mounting-and-Calibration.md)
+
+Run these commands from the repository root in a Python environment with a native GCC-compatible C17 compiler on PATH. The script builds the production EKF for the host and runs the nominal and stress scenarios.
+
+```sh
+python -m pip install matplotlib
+python firmware_mt07_telmod/tools/simulate_lean_ekf.py
+```
+
+Open `firmware_mt07_telmod/build-sim/lean_ekf.png` and `lean_ekf_stress.png` in the same directory. Use `--cc` to select a native compiler by path. [Simulation and validation](wiki/04-Simulation-and-Validation.md)
 
 ## Projects
 
-| Project | Purpose |
+| Project | Use |
 | --- | --- |
-| [Hardware test](hwtest_mt07_telmod/) | Boot checks, live BMI270 CSV, and a UBX GPS test |
-| [GVRET bridge](gvret_mt07_telmod/) | SavvyCAN capture over USB serial or Wi-Fi TCP |
-| [BLE sensor test](bletest_mt07_telmod/) | Raw IMU and GPS telemetry for recording and replay |
-| [Telemetry firmware](firmware_mt07_telmod/) | Live EKF roll and pitch estimates |
-| [Android recorder](android_mt07_telmod/) | Live BLE display, CSV export, and event markers |
-| [Windows BLE simulator](android_mt07_telmod/windows-simulator/) | Synthetic BLE telemetry without the board |
-| [KiCad hardware](kicad_mt07_telmod/) | Schematics, PCB layout, and parts lists |
+| [Telemetry firmware](firmware_mt07_telmod/) | Live EKF attitude, mounting tare and BLE telemetry |
+| [Hardware test](hwtest_mt07_telmod/) | BMI270 SPI and TWAI boot checks, IMU CSV and UBX GPS bring-up |
+| [BLE sensor test](bletest_mt07_telmod/) | Raw IMU and GPS streams for replay, with optional listen-only CAN recording |
+| [GVRET bridge](gvret_mt07_telmod/) | Classic CAN capture in SavvyCAN over native USB or Wi-Fi TCP |
+| [Android app](android_mt07_telmod/) | Live gauges and GPS trail, mounting calibration, `.mt07` recording and timeline replay |
+| [Windows BLE simulator](android_mt07_telmod/windows-simulator/) | Synthetic BLE sensor notifications for app development |
+| [KiCad design](kicad_mt07_telmod/) | Schematics, PCB layout, component libraries and parts lists |
 
-Open the [VS Code workspace](mt07-esp32s3-telmod.code-workspace) to browse
-the firmware, hardware, and Android projects together.
+Open the multi-root workspace to browse the projects together. [VS Code workspace](mt07-esp32s3-telmod.code-workspace)
+
+## Wiki
+
+Start with the four engineering guides. These links open the versioned Wiki source in this checkout. [GitHub Wiki](https://github.com/alth0/mt07-esp32s3-telmod/wiki)
+
+1. [System architecture](wiki/01-System-Architecture.md)
+2. [Sensor fusion and EKF](wiki/02-Sensor-Fusion-and-EKF.md)
+3. [Hardware mounting and calibration](wiki/03-Hardware-Mounting-and-Calibration.md)
+4. [Simulation and validation](wiki/04-Simulation-and-Validation.md)
+
+| Task | Wiki pages |
+| --- | --- |
+| Start or browse | [Home](wiki/Home.md) · [Getting started](wiki/Getting-Started.md) |
+| Wire or bring up the board | [Hardware reference](wiki/Hardware.md) · [Hardware test](wiki/Hardware-Test.md) |
+| Capture CAN | [GVRET bridge](wiki/GVRET-Bridge.md) · [GVRET protocol](wiki/GVRET-Protocol.md) |
+| Stream or record | [BLE packet reference](wiki/BLE-Telemetry.md) · [Android and Windows](wiki/Android-and-Windows.md) |
+| Reprocess recordings | [Replay and simulation](wiki/Replay-and-Simulation.md) |
+| Maintain or diagnose | [Troubleshooting](wiki/Troubleshooting.md) · [Documentation and Doxygen](wiki/Documentation.md) |
+
+Previous entry points remain available for existing links. [Architecture](wiki/Architecture.md) · [Telemetry firmware guide](wiki/Telemetry-Firmware.md)
 
 ## Safety and liability
 

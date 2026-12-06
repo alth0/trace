@@ -1,74 +1,46 @@
 # BLE telemetry
 
-The BLE sensor test (`bletest_mt07_telmod`) publishes raw BMI270 and
-FOXEER M10Q-250 data. The [telemetry firmware](Telemetry-Firmware.md) uses
-the same NimBLE service for the raw IMU, GPS position, and live EKF output.
+The BLE sensor test advertises as **MT07-BLE**. The telemetry firmware advertises as **MT07-LEAN** and adds roll, pitch and calibration. Both use a shared NimBLE GATT implementation with one concurrent connection. The characteristics are accessible to nearby unpaired clients. [GATT implementation](../bletest_mt07_telmod/main/ble_telemetry.c)
 
 ## Connect to the BLE test
 
-Attach the antenna, then build and flash `bletest_mt07_telmod` using
-[the firmware setup guide](Getting-Started.md#build-and-flash). Sampling
-starts at boot. In **MT-07 hardware tests** in `menuconfig`, set the GPS
-UART pin order and baud rate if your wiring differs from the defaults in
-[Hardware](Hardware.md#firmware-pin-assignments). Use 19200 baud or higher
-for headroom at the 10 Hz GPS rate.
-
-In nRF Connect for Android, connect to **MT07-BLE** and enable notifications
-under service `783b0001`. Subscribe to `783b0002` and `783b0003` for raw IMU
-and GPS position, or `783b0002` and `783b0005` for data to replay offline.
-The GPS values start updating after the first checksum-valid
-`UBX-NAV-PVT` response, even if the receiver has no fix. To record and
-export a CSV from a phone, see [Android and Windows](Android-and-Windows.md).
-
-The NimBLE configuration allows one concurrent connection. Nearby unpaired
-clients may read telemetry, including GPS position.
+1. Flash `bletest_mt07_telmod` and attach the external antenna. Sampling starts at boot. In **MT-07 hardware tests**, set UART1 to the receiver's current baud rate and select the pin order. The driver rejects periodic GPS mode below 10000 baud. Use 19200 baud or higher for headroom. [Build and flash](Getting-Started.md#build-and-flash) · [Pinout](Hardware.md#firmware-pin-assignments)
+2. Connect to **MT07-BLE** in nRF Connect and subscribe to `783b0002` and `783b0003` for raw IMU and GPS position. Subscribe to `783b0005` as well for replay input. The first checksum-valid PVT packet can arrive before a position fix.
+3. For file recording, disconnect nRF Connect and use **bletest → Connect** in the Android app. [Android recording](Android-and-Windows.md#record-from-the-board)
 
 ## GATT characteristics
 
-The real board advertises service `4d740700-92b6-4ceb-91e2-9214783b0001`.
-All characteristics use the same UUID prefix and the suffixes below.
-Each value supports reads and notifications. Reads return the latest value.
+The board service is `4d740700-92b6-4ceb-91e2-9214783b0001`. Replace its final four hexadecimal digits with the value below for a characteristic UUID.
 
-| Suffix | Value | MT07-BLE | MT07-LEAN | Bytes | Nominal rate |
-| --- | --- | --- | --- | ---: | ---: |
-| `783b0002` | Raw IMU | Yes | Yes | 16 | 60 Hz |
-| `783b0003` | GPS position | Yes | Yes | 20 | 10 Hz |
-| `783b0004` | Live EKF orientation | | Yes | 9 | 60 Hz |
-| `783b0005` | GPS input for replay | Yes | | 20 | 10 Hz |
+| UUID ending | Value | MT07-BLE | MT07-LEAN | Payload size | Access and cadence |
+| --- | --- | --- | --- | ---: | --- |
+| `0002` | Raw IMU | Yes | Yes | 16 | Read / notify, nominal 60 Hz |
+| `0003` | GPS position | Yes | Yes | 20 | Read / notify, up to 10 Hz |
+| `0004` | EKF orientation | — | Yes | 9 | Read / notify, nominal 60 Hz |
+| `0005` | GPS input for replay | Yes | Yes | 20 | Read / notify, up to 10 Hz |
+| `0006` | Mounting calibration | — | Yes | 11 | Read / notify on updates. Write `01` to start. |
+| `0007` | CAN batch | If enabled | — | 4 + 21 × frame count | Notify on queued frames |
 
-All fields are little-endian. Each packet starts with ESP32 uptime in
-milliseconds as an unsigned 32-bit integer. The board samples the BMI270
-at 100 Hz and publishes the latest IMU value at 60 Hz nominally. The
-receiver's 10 Hz navigation output is configured in volatile RAM.
-Connection timing and queue overwrites can affect actual delivery.
+Reads return the latest value. The 100 Hz BMI270 stream and 10 Hz UBX stream are sampled into latest-value queues for BLE publication. Rates observed on the phone depend on timing and delivery.
 
 ### Wire fields
 
-| Value | Offset | Type | Field |
-| --- | ---: | --- | --- |
-| All | 0 | uint32 | Device uptime in ms |
-| IMU | 4 | 3 × int16 | Acceleration X/Y/Z. Multiply by 4/32768 for g. |
-| IMU | 10 | 3 × int16 | Gyroscope X/Y/Z. Multiply by 1000/32768 for °/s. |
-| GPS position | 4, 8 | int32 each | Latitude and longitude in 10⁻⁷ degrees |
-| GPS position | 12 | int32 | Mean sea level altitude in mm |
-| GPS position | 16 | uint16 | Ground speed in cm/s, clamped to 0–65535 |
-| GPS position | 18 | uint8 | UBX fix type in bits 0–3, position validity in bit 7 |
-| GPS position | 19 | uint8 | Satellites used in the solution |
-| GPS replay | 4 | uint32 | GPS time of week in ms in bits 0–30, position validity in bit 31 |
-| GPS replay | 8, 12 | int32 each | North and east velocity in mm/s |
-| GPS replay | 16 | uint32 | Receiver speed accuracy in mm/s |
-| Lean | 4, 6 | int16 each | Roll and pitch in hundredths of a degree. Positive means right lean and nose up. |
-| Lean | 8 | uint8 | EKF aiding status |
+All multi-byte fields are little-endian. The fixed-size telemetry packets below begin with a 32-bit device uptime in milliseconds. Layouts use Python's `struct` notation.
 
-Invalid GPS position packets contain zero coordinates, altitude, and speed.
-Fix type, satellites, and GPS replay metadata are still available. The lean
-stream sends zero angles while the EKF is uninitialized. The
-[aiding codes](Telemetry-Firmware.md#aiding-and-limitations) also appear in
-the desktop replay output.
+| UUID ending | Layout | Fields after uptime |
+| --- | --- | --- |
+| `0002` | `<I6h` | Raw accel X/Y/Z and gyro X/Y/Z. Scale accel by `4/32768` for g and gyro by `1000/32768` for °/s. Raw counts use sensor axes. |
+| `0003` | `<IiiiHBB` | Latitude, longitude (10⁻⁷ degrees), altitude (mm MSL), ground speed (cm/s, clamped to uint16), fix type (bits 0–3) with validity (bit 7), satellites used. |
+| `0004` | `<IhhB` | Roll and pitch (signed centidegrees), aiding code. Positive is right lean and nose-up pitch. |
+| `0005` | `<IIiiI` | GPS time of week (ms, bits 0–30) with position validity (bit 31), north/east velocity (mm/s), receiver speed accuracy (mm/s). |
+| `0006` | `<IhhhB` | Applied roll and pitch and configured yaw (signed centidegrees), calibration state. |
 
-The serializers are in
-[telemetry_payload.c](../bletest_mt07_telmod/main/telemetry_payload.c).
-[ble_telemetry.c](../bletest_mt07_telmod/main/ble_telemetry.c) runs the
-NimBLE GATT service and notification timer. See the
-[u-blox M10 interface description](https://content.u-blox.com/sites/default/files/documents/u-blox-M10-SPG-5.21_InterfaceDescription_UBXDOC-304424225-20430.pdf)
-for the receiver protocol.
+Invalid GPS position packets zero the position, altitude and speed fields. Fix type, satellite count and GPS replay metadata remain available. Calibration states are 0 idle, 1 collecting, 2 applied and reinitializing, 3 complete and 4 rejected. Uninitialized lean output carries zero angles and aiding code 0. [Aiding codes](02-Sensor-Fusion-and-EKF.md#aiding-codes) · [Sensor serializers](../bletest_mt07_telmod/main/telemetry_payload.c) · [Mounting calibration](03-Hardware-Mounting-and-Calibration.md)
+
+### CAN notification
+
+In bletest, `CONFIG_MT07_BLETEST_CAN` defaults to enabled. Subscribe to `783b0007` to enable listen-only TWAI capture on bus 0. Unsubscribing stops it. The bitrate is `CONFIG_MT07_BLETEST_CAN_BITRATE`, default 500,000 bit/s.
+
+A packet begins with the four-byte unsigned board drop count since subscription, followed by up to ten Classic CAN data frames. Each record is `<QIB8s`, with 64-bit device uptime in µs, ID with the extended-frame flag in bit 31, DLC and eight padded data bytes. The capture needs ATT MTU ≥28 to fit one frame including ATT overhead. Check the app's drop count on a busy bus. [CAN capture](../bletest_mt07_telmod/main/can_capture.c) · [CAN jumper settings](Hardware.md#can-jumpers)
+
+[Home](Home.md) · [Android and Windows](Android-and-Windows.md)

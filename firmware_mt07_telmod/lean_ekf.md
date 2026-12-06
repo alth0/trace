@@ -87,8 +87,8 @@ $$
 \mathbf a &= \frac{\mathbf v_k-\mathbf v_{k-1}}{\Delta t_{\mathrm{GPS}}},\\
 \mathbf u &= \frac{\mathbf v_k+\mathbf v_{k-1}}{\left\lVert\mathbf v_k+\mathbf v_{k-1}\right\rVert},\\
 a_f &= a_N u_N + a_E u_E,\\
-a_r &= lVert mathbf v_kVert
-        rac{sin(phi)(q-b_y)+cos(phi)r}{cos(	heta)}.
+a_r &= \left\lVert\mathbf v_k\right\rVert\,
+       \frac{\sin(\phi)(q-b_y)+\cos(\phi)r}{\cos(\theta)}.
 \end{aligned}
 $$
 
@@ -111,14 +111,14 @@ It skips a fix if the velocity residual exceeds `0.5 + 0.5 × 60 × Δt_GPS²`
 in m/s, using the measurement interval in seconds.
 The next fix still uses the last accepted velocity as its baseline.
 
-This projection uses course over ground as an approximation for the
+The horizontal acceleration model uses course over ground to approximate the
 motorcycle's heading. Slip, poor GPS conditions, vertical acceleration,
 and the delay of velocity differentiation and smoothing can reduce accuracy.
 
 ## Accelerometer correction
 
 The accelerometer measures specific force, which is acceleration minus
-gravity. The filter predicts its reading by rotating the horizontal GPS
+gravity. The filter predicts its reading by rotating the horizontal GPS/gyro
 acceleration and the vertical gravity term into the motorcycle frame:
 
 $$
@@ -164,10 +164,9 @@ The base per-axis measurement variance `R` is 4.0 (m/s²)² with GPS aiding.
 When GPS aiding becomes eligible after a roll hold with usable GPS
 throughout, a smoothstep ramp reduces the variance multiplier from 4 to 1
 over 100 ms. Missing or unusable GPS acceleration selects the 16-to-1
-ramp over 350 ms, including when it occurs during a roll hold. GPS aiding
-requires the measured accelerometer magnitude to be within 2.5 m/s² of the
-predicted magnitude
-`sqrt(forward² + right² + g²)`.
+ramp over 350 ms, including when it occurs during a roll hold. A GPS-aided
+correction requires the quiet check or a measured magnitude within 2.5 m/s²
+of the predicted magnitude `sqrt(forward² + right² + g²)`.
 
 The filter suppresses GPS-aided correction whenever the absolute
 bias-corrected Euler roll rate exceeds 0.16 rad/s (about 9°/s) and for

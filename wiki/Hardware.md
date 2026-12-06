@@ -1,44 +1,44 @@
-# Hardware
+# Hardware reference
 
-The [KiCad project](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pro)
-contains the [schematic](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_sch)
-and [PCB layout](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb). The
-repository also includes the [parts list](../kicad_mt07_telmod/mt07-esp32s3-telmod.csv)
-and [LCSC cart](../kicad_mt07_telmod/LCSCCart.csv).
+Use the KiCad project for net names, connector numbering and footprint orientation. [Project](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pro) · [Top-level schematic](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_sch) · [PCB layout](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb) · [Parts list](../kicad_mt07_telmod/mt07-esp32s3-telmod.csv) · [LCSC cart](../kicad_mt07_telmod/LCSCCart.csv)
 
-| Subsystem | Board design |
+| Subsystem | Board implementation |
 | --- | --- |
-| MCU and radio | ESP32-S3-WROOM-1U-N16, 16 MB flash, no PSRAM, U.FL antenna connector |
-| IMU | Bosch BMI270 on SPI, supplied by a TPS7A2033 low-noise 3.3 V LDO |
-| CAN | SN65HVD230 transceiver with ESD protection and switchable 120 Ω termination |
-| GPS | FOXEER M10Q-250 on a four-pin JST-XH header with 5 V power and 3.3 V UART signals |
-| Power | 12 V input via Molex Micro-Fit 3.0, with polyfuse, TVS protection, and a TPS54302 buck converter. The diode-OR circuit accepts USB-C and motorcycle power. |
-| Expansion | Five-pin JST-XH header with GND, GPIO6, GPIO7, 5 V, and 3V3 |
-| Controls | Native USB-C, STAT LED, and BOOT, RESET, and FUNC buttons |
+| MCU | ESP32-S3-WROOM-1U with an external antenna connector. The ESP-IDF defaults select 16 MB flash without PSRAM. |
+| Power | The J1 USB-C and J2 vehicle paths feed the diode-OR circuit. J3 links `MT_12V` at J2 to `MT_12V_IN` on the power sheet. The vehicle path includes a polyfuse, TVS and TPS54302 buck. The `VCC_5V` rail feeds the AP2112K-3.3 for `3V3_ESP` and the TPS7A2033 for `3V3_IMU`. [Power schematic](../kicad_mt07_telmod/main_input_with_oring_and_buckconv.kicad_sch) |
+| IMU | BMI270 with SPI and a separate 3.3 V rail. The board routes INT1, and the driver polls status over SPI. [IMU schematic](../kicad_mt07_telmod/imu.kicad_sch) |
+| CAN | SN65HVD230 plus PESD1CAN protection, switchable 120 Ω termination and a transmit-enable jumper. [CAN schematic](../kicad_mt07_telmod/can_transceiver.kicad_sch) |
+| GPS | External FOXEER M10Q-250 on GPS1, with `VCC_5V`, ground and logic-level UART. [UART driver](../hwtest_mt07_telmod/main/gps_ubx.c) |
+
+## Connectors
+
+| Connector | Pin assignment |
+| --- | --- |
+| J1, USB-C | USB power and native USB Serial/JTAG, D− on GPIO19 and D+ on GPIO20. |
+| J2, Molex Micro-Fit 3.0 | 1 `MT_12V`, 2 GND, 3 `CAN_P` (CAN H), 4 `CAN_N` (CAN L). |
+| GPS1, four-pin JST-XH | 1 GND, 2 `GPS_RX` (receiver TX), 3 `GPS_TX` (receiver RX), 4 `VCC_5V`. Signal directions apply with the default firmware pin assignment. |
+| ACC1, five-pin JST-XH | 1 GND, 2 GPIO6, 3 GPIO7, 4 `VCC_5V`, 5 `3V3_ESP`. |
+
+Identify pin 1 on the PCB and check the mating harness with power disconnected. J2 pin numbers describe the board connector. Confirm the vehicle-side pinout and polarity independently. Use the USB-C bench workflow first. [Safety and liability](../README.md#safety-and-liability) · [Build and flash](Getting-Started.md#build-and-flash)
 
 ## Firmware pin assignments
 
-The table gives directions from the ESP32-S3's point of view. Check the
-schematic and your harness before connecting anything.
+Directions are relative to the ESP32-S3.
 
 | Signal | GPIO |
 | --- | ---: |
-| CAN TX | 4 |
-| CAN RX | 5 |
-| BMI270 SPI chip select | 10 |
-| BMI270 SPI MOSI | 11 |
-| BMI270 SPI SCK | 12 |
-| BMI270 SPI MISO | 13 |
+| TWAI TX / RX | 4 / 5 |
+| BMI270 SPI2 CS / MOSI / SCK / MISO | 10 / 11 / 12 / 13 |
 | FUNC, active low | 14 |
-| GPS UART1 TX → receiver RX | 17 |
-| GPS UART1 RX ← receiver TX | 18 |
-| STAT LED | 21 |
+| GPS UART1 TX / RX, default | 17 / 18 |
+| STAT, active high | 21 |
+| BOOT, active low | 0 |
 
-The three sensor firmware projects offer a TX/RX swap for UART1. Set the
-firmware UART baud rate to match the actual receiver. The default is
-115200 baud. See the [GPS bench check](Hardware-Test.md#gps-test).
+RESET pulls `CHIP_PU` low. The three sensor applications share UART1 configuration under **MT-07 hardware tests**. Default baud is 115200 with 8N1. The swapped setting selects GPIO18 TX and GPIO17 RX. Set the ESP32 UART to the receiver's current baud rate. [GPS Kconfig](../hwtest_mt07_telmod/main/Kconfig.projbuild) · [GPS bench check](Hardware-Test.md#gps-test)
 
-The antenna connector is used for BLE and Wi-Fi. In CAN bench setups,
-check bus polarity, ground, bitrate, and whether the board should provide
-one of the termination resistors. Keep active CAN use on an isolated bench
-bus and follow the [safety guidance](../README.md#safety-and-liability).
+## CAN jumpers
+
+- **TX_EN1** open lets R13 pull the SN65HVD230's RS pin high for hardware receive-only operation. Bridging it grounds RS and enables the driver. On an isolated bench bus, transmitting also requires the bridge's **Active CAN for bench use** setting. [CAN schematic](../kicad_mt07_telmod/can_transceiver.kicad_sch) · [SN65HVD230 datasheet, §10.4](https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf) · [GVRET setup](GVRET-Bridge.md)
+- **TERM1** pins 1–2 add the board's 120 Ω resistor between CAN H and CAN L. Leave the jumper open when the board is a tap on an already terminated bus. Pin 3 is unconnected in the PCB layout. [PCB layout](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb)
+
+[Mounting and calibration](03-Hardware-Mounting-and-Calibration.md) · [Home](Home.md)

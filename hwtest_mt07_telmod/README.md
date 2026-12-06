@@ -1,16 +1,7 @@
 # MT-07 hardware test
 
-This ESP-IDF application checks the BMI270 and TWAI interface at boot.
-Use **FUNC** to switch between motion CSV streaming and the FOXEER
-M10Q-250 UBX test.
+This ESP-IDF project checks the BMI270 SPI connection and runs a local TWAI self-test at boot. Press **FUNC** to stream IMU CSV. Press it again after release to switch to the FOXEER M10Q-250 UBX test. Keep the board still as the IMU stream starts for BMI270 retrim. [Bench workflow and plots](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/Hardware-Test.md) · [CRT procedure](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/03-Hardware-Mounting-and-Calibration.md#bmi270-component-re-trimming)
 
-Keep the board still when entering the IMU test. At initialization the
-BMI270 runs component retrim and keeps the gyroscope gain in sensor RAM.
-If retrim fails, the serial log reports the failure and the test starts
-with the sensor's stored gain.
+Use **MT-07 hardware tests** in menuconfig to select the GPS UART1 pin order and baud rate. The default is ESP32 TX GPIO17, RX GPIO18 and 115200 baud. [Connector pinout](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/Hardware.md#connectors)
 
-Start with the [hardware-test wiki guide](https://github.com/alth0/mt07-esp32s3-telmod/wiki/Hardware-Test)
-for flashing, the STAT LED states, GPS setup, and serial plotting.
-
-Run `doxygen Doxyfile` from this directory and open `doc/html/index.html`
-for the API reference, including `bmi270_start_stream()` and `gps_run_test()`.
+For the API reference, run `doxygen Doxyfile` and open `doc/html/index.html`.

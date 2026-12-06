@@ -1,13 +1,7 @@
 # MT-07 GVRET bridge
 
-This ESP-IDF application exposes the board's Classic CAN interface to
-SavvyCAN over native USB serial or Wi-Fi TCP. It defaults to listen-only
-capture at 500 kbps. Use active mode only on an isolated bench bus.
+This ESP-IDF project exposes Classic CAN bus 0 to SavvyCAN over native USB Serial/JTAG or Wi-Fi TCP. The default is native USB, listen-only mode and 500 kbit/s. Select the transport, CAN mode and bitrate under **MT-07 GVRET bridge** in menuconfig. [Build and connect](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/GVRET-Bridge.md) · [Wire protocol](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/GVRET-Protocol.md)
 
-Use the [GVRET bridge wiki guide](https://github.com/alth0/mt07-esp32s3-telmod/wiki/GVRET-Bridge)
-for build and connection steps and the
-[protocol reference](https://github.com/alth0/mt07-esp32s3-telmod/wiki/GVRET-Protocol)
-for the command and frame formats.
+The SN65HVD230's **TX_EN1** jumper provides hardware transmit control independently of the firmware setting. Active transmission requires both the bench-only active mode and a bridged **TX_EN1**. Use **TERM1** only for end termination. [CAN hardware](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/Hardware.md#can-jumpers)
 
-Run `doxygen Doxyfile` from this directory and open `doc/html/index.html`
-for the API reference.
+For the API reference, run `doxygen Doxyfile` and open `doc/html/index.html`.
