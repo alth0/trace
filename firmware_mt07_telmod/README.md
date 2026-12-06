@@ -108,3 +108,16 @@ and its GPS dropout behavior under a known trajectory.
 
 To run the same EKF against a recording, follow the
 [BLE capture and replay instructions](../bletest_mt07_telmod/README.md#capture-data-for-offline-ekf-replay).
+
+Replay writes a self-contained HTML report next to the result CSV and opens
+it in a browser when run from an interactive terminal. Inspect the roll and
+pitch traces with zoom and hover. The strip below the plot shows the EKF's
+aiding mode. To open a report for an existing result CSV, run the following
+command from the firmware directory.
+
+```sh
+python tools/replay_lean_ekf.py lean_replay.csv --plot-only
+```
+
+Use `--no-browser` to save the HTML without opening it, or `--no-plot` for CSV
+output only.

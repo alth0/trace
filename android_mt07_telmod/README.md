@@ -6,6 +6,9 @@ speed, and receiver quality. It records the BLE samples in a CSV that
 the [firmware replay tool](../firmware_mt07_telmod/tools/replay_lean_ekf.py)
 can read directly.
 
+To try the same display and recording workflow without an ESP32, use the
+[Windows BLE simulator](windows-simulator/README.md) and tap **Connect to simulator**.
+
 ## Capture and export
 
 1. Flash the BLE test firmware with the GPS replay characteristic and

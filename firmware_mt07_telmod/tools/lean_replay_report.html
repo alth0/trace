@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lean EKF replay</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --base: #101822; --panel: #172330; --border: #2b3c4d;
+    --text: #edf4fa; --muted: #acbed0; --roll: #66e4bf; --pitch: #f3b478;
+    font: 15px/1.5 system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--base); color: var(--text); }
+  main { max-width: 1240px; margin: auto; padding: 38px clamp(14px, 4vw, 48px) 25px; }
+  h1 { font-size: clamp(1.7rem, 3.5vw, 2.45rem); line-height: 1.15; margin: 0; }
+  h2 { font-size: 1.2rem; margin: 0; }
+  .source { color: var(--muted); margin: 8px 0 23px; overflow-wrap: anywhere; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; }
+  .stat, .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+  .stat { padding: 12px 16px; }
+  .stat span { display: block; color: var(--muted); font-size: .83rem; }
+  .stat strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+  .card { margin-top: 16px; padding: 16px; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .toolbar h2 { margin-right: auto; }
+  button {
+    background: #1d2b39; color: var(--text); border: 1px solid #42576a;
+    border-radius: 7px; padding: 6px 11px; font: inherit; cursor: pointer;
+  }
+  button[aria-pressed="false"], button:disabled { opacity: .58; }
+  button:disabled { cursor: default; }
+  .dot { width: .63em; height: .63em; margin-right: .4em; display: inline-block; border-radius: 50%; }
+  .hint, .legend { color: var(--muted); font-size: .83rem; }
+  .hint { margin: 8px 0 5px; }
+  .legend { display: flex; gap: 8px 16px; flex-wrap: wrap; margin: 4px 0 0; }
+  .legend strong { color: var(--text); }
+  #surface { position: relative; height: clamp(315px, 56vh, 545px); touch-action: pan-y; }
+  #surface:focus-visible { outline: 1px solid var(--roll); border-radius: 5px; }
+  canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  #cursor, #selection, #tooltip { position: absolute; pointer-events: none; }
+  #cursor { width: 1px; background: #7e9ab4; }
+  #selection { background: #66e4bf36; border-inline: 1px solid var(--roll); }
+  #tooltip {
+    min-width: 150px; max-width: min(250px, 85%); z-index: 1; padding: 8px 11px;
+    border: 1px solid #49667c; border-radius: 8px; background: #101b26f7;
+    line-height: 1.5; font-variant-numeric: tabular-nums;
+  }
+  #tooltip b { color: var(--text); }
+  #tooltip div { color: var(--muted); }
+  #empty { margin: 12px 0 0; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lean EKF replay</h1>
+  <p class="source"><!-- REPLAY_NAME --> · <span id="samples"></span></p>
+  <div class="stats">
+    <div class="stat"><span>Duration</span><strong id="duration"></strong></div>
+    <div class="stat"><span>Lean range</span><strong id="lean-range"></strong></div>
+    <div class="stat"><span>GPS-aided samples</span><strong id="gps-fraction"></strong></div>
+  </div>
+  <section class="card" aria-labelledby="chart-heading">
+    <div class="toolbar">
+      <h2 id="chart-heading">Estimated orientation</h2>
+      <button type="button" id="roll" aria-pressed="true"><i class="dot" style="background:var(--roll)"></i>Roll</button>
+      <button type="button" id="pitch" aria-pressed="true"><i class="dot" style="background:var(--pitch)"></i>Pitch</button>
+      <button type="button" id="reset" disabled>Reset zoom</button>
+    </div>
+    <p class="hint" id="controls">Drag or scroll to zoom · Shift-drag to pan · Double-click to reset</p>
+    <p id="empty" hidden>The EKF did not initialize during this capture. The aiding strip shows the recorded status.</p>
+    <div id="surface" tabindex="0" role="group" aria-describedby="controls">
+      <canvas id="chart" role="img" aria-label="Estimated roll and pitch by elapsed time, above the EKF aiding timeline"></canvas>
+      <div id="selection" hidden></div>
+      <div id="cursor" hidden></div>
+      <div id="tooltip" hidden>
+        <b id="hover-time"></b>
+        <div id="hover-roll"></div>
+        <div id="hover-pitch"></div>
+        <div id="hover-aiding"></div>
+      </div>
+    </div>
+    <div class="legend" id="aiding-legend"><strong>EKF aiding</strong></div>
+  </section>
+</main>
+<script id="replay-data" type="application/json"><!-- REPLAY_SAMPLES --></script>
+<script>
+"use strict";
+const element = id => document.getElementById(id);
+const samples = JSON.parse(element("replay-data").textContent);
+const surface = element("surface");
+const canvas = element("chart");
+const ctx = canvas.getContext("2d");
+const tooltip = element("tooltip");
+const cursor = element("cursor");
+const selection = element("selection");
+const reset = element("reset");
+const modes = [
+  ["Initializing", "#61768a"], ["Gyro only", "#d5a467"],
+  ["Gravity aided", "#91a0ef"], ["GPS aided", "#66e4bf"],
+];
+const signals = [
+  {index: 1, color: "#66e4bf", button: element("roll"), visible: true, min: Infinity, max: -Infinity},
+  {index: 2, color: "#f3b478", button: element("pitch"), visible: true, min: Infinity, max: -Infinity},
+];
+const start = samples[0][0];
+const end = Math.max(start + .01, samples.at(-1)[0]);
+const totalSpan = end - start;
+let viewStart = start, viewSpan = totalSpan;
+let plot, drag, pendingDraw;
+let hasAngles = false, gpsAided = 0;
+const aidingRuns = [];
+for (const row of samples) {
+  for (const signal of signals) {
+    if (row[signal.index] !== null) {
+      hasAngles = true;
+      signal.min = Math.min(signal.min, row[signal.index]);
+      signal.max = Math.max(signal.max, row[signal.index]);
+    }
+  }
+  if (row[3] === 3) gpsAided++;
+  if (row[3] !== aidingRuns.at(-1)?.[1]) aidingRuns.push([row[0], row[3]]);
+}
+element("samples").textContent = samples.length.toLocaleString() + " samples";
+element("duration").textContent = (samples.at(-1)[0] - start).toFixed(2) + " s";
+element("lean-range").textContent = Number.isFinite(signals[0].min)
+  ? `${signals[0].min.toFixed(1)}° to ${signals[0].max.toFixed(1)}°` : "—";
+element("gps-fraction").textContent = (100 * gpsAided / samples.length).toFixed(1) + "%";
+element("empty").hidden = hasAngles;
+for (const [label, color] of modes) {
+  const badge = document.createElement("span");
+  const dot = document.createElement("i");
+  dot.className = "dot";
+  dot.style.backgroundColor = color;
+  badge.append(dot, label);
+  element("aiding-legend").append(badge);
+}
+
+function boundByTime(rows, time) {
+  let low = 0, high = rows.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (rows[mid][0] < time) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+function tickStep(span, count) {
+  const raw = span / count;
+  const unit = 10 ** Math.floor(Math.log10(raw));
+  const normalized = raw / unit;
+  return unit * (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10);
+}
+
+function visibleX(time) {
+  return plot.left + (time - viewStart) * plot.width / viewSpan;
+}
+
+function drawSignal(signal, first, last, toY) {
+  // Keep the extrema and breaks even when many samples land on one screen pixel.
+  const bucket = Math.max(1, Math.ceil((last - first) / (plot.width * 2)));
+  let connected = false;
+  ctx.beginPath();
+  function point(index) {
+    const px = visibleX(samples[index][0]);
+    const py = toY(samples[index][signal.index]);
+    if (connected) ctx.lineTo(px, py);
+    else ctx.moveTo(px, py);
+    connected = true;
+  }
+  for (let i = first; i < last;) {
+    if (samples[i][signal.index] === null) {
+      connected = false;
+      i++;
+      continue;
+    }
+    let tail = i, lo = i, hi = i;
+    const limit = Math.min(i + bucket, last);
+    while (tail + 1 < limit && samples[tail + 1][signal.index] !== null) {
+      tail++;
+      const value = samples[tail][signal.index];
+      if (value < samples[lo][signal.index]) lo = tail;
+      if (value > samples[hi][signal.index]) hi = tail;
+    }
+    point(i);
+    if (tail > i) {
+      point(Math.min(lo, hi));
+      point(Math.max(lo, hi));
+      point(tail);
+    }
+    i = tail + 1;
+  }
+  ctx.strokeStyle = signal.color;
+  ctx.lineWidth = signal.index === 1 ? 2.1 : 1.55;
+  ctx.stroke();
+}
+
+function draw() {
+  pendingDraw = 0;
+  const width = surface.clientWidth;
+  const height = surface.clientHeight;
+  if (width < 100 || height < 120) return;
+  const ratio = Math.min(devicePixelRatio || 1, 2);
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  plot = {left: 55, width: width - 68, top: 13, bottom: height - 58};
+  const right = plot.left + plot.width;
+  const band = plot.bottom + 5;
+  const shown = signals.filter(signal => signal.visible);
+  const min = Math.min(-1, ...shown.map(signal => signal.min));
+  const max = Math.max(1, ...shown.map(signal => signal.max));
+  const yStep = tickStep(max - min, 6);
+  const low = Math.floor((min - yStep * .05) / yStep) * yStep;
+  const high = Math.ceil((max + yStep * .05) / yStep) * yStep;
+  const toY = value => plot.bottom - (value - low) / (high - low) * (plot.bottom - plot.top);
+
+  ctx.font = "12px system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "right";
+  for (let tick = low; tick <= high + yStep * .01; tick += yStep) {
+    const y = toY(tick);
+    ctx.beginPath();
+    ctx.moveTo(plot.left, y);
+    ctx.lineTo(right, y);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = Math.abs(tick) < 1e-8 ? "#526b80" : "#2b3c4d";
+    ctx.stroke();
+    ctx.fillStyle = "#acbed0";
+    ctx.fillText(`${Number(tick.toFixed(2))}°`, plot.left - 8, y);
+  }
+
+  const xStep = tickStep(viewSpan, Math.max(3, Math.floor(plot.width / 80)));
+  const viewEnd = viewStart + viewSpan;
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#acbed0";
+  for (let tick = Math.ceil(viewStart / xStep) * xStep; tick <= viewEnd + 1e-9; tick += xStep) {
+    ctx.fillText(Number(tick.toFixed(3)), visibleX(tick), height - 26);
+  }
+  ctx.fillText("Elapsed time (s)", plot.left + plot.width / 2, height - 9);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(plot.left, plot.top, plot.width, plot.bottom - plot.top);
+  ctx.clip();
+  const first = Math.max(0, boundByTime(samples, viewStart) - 1);
+  const last = Math.min(samples.length, boundByTime(samples, viewEnd) + 1);
+  for (const signal of shown) drawSignal(signal, first, last, toY);
+  ctx.restore();
+
+  for (let i = Math.max(0, boundByTime(aidingRuns, viewStart) - 1);
+       i < aidingRuns.length && aidingRuns[i][0] < viewEnd; i++) {
+    const left = Math.max(plot.left, visibleX(aidingRuns[i][0]));
+    const next = aidingRuns[i + 1]?.[0] ?? end;
+    const stop = Math.min(right, visibleX(next));
+    ctx.fillStyle = modes[aidingRuns[i][1]][1];
+    if (stop > left) ctx.fillRect(left, band, stop - left, 10);
+  }
+}
+
+function redraw() {
+  if (!pendingDraw) pendingDraw = requestAnimationFrame(draw);
+}
+
+function setView(left, span) {
+  viewSpan = Math.min(totalSpan, Math.max(Math.min(.05, totalSpan), span));
+  viewStart = Math.max(start, Math.min(end - viewSpan, left));
+  reset.disabled = Math.abs(viewSpan - totalSpan) < 1e-9;
+  hideHover();
+  redraw();
+}
+
+function resetZoom() { setView(start, totalSpan); }
+reset.addEventListener("click", resetZoom);
+for (const signal of signals) {
+  signal.button.addEventListener("click", () => {
+    signal.visible = !signal.visible;
+    signal.button.setAttribute("aria-pressed", signal.visible);
+    redraw();
+  });
+}
+
+function localPoint(event) {
+  const bounds = surface.getBoundingClientRect();
+  return {x: event.clientX - bounds.left, y: event.clientY - bounds.top};
+}
+
+function timeAt(x) {
+  return viewStart + Math.max(0, Math.min(1, (x - plot.left) / plot.width)) * viewSpan;
+}
+
+function inside(point) {
+  return plot && point.x >= plot.left && point.x <= plot.left + plot.width
+    && point.y >= plot.top && point.y <= plot.bottom + 15;
+}
+
+function hideHover() { cursor.hidden = tooltip.hidden = true; }
+function angle(value) { return value === null ? "—" : value.toFixed(2) + "°"; }
+
+function hover(point) {
+  if (!inside(point)) return hideHover();
+  const time = timeAt(point.x);
+  const next = Math.min(boundByTime(samples, time), samples.length - 1);
+  const prev = Math.max(0, next - 1);
+  const row = time - samples[prev][0] < samples[next][0] - time ? samples[prev] : samples[next];
+  const px = visibleX(row[0]);
+  element("hover-time").textContent = row[0].toFixed(3) + " s";
+  element("hover-roll").textContent = "Roll " + angle(row[1]);
+  element("hover-pitch").textContent = "Pitch " + angle(row[2]);
+  element("hover-aiding").textContent = modes[row[3]][0];
+  cursor.style.cssText = `left:${px}px;top:${plot.top}px;height:${plot.bottom - plot.top + 15}px`;
+  tooltip.hidden = false;
+  tooltip.style.left = `${Math.max(4, Math.min(px + 12, surface.clientWidth - tooltip.offsetWidth - 4))}px`;
+  tooltip.style.top = `${plot.top + 6}px`;
+  cursor.hidden = false;
+}
+
+surface.addEventListener("wheel", event => {
+  const point = localPoint(event);
+  if (!inside(point)) return;
+  event.preventDefault();
+  const time = timeAt(point.x);
+  const ratio = (time - viewStart) / viewSpan;
+  const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 150 : 1);
+  const span = Math.min(totalSpan, Math.max(.05, viewSpan * Math.exp(Math.max(-2, Math.min(2, delta / 350)))));
+  setView(time - ratio * span, span);
+}, {passive: false});
+surface.addEventListener("dblclick", resetZoom);
+surface.addEventListener("pointerleave", hideHover);
+surface.addEventListener("pointerdown", event => {
+  const point = localPoint(event);
+  if (event.button !== 0 || !inside(point)) return;
+  hideHover();
+  drag = {x: point.x, left: viewStart, id: event.pointerId, pan: event.shiftKey};
+  surface.setPointerCapture(event.pointerId);
+});
+surface.addEventListener("pointermove", event => {
+  const point = localPoint(event);
+  if (!drag) return hover(point);
+  if (event.pointerId !== drag.id) return;
+  if (drag.pan) return setView(drag.left - (point.x - drag.x) * viewSpan / plot.width, viewSpan);
+  const x = Math.max(plot.left, Math.min(plot.left + plot.width, point.x));
+  selection.style.cssText = `left:${Math.min(x, drag.x)}px;width:${Math.abs(x - drag.x)}px;
+    top:${plot.top}px;height:${plot.bottom - plot.top}px`;
+  selection.hidden = false;
+});
+surface.addEventListener("pointerup", event => {
+  if (!drag || event.pointerId !== drag.id) return;
+  const point = localPoint(event);
+  const begin = timeAt(drag.x), finish = timeAt(point.x);
+  if (!drag.pan && Math.abs(drag.x - point.x) >= 5) {
+    setView(Math.min(begin, finish), Math.abs(finish - begin));
+  } else {
+    hover(point);
+  }
+  selection.hidden = true;
+  drag = null;
+});
+surface.addEventListener("pointercancel", () => { drag = null; selection.hidden = true; });
+surface.addEventListener("keydown", event => {
+  const step = viewSpan / 5;
+  if (event.key === "ArrowLeft") setView(viewStart - step, viewSpan);
+  else if (event.key === "ArrowRight") setView(viewStart + step, viewSpan);
+  else if (event.key === "+" || event.key === "=") setView(viewStart + step, viewSpan - 2 * step);
+  else if (event.key === "-") setView(viewStart - step, viewSpan + 2 * step);
+  else if (event.key === "Home" || event.key === "Escape") resetZoom();
+  else return;
+  event.preventDefault();
+});
+new ResizeObserver(redraw).observe(surface);
+draw();
+</script>
+</body>
+</html>

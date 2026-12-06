@@ -8,7 +8,11 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import sys
 import tempfile
+import webbrowser
+
+from lean_replay_report import write_report
 
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -115,6 +119,29 @@ def finite_angle(value):
     return angle
 
 
+def replay(args):
+    events = read_events(args.log)
+    with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
+        temp_dir = Path(temp)
+        exe = (temp_dir / ("replay.exe" if os.name == "nt" else "replay")).resolve()
+        subprocess.run([args.cc, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror",
+                        "-I", "main", "main/lean_ekf.c", "tools/replay_lean_ekf.c",
+                        "-lm", "-o", str(exe)], cwd=PROJECT, check=True)
+        with tempfile.TemporaryFile(mode="w+t", newline="") as inputs:
+            writer = csv.writer(inputs, lineterminator="\n")
+            origin = events[0][0]
+            writer.writerows((kind, timestamp - origin, *fields)
+                             for timestamp, kind, fields in events)
+            inputs.seek(0)
+            result = temp_dir / "output.csv"
+            with result.open("wb") as stream:
+                subprocess.run([str(exe), *map(str, args.mount)], stdin=inputs,
+                               stdout=stream, check=True)
+        result.replace(args.output)
+    imu_count = sum(kind == "I" for _, kind, _ in events)
+    print(f"Replayed {imu_count} IMU and {len(events) - imu_count} GPS samples into {args.output}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path, help="MT07 Telemetry capture CSV or nRF Connect text log")
@@ -123,32 +150,29 @@ def main():
                         help="Native GCC-compatible compiler executable")
     parser.add_argument("--mount", type=finite_angle, nargs=3, default=(0, 0, 0),
                         metavar=("ROLL", "PITCH", "YAW"), help="IMU mounting angles in degrees")
+    plot_mode = parser.add_mutually_exclusive_group()
+    plot_mode.add_argument("--plot-only", action="store_true", help="Plot an existing replay CSV")
+    plot_mode.add_argument("--no-plot", action="store_true", help="Write the CSV only")
+    parser.add_argument("--plot-output", type=Path, help="Override the report HTML path")
+    parser.add_argument("--no-browser", action="store_true", help="Save the report without opening it")
     args = parser.parse_args()
-    if args.log.resolve() == args.output.resolve():
+    if not args.plot_only and args.log.resolve() == args.output.resolve():
         parser.error("choose an output path different from the capture log")
+    csv_path = args.log if args.plot_only else args.output
+    report_path = args.plot_output or csv_path.with_suffix(".html")
+    if not args.no_plot and report_path.resolve() in (args.log.resolve(), csv_path.resolve()):
+        parser.error("choose an HTML report path different from the input and replay CSV")
     try:
-        events = read_events(args.log)
-        with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
-            temp_dir = Path(temp)
-            exe = (temp_dir / ("replay.exe" if os.name == "nt" else "replay")).resolve()
-            subprocess.run([args.cc, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-I", "main", "main/lean_ekf.c", "tools/replay_lean_ekf.c",
-                            "-lm", "-o", str(exe)], cwd=PROJECT, check=True)
-            with tempfile.TemporaryFile(mode="w+t", newline="") as inputs:
-                writer = csv.writer(inputs, lineterminator="\n")
-                origin = events[0][0]
-                writer.writerows((kind, timestamp - origin, *fields)
-                                 for timestamp, kind, fields in events)
-                inputs.seek(0)
-                result = temp_dir / "output.csv"
-                with result.open("wb") as stream:
-                    subprocess.run([str(exe), *map(str, args.mount)], stdin=inputs,
-                                   stdout=stream, check=True)
-            result.replace(args.output)
+        if not args.plot_only:
+            replay(args)
+        if not args.no_plot:
+            write_report(csv_path, report_path)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Replay failed: {error}\n")
-    imu_count = sum(kind == "I" for _, kind, _ in events)
-    print(f"Replayed {imu_count} IMU and {len(events) - imu_count} GPS samples into {args.output}")
+    if not args.no_plot:
+        print(f"Interactive report: {report_path.resolve()}")
+        if not args.no_browser and sys.stdout.isatty():
+            webbrowser.open(report_path.resolve().as_uri())
 
 
 if __name__ == "__main__":

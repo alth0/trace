@@ -38,22 +38,26 @@ final class BleLink {
     private final Listener listener;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayDeque<BluetoothGattCharacteristic> subscriptions = new ArrayDeque<>();
-    private final Runnable timeout = () -> stop("Timed out. Check that MT07-BLE is nearby and free.");
     private BluetoothLeScanner scanner;
     private ScanCallback scan;
     private BluetoothGatt link;
     private BluetoothGattDescriptor pendingDescriptor;
     private boolean replayAvailable;
+    private UUID serviceUuid;
+    private String targetName = "MT07-BLE";
+    private final Runnable timeout = () -> stop("Timed out. Check that " + targetName + " is nearby.");
 
     BleLink(Context context, Listener listener) {
         this.context = context.getApplicationContext();
         this.listener = listener;
     }
 
-    void start(BluetoothAdapter adapter) {
+    void start(BluetoothAdapter adapter, boolean simulator) {
         if (scan != null || link != null) {
             return;
         }
+        serviceUuid = simulator ? Telemetry.SIMULATOR_SERVICE : Telemetry.SERVICE;
+        targetName = simulator ? "the Windows simulator" : "MT07-BLE";
         try {
             scanner = adapter.getBluetoothLeScanner();
             if (scanner == null) {
@@ -63,7 +67,7 @@ final class BleLink {
             scan = new ScanCallback() {
                 @Override public void onScanResult(int callbackType, ScanResult result) {
                     if (result.getScanRecord() != null
-                            && "MT07-BLE".equals(result.getScanRecord().getDeviceName())) {
+                            && (simulator || "MT07-BLE".equals(result.getScanRecord().getDeviceName()))) {
                         main.post(() -> {
                             if (scan == this) {
                                 connect(result.getDevice());
@@ -81,11 +85,11 @@ final class BleLink {
                 }
             };
             ScanFilter filter = new ScanFilter.Builder()
-                    .setServiceUuid(new ParcelUuid(Telemetry.SERVICE)).build();
+                    .setServiceUuid(new ParcelUuid(serviceUuid)).build();
             var settings = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                     .build();
             scanner.startScan(Collections.singletonList(filter), settings, scan);
-            listener.onState("Searching for MT07-BLE…", true, false, false);
+            listener.onState("Searching for " + targetName + "…", true, false, false);
             main.postDelayed(timeout, 12_000);
         } catch (SecurityException | IllegalStateException error) {
             stop("Bluetooth scan unavailable. Check Bluetooth and Nearby devices permissions.");
@@ -95,7 +99,7 @@ final class BleLink {
     private void connect(BluetoothDevice device) {
         cancelScan();
         main.removeCallbacks(timeout);
-        listener.onState("Connecting to MT07-BLE…", true, false, false);
+        listener.onState("Connecting to " + targetName + "…", true, false, false);
         try {
             link = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE);
             if (link == null) {
@@ -129,7 +133,7 @@ final class BleLink {
                     return;
                 }
                 BluetoothGattService service = status == BluetoothGatt.GATT_SUCCESS
-                        ? gatt.getService(Telemetry.SERVICE) : null;
+                        ? gatt.getService(serviceUuid) : null;
                 BluetoothGattCharacteristic imu = service == null ? null
                         : service.getCharacteristic(Telemetry.IMU);
                 BluetoothGattCharacteristic position = service == null ? null
@@ -199,7 +203,7 @@ final class BleLink {
         if (characteristic == null) {
             pendingDescriptor = null;
             main.removeCallbacks(timeout);
-            listener.onState(replayAvailable ? "Connected to MT07-BLE"
+            listener.onState(replayAvailable ? "Connected to " + targetName
                     : "Connected. Update bletest firmware to enable recording.",
                     true, true, replayAvailable);
             return;

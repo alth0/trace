@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Owns the BLE link and the capture independently of the visible activity. */
 public final class CaptureService extends Service implements BleLink.Listener {
     static final String CONNECT = "org.mt07.telmod.CONNECT";
+    static final String EXTRA_SIMULATOR = "org.mt07.telmod.SIMULATOR";
     private static final String DISCONNECT = "org.mt07.telmod.DISCONNECT";
     private static final String STOP_RECORDING = "org.mt07.telmod.STOP_RECORDING";
     private static final String CHANNEL = "telemetry_capture";
@@ -111,7 +112,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
         String action = intent == null ? null : intent.getAction();
         if (CONNECT.equals(action)) {
             if (!foreground) {
-                connectInForeground();
+                connectInForeground(intent.getBooleanExtra(EXTRA_SIMULATOR, false));
             }
         } else if (DISCONNECT.equals(action)) {
             disconnect();
@@ -125,8 +126,8 @@ public final class CaptureService extends Service implements BleLink.Listener {
     }
 
     @SuppressLint("MissingPermission")
-    private void connectInForeground() {
-        linkStatus = "Connecting to MT07-BLE…";
+    private void connectInForeground(boolean simulator) {
+        linkStatus = simulator ? "Connecting to the Windows simulator…" : "Connecting to MT07-BLE…";
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION_ID, notification(),
@@ -141,7 +142,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
                 ble.stop("Turn on Bluetooth to connect.");
                 return;
             }
-            ble.start(adapter);
+            ble.start(adapter, simulator);
         } catch (IllegalStateException | SecurityException error) {
             ble.stop("Could not start the Bluetooth service. Check Nearby devices permissions.");
         }
@@ -252,7 +253,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
             } catch (IOException ignored) {
                 // A failed cleanup leaves an empty draft available to the user.
             }
-            finishCapture("Connect to MT07-BLE to record.");
+            finishCapture("Connect to a telemetry source to record.");
             return;
         }
         recording = new Recording(file);

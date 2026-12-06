@@ -23,6 +23,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -55,6 +56,7 @@ public final class MainActivity extends Activity {
     private boolean bound;
     private boolean exportBusy;
     private boolean destroyed;
+    private boolean connectSimulator;
     private String connectionError;
     private String exportStatus;
     private TextView linkStatus;
@@ -62,6 +64,7 @@ public final class MainActivity extends Activity {
     private TextView gpsValues;
     private TextView captureStatus;
     private Button connectionButton;
+    private Button simulatorButton;
     private Button recordButton;
     private Button exportButton;
     private TextView batteryStatus;
@@ -90,6 +93,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if (state != null) {
+            connectSimulator = state.getBoolean("connect_simulator");
             String pending = state.getString("exporting");
             if (pending != null) {
                 exporting = new File(new File(getFilesDir(), "recordings"), pending);
@@ -122,12 +126,19 @@ public final class MainActivity extends Activity {
                 if (service.state().linkActive()) {
                     service.disconnect();
                 } else {
+                    connectSimulator = false;
                     requestConnection();
                 }
             }
             render();
         });
         connection.addView(connectionButton);
+        simulatorButton = button("Connect to simulator", () -> {
+            connectionError = null;
+            connectSimulator = true;
+            requestConnection();
+        });
+        connection.addView(simulatorButton);
 
         LinearLayout motion = card(content, "BMI270 motion");
         imuValues = label("Waiting for IMU data", 15, PRIMARY, false);
@@ -237,7 +248,8 @@ public final class MainActivity extends Activity {
         } else {
             try {
                 startForegroundService(new Intent(this, CaptureService.class)
-                        .setAction(CaptureService.CONNECT));
+                        .setAction(CaptureService.CONNECT)
+                        .putExtra(CaptureService.EXTRA_SIMULATOR, connectSimulator));
             } catch (IllegalStateException | SecurityException error) {
                 connectionError = "Could not start background capture. Open the app and try again.";
             }
@@ -421,6 +433,8 @@ public final class MainActivity extends Activity {
         boolean waiting = state == null || state.captureBusy();
         connectionButton.setText(linkActive ? "Disconnect" : "Connect to bletest");
         connectionButton.setEnabled(linkActive || !waiting);
+        simulatorButton.setVisibility(linkActive ? View.GONE : View.VISIBLE);
+        simulatorButton.setEnabled(!waiting);
         recordButton.setText(recording ? "Stop recording" : "Start recording");
         boolean canStart = !waiting && !exportBusy && exporting == null;
         recordButton.setEnabled(recording || (canStart && state.canRecord()));
@@ -450,6 +464,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putBoolean("connect_simulator", connectSimulator);
         if (exporting != null) {
             state.putString("exporting", exporting.getName());
         }

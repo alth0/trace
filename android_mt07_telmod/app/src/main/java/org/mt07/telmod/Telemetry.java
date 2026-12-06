@@ -9,6 +9,7 @@ import java.util.UUID;
 final class Telemetry {
     private static final String UUID_PREFIX = "4d740700-92b6-4ceb-91e2-9214783b";
     static final UUID SERVICE = UUID.fromString(UUID_PREFIX + "0001");
+    static final UUID SIMULATOR_SERVICE = UUID.fromString(UUID_PREFIX + "0101");
     static final UUID IMU = UUID.fromString(UUID_PREFIX + "0002");
     static final UUID POSITION = UUID.fromString(UUID_PREFIX + "0003");
     static final UUID GPS = UUID.fromString(UUID_PREFIX + "0005");
