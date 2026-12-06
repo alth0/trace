@@ -22,7 +22,7 @@
 			"--background-index",
 			"--query-driver=**"
 		],
-		"C_Cpp.intelliSenseEngine": "disabled",
+		"C_Cpp.intelliSenseEngine": "default",
 		"idf.currentSetup": "C:\\esp\\v6.1.1\\esp-idf"
 	}
 }

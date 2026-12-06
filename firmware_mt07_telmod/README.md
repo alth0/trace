@@ -81,3 +81,27 @@ See the [lean EKF math](lean_ekf.md) for the model, Jacobians, GPS gating,
 and a worked turn example. Run `doxygen Doxyfile` from this project directory
 and open `doc/html/index.html` for the API reference. The documentation build uses Python, and the HTML
 loads MathJax from a CDN to typeset the equations.
+
+## Simulate the lean EKF
+
+The desktop simulator compiles the same `main/lean_ekf.c` used on the board.
+It feeds it synthetic 100 Hz IMU and 10 Hz GPS data for a 36-second
+level-road trajectory with a right turn and a left turn. The two runs use
+identical sensor noise and gyro drift. One run drops GPS between 10 and
+21 seconds by default.
+
+From this directory, with Python and a native GCC-compatible C compiler:
+
+```sh
+python -m pip install matplotlib
+python tools/simulate_lean_ekf.py
+```
+
+Use `--cc` to select a native compiler outside your PATH and
+`--outage-start` / `--outage-end` to move the dropout window. The script
+writes `lean_ekf.png`, `continuous.csv`, and `dropout.csv` in the
+Git-ignored `build-sim/` folder. Each CSV includes the true and estimated
+angle, the error, and the EKF aiding status.
+
+The noise and motion are synthetic. The comparison exercises the estimator
+and its GPS dropout behavior under a known trajectory.
