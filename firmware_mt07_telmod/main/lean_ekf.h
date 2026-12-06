@@ -51,6 +51,12 @@ typedef struct {
 } lean_ekf_t;
 
 /**
+ * @brief Require a fresh quiet interval and discard any pending dynamic hold.
+ * @param[in,out] filter Filter to reinitialize on later IMU samples with its cached GPS inputs.
+ */
+void lean_ekf_reset_attitude(lean_ekf_t *filter);
+
+/**
  * @brief Update the cached GPS velocity and derive horizontal acceleration.
  * @param[in,out] filter Zero-initialized filter instance.
  * @param[in] timestamp_ms Device uptime when the GPS packet was received.

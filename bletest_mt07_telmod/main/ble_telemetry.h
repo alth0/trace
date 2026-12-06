@@ -45,4 +45,28 @@ typedef struct {
  * @param sample Estimate to copy into the BLE service queue.
  */
 void ble_telemetry_submit_lean(const ble_lean_sample_t *sample);
+
+/** Mounting calibration states sent to the companion app. */
+typedef enum {
+    BLE_CALIBRATION_IDLE,
+    BLE_CALIBRATION_COLLECTING,
+    BLE_CALIBRATION_INITIALIZING,
+    BLE_CALIBRATION_READY,
+    BLE_CALIBRATION_REJECTED,
+} ble_calibration_state_t;
+
+/** Calibration state and currently applied mounting angles. */
+typedef struct {
+    uint32_t timestamp_ms; /**< Device uptime of the state change. */
+    int16_t roll_cdeg;     /**< Applied roll offset in hundredths of a degree. */
+    int16_t pitch_cdeg;    /**< Applied pitch offset in hundredths of a degree. */
+    int16_t yaw_cdeg;      /**< Configured yaw offset in hundredths of a degree. */
+    ble_calibration_state_t state; /**< Current calibration state. */
+} ble_calibration_status_t;
+
+/** Consume a remote calibration request on the IMU task. */
+bool ble_telemetry_take_calibration_request(void);
+
+/** Publish calibration status from the IMU task. */
+void ble_telemetry_submit_calibration(const ble_calibration_status_t *status);
 #endif

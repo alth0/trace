@@ -21,6 +21,8 @@
 #ifdef CONFIG_MT07_LEAN_FUSION
 #define DEVICE_NAME "MT07-LEAN"
 #define LEAN_PACKET_SIZE 9
+#define CALIBRATION_PACKET_SIZE 11
+#define CALIBRATION_START 1
 #else
 /** Device name shown in the BLE scanner. */
 #define DEVICE_NAME "MT07-BLE"
@@ -47,11 +49,13 @@ static const ble_uuid128_t imu_uuid = TELEMETRY_UUID(0x02);
 static const ble_uuid128_t gps_uuid = TELEMETRY_UUID(0x03);
 #ifdef CONFIG_MT07_LEAN_FUSION
 static const ble_uuid128_t lean_uuid = TELEMETRY_UUID(0x04);
+static const ble_uuid128_t calibration_uuid = TELEMETRY_UUID(0x06);
 static QueueHandle_t lean_queue;
-#else
+static QueueHandle_t calibration_status_queue;
+static QueueHandle_t calibration_requests;
+#endif
 /** UUID of the GPS input for offline EKF replay. */
 static const ble_uuid128_t gps_replay_uuid = TELEMETRY_UUID(0x05);
-#endif
 
 /** Single-item queue for the newest IMU sample. */
 static QueueHandle_t imu_queue;
@@ -79,10 +83,10 @@ static characteristic_value_t imu_value = {.length = IMU_PACKET_SIZE};
 static characteristic_value_t gps_value = {.length = GPS_PACKET_SIZE};
 #ifdef CONFIG_MT07_LEAN_FUSION
 static characteristic_value_t lean_value = {.length = LEAN_PACKET_SIZE};
-#else
+static characteristic_value_t calibration_value = {.length = CALIBRATION_PACKET_SIZE};
+#endif
 /** Most recently published GPS input for replay. */
 static characteristic_value_t gps_replay_value = {.length = GPS_REPLAY_PACKET_SIZE};
-#endif
 
 /**
  * @brief Copy the most recent characteristic value into a GATT response.
@@ -106,6 +110,31 @@ static int read_telemetry(uint16_t connection, uint16_t attribute,
     return os_mbuf_append(context->om, value->bytes, value->length) == 0 ?
            0 : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
+
+#ifdef CONFIG_MT07_LEAN_FUSION
+/** Accept a one-byte start request and hand it off to the IMU task. */
+static int access_calibration(uint16_t connection, uint16_t attribute,
+                              struct ble_gatt_access_ctxt *context, void *arg) {
+    if (context->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
+        return read_telemetry(connection, attribute, context, arg);
+    }
+
+    uint8_t command;
+    if (OS_MBUF_PKTLEN(context->om) != sizeof(command)) {
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    }
+    if (os_mbuf_copydata(context->om, 0, sizeof(command), &command) != 0 ||
+        command != CALIBRATION_START) {
+        return BLE_ATT_ERR_VALUE_NOT_ALLOWED;
+    }
+    if (calibration_value.available &&
+        (calibration_value.bytes[10] == BLE_CALIBRATION_COLLECTING ||
+         calibration_value.bytes[10] == BLE_CALIBRATION_INITIALIZING)) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    return xQueueSend(calibration_requests, &command, 0) == pdTRUE ? 0 : BLE_ATT_ERR_UNLIKELY;
+}
+#endif
 
 /** Telemetry service definition with read and notify characteristics. */
 static const struct ble_gatt_svc_def services[] = {
@@ -135,7 +164,14 @@ static const struct ble_gatt_svc_def services[] = {
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &lean_value.handle,
             },
-#else
+            {
+                .uuid = &calibration_uuid.u,
+                .access_cb = access_calibration,
+                .arg = &calibration_value,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY | BLE_GATT_CHR_F_WRITE,
+                .val_handle = &calibration_value.handle,
+            },
+#endif
             {
                 .uuid = &gps_replay_uuid.u,
                 .access_cb = read_telemetry,
@@ -143,7 +179,6 @@ static const struct ble_gatt_svc_def services[] = {
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &gps_replay_value.handle,
             },
-#endif
             {0},
         },
     },
@@ -171,11 +206,9 @@ static void publish_samples(struct ble_npl_event *event) {
         telemetry_encode_gps(gps_value.bytes, &gps);
         gps_value.available = true;
         ble_gatts_chr_updated(gps_value.handle);
-#ifndef CONFIG_MT07_LEAN_FUSION
         telemetry_encode_gps_replay(gps_replay_value.bytes, &gps);
         gps_replay_value.available = true;
         ble_gatts_chr_updated(gps_replay_value.handle);
-#endif
     }
 #ifdef CONFIG_MT07_LEAN_FUSION
     ble_lean_sample_t lean;
@@ -186,6 +219,16 @@ static void publish_samples(struct ble_npl_event *event) {
         lean_value.bytes[8] = lean.aiding;
         lean_value.available = true;
         ble_gatts_chr_updated(lean_value.handle);
+    }
+    ble_calibration_status_t calibration;
+    if (xQueueReceive(calibration_status_queue, &calibration, 0) == pdTRUE) {
+        put_le32(calibration_value.bytes, calibration.timestamp_ms);
+        put_le16(calibration_value.bytes + 4, (uint16_t)calibration.roll_cdeg);
+        put_le16(calibration_value.bytes + 6, (uint16_t)calibration.pitch_cdeg);
+        put_le16(calibration_value.bytes + 8, (uint16_t)calibration.yaw_cdeg);
+        calibration_value.bytes[10] = (uint8_t)calibration.state;
+        calibration_value.available = true;
+        ble_gatts_chr_updated(calibration_value.handle);
     }
 #endif
 }
@@ -312,6 +355,15 @@ void ble_telemetry_submit_gps(const gps_sample_t *sample) {
 void ble_telemetry_submit_lean(const ble_lean_sample_t *sample) {
     xQueueOverwrite(lean_queue, sample);
 }
+
+bool ble_telemetry_take_calibration_request(void) {
+    uint8_t command;
+    return xQueueReceive(calibration_requests, &command, 0) == pdTRUE;
+}
+
+void ble_telemetry_submit_calibration(const ble_calibration_status_t *status) {
+    xQueueOverwrite(calibration_status_queue, status);
+}
 #endif
 
 esp_err_t ble_telemetry_start(void) {
@@ -322,7 +374,9 @@ esp_err_t ble_telemetry_start(void) {
     }
 #ifdef CONFIG_MT07_LEAN_FUSION
     lean_queue = xQueueCreate(1, sizeof(ble_lean_sample_t));
-    if (!lean_queue) {
+    calibration_status_queue = xQueueCreate(1, sizeof(ble_calibration_status_t));
+    calibration_requests = xQueueCreate(1, sizeof(uint8_t));
+    if (!lean_queue || !calibration_status_queue || !calibration_requests) {
         return ESP_ERR_NO_MEM;
     }
 #endif

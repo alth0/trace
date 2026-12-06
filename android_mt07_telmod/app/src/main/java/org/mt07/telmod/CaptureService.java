@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /** Owns the BLE link and the capture independently of the visible activity. */
 public final class CaptureService extends Service implements BleLink.Listener {
     static final String CONNECT = "org.mt07.telmod.CONNECT";
-    static final String EXTRA_SIMULATOR = "org.mt07.telmod.SIMULATOR";
+    static final String EXTRA_SOURCE = "org.mt07.telmod.SOURCE";
     private static final String DISCONNECT = "org.mt07.telmod.DISCONNECT";
     private static final String STOP_RECORDING = "org.mt07.telmod.STOP_RECORDING";
     private static final String CHANNEL = "telemetry_capture";
@@ -42,7 +42,10 @@ public final class CaptureService extends Service implements BleLink.Listener {
     record State(String linkStatus, boolean linkActive, boolean canRecord, String captureStatus,
                  boolean recording, boolean captureBusy, boolean savedCaptures,
                  Telemetry.Imu imu, long imuReceived, Telemetry.Position position,
-                 long positionReceived, Telemetry.Gps gps, long gpsReceived) {}
+                 long positionReceived, Telemetry.Gps gps, long gpsReceived,
+                 BleLink.Source source, int linkGeneration,
+                 Telemetry.Lean lean, long leanReceived, boolean canCalibrate,
+                 String calibrationStatus) {}
 
     private static final class Recording {
         final CaptureFile file;
@@ -75,9 +78,11 @@ public final class CaptureService extends Service implements BleLink.Listener {
     private boolean destroyed;
     private String linkStatus = "Disconnected";
     private boolean linkActive;
+    private boolean linkReady;
+    private BleLink.Source source = BleLink.Source.LEAN;
     private boolean canRecord;
     private int linkGeneration;
-    private String captureStatus = "Ready when the replay stream is connected.";
+    private String captureStatus = "Connect to start recording.";
     private boolean captureBusy;
     private boolean savedCaptures;
     private Recording recording;
@@ -88,6 +93,15 @@ public final class CaptureService extends Service implements BleLink.Listener {
     private long positionReceived;
     private Telemetry.Gps gps;
     private long gpsReceived;
+    private Telemetry.Lean lean;
+    private long leanReceived;
+    private Telemetry.Packet calibrationPacket;
+    private boolean calibrationRequested;
+    private String calibrationMessage;
+    private final Runnable calibrationTimeout = () -> {
+        calibrationRequested = false;
+        calibrationMessage = "The board did not confirm calibration. Try again or reconnect.";
+    };
 
     @Override public void onCreate() {
         super.onCreate();
@@ -114,7 +128,9 @@ public final class CaptureService extends Service implements BleLink.Listener {
         String action = intent == null ? null : intent.getAction();
         if (CONNECT.equals(action)) {
             if (!foreground) {
-                connectInForeground(intent.getBooleanExtra(EXTRA_SIMULATOR, false));
+                String selected = intent.getStringExtra(EXTRA_SOURCE);
+                connectInForeground(selected == null ? BleLink.Source.LEAN
+                        : BleLink.Source.valueOf(selected));
             }
         } else if (DISCONNECT.equals(action)) {
             disconnect();
@@ -128,8 +144,9 @@ public final class CaptureService extends Service implements BleLink.Listener {
     }
 
     @SuppressLint("MissingPermission")
-    private void connectInForeground(boolean simulator) {
-        linkStatus = simulator ? "Connecting to the Windows simulator…" : "Connecting to MT07-BLE…";
+    private void connectInForeground(BleLink.Source selected) {
+        source = selected;
+        linkStatus = "Connecting to " + selected.displayName + "…";
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION_ID, notification(),
@@ -144,7 +161,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
                 ble.stop("Turn on Bluetooth to connect.");
                 return;
             }
-            ble.start(adapter, simulator);
+            ble.start(adapter, selected);
         } catch (IllegalStateException | SecurityException error) {
             ble.stop("Could not start the Bluetooth service. Check Nearby devices permissions.");
         }
@@ -157,20 +174,27 @@ public final class CaptureService extends Service implements BleLink.Listener {
     @Override public void onState(String status, boolean active, boolean ready, boolean replayAvailable) {
         linkStatus = status;
         linkActive = active;
-        canRecord = ready && replayAvailable;
+        linkReady = ready;
+        canRecord = ready && (source == BleLink.Source.LEAN || replayAvailable);
         if (!active) {
             linkGeneration++;
             imu = null;
             position = null;
             gps = null;
+            lean = null;
+            calibrationPacket = null;
+            calibrationRequested = false;
+            calibrationMessage = null;
+            main.removeCallbacks(calibrationTimeout);
             stopRecording("Connection closed · recording saved.");
         }
         updateNotification();
         stopForegroundWhenIdle();
     }
 
-    @Override public void onSample(Telemetry.Sample sample) {
+    @Override public void onPacket(Telemetry.Packet packet) {
         long now = SystemClock.elapsedRealtime();
+        Telemetry.Sample sample = packet.sample();
         if (sample instanceof Telemetry.Imu motion) {
             imu = motion;
             imuReceived = now;
@@ -180,6 +204,14 @@ public final class CaptureService extends Service implements BleLink.Listener {
         } else if (sample instanceof Telemetry.Gps replay) {
             gps = replay;
             gpsReceived = now;
+        } else if (sample instanceof Telemetry.Lean estimate) {
+            lean = estimate;
+            leanReceived = now;
+        } else if (sample instanceof Telemetry.Calibration) {
+            calibrationPacket = packet;
+            calibrationRequested = false;
+            calibrationMessage = null;
+            main.removeCallbacks(calibrationTimeout);
         }
 
         Recording current = recording;
@@ -190,13 +222,16 @@ public final class CaptureService extends Service implements BleLink.Listener {
             stopRecording("Storage is too slow. The partial recording is available.");
             return;
         }
-        boolean marked = current.marker.onSample(sample.timestamp());
+        append(current, packet, current.marker.onSample(sample.timestamp()));
+    }
+
+    private void append(Recording current, Telemetry.Packet packet, boolean marked) {
         pendingRows.incrementAndGet();
         captureRows++;
         disk.execute(() -> {
             try {
                 if (!current.failed) {
-                    current.file.append(sample, marked);
+                    current.file.append(packet, marked);
                     current.rowsWritten++;
                 }
             } catch (IOException error) {
@@ -212,16 +247,65 @@ public final class CaptureService extends Service implements BleLink.Listener {
         });
     }
 
+    private boolean canCalibrate() {
+        return linkReady && ble.canCalibrate() && !calibrationRequested
+                && (calibrationPacket == null
+                    || !((Telemetry.Calibration) calibrationPacket.sample()).inProgress());
+    }
+
+    void requestCalibration() {
+        if (!canCalibrate()) {
+            return;
+        }
+        calibrationRequested = ble.requestCalibration();
+        calibrationMessage = calibrationRequested ? "Waiting for the board…"
+                : "Could not send calibration. Reconnect and try again.";
+        if (calibrationRequested) {
+            main.postDelayed(calibrationTimeout, 8_000);
+        }
+    }
+
+    @Override public void onCalibrationWrite(boolean accepted) {
+        if (!accepted && calibrationRequested) {
+            calibrationRequested = false;
+            main.removeCallbacks(calibrationTimeout);
+            calibrationMessage = "The board declined calibration. Check that it is ready.";
+        }
+    }
+
+    private String calibrationStatus() {
+        if (calibrationMessage != null) {
+            return calibrationMessage;
+        }
+        if (calibrationPacket == null) {
+            return linkReady && !ble.canCalibrate()
+                    ? "Update the board firmware to enable calibration from the app."
+                    : "Hold the motorcycle upright and still.";
+        }
+        var status = (Telemetry.Calibration) calibrationPacket.sample();
+        String offsets = String.format(Locale.ROOT, "Roll %+.2f°, pitch %+.2f°, yaw %+.2f°",
+                status.roll() / 100.0, status.pitch() / 100.0, status.yaw() / 100.0);
+        return switch (status.state()) {
+            case 1 -> "Measuring. Keep the motorcycle upright and still.";
+            case 2 -> "Offsets applied. Waiting for the lean filter to initialize.\n" + offsets;
+            case 3 -> "Calibration complete.\n" + offsets;
+            case 4 -> "Calibration rejected. Hold the motorcycle still and try again.\n" + offsets;
+            default -> "Current mounting offsets\n" + offsets;
+        };
+    }
+
     State state() {
         String detail = recording == null ? captureStatus
-                : String.format(Locale.ROOT, "Recording · %,d rows", captureRows);
+                : String.format(Locale.ROOT, "Recording · %,d samples", captureRows);
         return new State(linkStatus, linkActive, canRecord, detail, recording != null, captureBusy,
-                savedCaptures, imu, imuReceived, position, positionReceived, gps, gpsReceived);
+                savedCaptures, imu, imuReceived, position, positionReceived, gps, gpsReceived,
+                source, linkGeneration, lean, leanReceived, canCalibrate(), calibrationStatus());
     }
 
     static File[] savedCaptures(Context context) {
         return captureDirectory(context).listFiles(
-                (directory, name) -> name.startsWith("mt07-") && name.endsWith(".csv"));
+                (directory, name) -> name.startsWith("mt07-")
+                        && (name.endsWith(".csv") || name.endsWith(".mt07")));
     }
 
     private static File captureDirectory(Context context) {
@@ -235,11 +319,12 @@ public final class CaptureService extends Service implements BleLink.Listener {
         captureBusy = true;
         captureStatus = "Starting recording…";
         int generation = linkGeneration;
+        boolean compact = source == BleLink.Source.LEAN;
         holdCpuForCapture();
         updateNotification();
         disk.execute(() -> {
             try {
-                var file = new CaptureFile(captureDirectory(this));
+                var file = new CaptureFile(captureDirectory(this), compact);
                 main.post(() -> finishOpening(file, generation));
             } catch (IOException error) {
                 main.post(() -> finishCapture("Could not start recording."));
@@ -270,6 +355,9 @@ public final class CaptureService extends Service implements BleLink.Listener {
         recording = new Recording(file);
         captureBusy = false;
         captureRows = 0;
+        if (source == BleLink.Source.LEAN && calibrationPacket != null) {
+            append(recording, calibrationPacket, false);
+        }
         savedCaptures = true;
         updateNotification();
     }
@@ -290,7 +378,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
                 current.failed = true;
             }
             String detail = current.failed ? "Write failed. The partial recording is available." : message;
-            String result = String.format(Locale.ROOT, "%s %,d rows saved.", detail, current.rowsWritten);
+            String result = String.format(Locale.ROOT, "%s %,d samples saved.", detail, current.rowsWritten);
             main.post(() -> finishCapture(result));
         });
     }
@@ -370,6 +458,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
 
     @Override public void onDestroy() {
         destroyed = true;
+        main.removeCallbacks(calibrationTimeout);
         ble.close();
         stopRecording("Recording saved.");
         releaseWakeLock();

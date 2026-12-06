@@ -12,24 +12,30 @@ final class Telemetry {
     static final UUID SIMULATOR_SERVICE = UUID.fromString(UUID_PREFIX + "0101");
     static final UUID IMU = UUID.fromString(UUID_PREFIX + "0002");
     static final UUID POSITION = UUID.fromString(UUID_PREFIX + "0003");
+    static final UUID LEAN = UUID.fromString(UUID_PREFIX + "0004");
     static final UUID GPS = UUID.fromString(UUID_PREFIX + "0005");
+    static final UUID CALIBRATION = UUID.fromString(UUID_PREFIX + "0006");
     static final String CSV_HEADER = "kind,timestamp_ms,ax_raw,ay_raw,az_raw,gx_raw,gy_raw,gz_raw,"
             + "gps_epoch_ms,north_mm_s,east_mm_s,speed_accuracy_mm_s,position_valid,"
             + "latitude_e7,longitude_e7,altitude_mm,ground_speed_cm_s,fix_type,satellites";
 
     interface Sample {
         long timestamp();
+    }
+
+    interface ReplaySample extends Sample {
         String csvRow();
     }
 
-    record Imu(long timestamp, int ax, int ay, int az, int gx, int gy, int gz) implements Sample {
+    record Imu(long timestamp, int ax, int ay, int az, int gx, int gy, int gz)
+            implements ReplaySample {
         @Override public String csvRow() {
             return row("imu", timestamp, 2, ax, ay, az, gx, gy, gz);
         }
     }
 
     record Position(long timestamp, int latitude, int longitude, int altitude, int speed,
-                    int fix, int satellites, boolean valid) implements Sample {
+                    int fix, int satellites, boolean valid) implements ReplaySample {
         @Override public String csvRow() {
             return row("position", timestamp, 12, valid ? 1 : 0,
                     latitude, longitude, altitude, speed, fix, satellites);
@@ -37,20 +43,41 @@ final class Telemetry {
     }
 
     record Gps(long timestamp, long epoch, int north, int east, long accuracy,
-               boolean valid) implements Sample {
+               boolean valid) implements ReplaySample {
         @Override public String csvRow() {
             return row("gps", timestamp, 8, epoch, north, east, accuracy, valid ? 1 : 0);
         }
     }
 
+    record Lean(long timestamp, int roll, int pitch, int aiding) implements Sample {}
+
+    record Calibration(long timestamp, int roll, int pitch, int yaw, int state) implements Sample {
+        boolean inProgress() {
+            return state == 1 || state == 2;
+        }
+    }
+
+    record Packet(UUID characteristic, byte[] payload, Sample sample) {
+        Packet(UUID characteristic, byte[] payload) {
+            this(characteristic, payload, decode(characteristic, payload));
+        }
+
+        int tag() {
+            return (int) (characteristic.getLeastSignificantBits() & 0x7f);
+        }
+    }
+
     static Sample decode(UUID characteristic, byte[] payload) {
-        if (IMU.equals(characteristic) && payload.length == 16) {
-            var data = littleEndian(payload);
+        return decode(characteristic, payload, 0, payload.length);
+    }
+
+    static Sample decode(UUID characteristic, byte[] payload, int offset, int length) {
+        var data = ByteBuffer.wrap(payload, offset, length).order(ByteOrder.LITTLE_ENDIAN);
+        if (IMU.equals(characteristic) && length == 16) {
             return new Imu(unsignedInt(data), data.getShort(), data.getShort(), data.getShort(),
                     data.getShort(), data.getShort(), data.getShort());
         }
-        if (POSITION.equals(characteristic) && payload.length == 20) {
-            var data = littleEndian(payload);
+        if (POSITION.equals(characteristic) && length == 20) {
             long timestamp = unsignedInt(data);
             int latitude = data.getInt();
             int longitude = data.getInt();
@@ -60,19 +87,22 @@ final class Telemetry {
             return new Position(timestamp, latitude, longitude, altitude, speed, flags & 0x0F,
                     Byte.toUnsignedInt(data.get()), (flags & 0x80) != 0);
         }
-        if (GPS.equals(characteristic) && payload.length == 20) {
-            var data = littleEndian(payload);
+        if (GPS.equals(characteristic) && length == 20) {
             long timestamp = unsignedInt(data);
             int flags = data.getInt();
             return new Gps(timestamp, flags & Integer.MAX_VALUE, data.getInt(), data.getInt(),
                     unsignedInt(data), flags < 0);
         }
+        if (LEAN.equals(characteristic) && length == 9) {
+            return new Lean(unsignedInt(data), data.getShort(), data.getShort(),
+                    Byte.toUnsignedInt(data.get()));
+        }
+        if (CALIBRATION.equals(characteristic) && length == 11) {
+            return new Calibration(unsignedInt(data), data.getShort(), data.getShort(),
+                    data.getShort(), Byte.toUnsignedInt(data.get()));
+        }
         throw new IllegalArgumentException("Unexpected BLE packet from " + characteristic
-                + " (" + payload.length + " bytes)");
-    }
-
-    private static ByteBuffer littleEndian(byte[] payload) {
-        return ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN);
+                + " (" + length + " bytes)");
     }
 
     private static long unsignedInt(ByteBuffer buffer) {

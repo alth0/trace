@@ -1,7 +1,8 @@
-"""Replay an MT07 Telemetry CSV or nRF Connect log through the firmware EKF."""
+"""Replay MT07 binary, CSV, or nRF Connect captures through the firmware EKF."""
 
 import argparse
 import csv
+from itertools import count
 import math
 import os
 from pathlib import Path
@@ -23,12 +24,64 @@ NOTIFICATION = re.compile(
 )
 IMU = struct.Struct("<I6h")
 GPS = struct.Struct("<IIiiI")
+MT07_HEADER = b"MT07LOG\x01"
+MT07_LAYOUTS = {
+    2: IMU,
+    3: struct.Struct("<IiiiHBB"),
+    4: struct.Struct("<IhhB"),
+    5: GPS,
+    6: struct.Struct("<IhhhB"),
+}
 POSITION_VALID = 1 << 31
 UPTIME_WRAP = 1 << 32
 IMU_FIELDS = tuple(f"{sensor}{axis}_raw" for sensor in ("a", "g") for axis in "xyz")
 GPS_FIELDS = ("gps_epoch_ms", "north_mm_s", "east_mm_s", "speed_accuracy_mm_s", "position_valid")
 GPS_LIMITS = ((0, 604_799_999), (-2**31, 2**31 - 1), (-2**31, 2**31 - 1),
               (0, UPTIME_WRAP - 1), (0, 1))
+
+
+def gps_fields(fields):
+    epoch_flags, north, east, accuracy = fields
+    return (epoch_flags & (POSITION_VALID - 1), north, east, accuracy,
+            int(bool(epoch_flags & POSITION_VALID)))
+
+
+def binary_records(log):
+    with log.open("rb") as stream:
+        if stream.read(len(MT07_HEADER)) != MT07_HEADER:
+            raise ValueError("unrecognized MT07 binary capture header or version")
+        for index in count(1):
+            tag = stream.read(1)
+            if not tag:
+                break
+            kind = tag[0] & 0x7f
+            layout = MT07_LAYOUTS.get(kind)
+            if layout is None:
+                raise ValueError(f"unknown MT07 packet type {kind} in record {index}")
+            payload = stream.read(layout.size)
+            if len(payload) != layout.size:
+                print(f"Ignoring incomplete final MT07 record {index}.", file=sys.stderr)
+                break
+            timestamp, *fields = layout.unpack(payload)
+            yield index, timestamp, kind, fields, int(bool(tag[0] & 0x80))
+
+
+def binary_replay_records(log):
+    for index, timestamp, kind, fields, marked in binary_records(log):
+        if kind == 2:
+            yield index, timestamp, "I", fields, marked
+        elif kind == 5:
+            yield index, timestamp, "G", gps_fields(fields), marked
+        elif marked:
+            yield index, timestamp, "P", (), marked
+
+
+def capture_records(log):
+    if log.suffix.lower() == ".mt07":
+        yield from binary_replay_records(log)
+    else:
+        with log.open(encoding="utf-8-sig", newline="") as stream:
+            yield from csv_records(stream) if log.suffix.lower() == ".csv" else nrf_records(stream)
 
 
 def nrf_records(stream):
@@ -45,9 +98,7 @@ def nrf_records(stream):
         timestamp, *fields = layout.unpack(payload)
         kind = "I" if layout is IMU else "G"
         if kind == "G":
-            epoch_flags, north, east, accuracy = fields
-            fields = [epoch_flags & (POSITION_VALID - 1), north, east, accuracy,
-                      int(bool(epoch_flags & POSITION_VALID))]
+            fields = gps_fields(fields)
         yield line_number, timestamp, kind, fields, 0
 
 
@@ -94,31 +145,67 @@ def read_events(log):
     markers = set()
     latest = {}
     first_timestamp = None
-    with log.open(encoding="utf-8-sig", newline="") as stream:
-        records = csv_records(stream) if log.suffix.lower() == ".csv" else nrf_records(stream)
-        for line_number, timestamp, kind, fields, marked in records:
-            if first_timestamp is None:
-                first_timestamp = timestamp
-            offset = (timestamp - first_timestamp + UPTIME_WRAP // 2) % UPTIME_WRAP
-            offset -= UPTIME_WRAP // 2
-            if marked:
-                markers.add(offset)
-            if kind == "P":
-                continue
-            previous_offset = latest.get(kind)
-            if previous_offset is not None and offset < previous_offset:
-                raise ValueError(f"device timestamp moved backward on line {line_number}. "
-                                 "Use a log from one boot.")
-            if offset == previous_offset:
-                continue
-            latest[kind] = offset
-            events.append((offset, kind, fields))
+    for line_number, timestamp, kind, fields, marked in capture_records(log):
+        if first_timestamp is None:
+            first_timestamp = timestamp
+        offset = uptime_delta(timestamp, first_timestamp)
+        if marked:
+            markers.add(offset)
+        if kind == "P":
+            continue
+        previous_offset = latest.get(kind)
+        if previous_offset is not None and offset < previous_offset:
+            raise ValueError(f"device timestamp moved backward at record {line_number}. "
+                             "Use a log from one boot.")
+        if offset == previous_offset:
+            continue
+        latest[kind] = offset
+        events.append((offset, kind, fields))
     if "I" not in latest or "G" not in latest:
         raise ValueError("the capture needs both IMU (783b0002) and GPS replay (783b0005) samples")
     # BLE can deliver the streams out of order. Feed GPS first on a timestamp tie.
     events.sort(key=lambda event: (event[0], event[1]))
     # A marked GPS packet after the final IMU still belongs to this recording.
     return events, sorted({min(timestamp, latest["I"]) for timestamp in markers})
+
+
+def uptime_delta(timestamp, origin):
+    return (timestamp - origin + UPTIME_WRAP // 2) % UPTIME_WRAP - UPTIME_WRAP // 2
+
+
+def export_device_estimates(log, output):
+    rows = []
+    markers = set()
+    origin = None
+    for index, timestamp, kind, fields, marked in binary_records(log):
+        if origin is None and (kind != 6 or marked):
+            origin = timestamp
+        if marked:
+            markers.add(uptime_delta(timestamp, origin))
+        if kind != 4:
+            continue
+        roll, pitch, aiding = fields
+        if aiding not in range(4):
+            raise ValueError(f"invalid aiding state in MT07 record {index}")
+        offset = uptime_delta(timestamp, origin)
+        if rows and offset < rows[-1][0]:
+            raise ValueError(f"lean timestamp moved backward in MT07 record {index}")
+        rows.append((offset, roll, pitch, aiding))
+    if not rows:
+        raise ValueError("the capture contains no onboard lean samples")
+    start = min(0, rows[0][0])
+    marker_times = iter(sorted(min(value, rows[-1][0]) for value in markers))
+    next_marker = next(marker_times, None)
+    with output.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(("time_s", "roll_deg", "pitch_deg", "aiding", "marked"))
+        for offset, roll, pitch, aiding in rows:
+            marked = next_marker is not None and next_marker <= offset
+            while next_marker is not None and next_marker <= offset:
+                next_marker = next(marker_times, None)
+            writer.writerow((f"{(offset - start) / 1000:.3f}", roll / 100 if aiding else "",
+                             pitch / 100 if aiding else "", aiding, int(marked)))
+    print(f"Exported {len(rows)} onboard lean samples into {output}")
 
 
 def replay_records(events, markers):
@@ -165,18 +252,22 @@ def replay(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("log", type=Path, help="MT07 Telemetry capture CSV or nRF Connect text log")
+    parser.add_argument("log", type=Path, help="MT07 binary capture, telemetry CSV, or nRF Connect text log")
     parser.add_argument("--output", type=Path, default=Path("lean_replay.csv"))
     parser.add_argument("--cc", default=os.environ.get("CC", "gcc"),
                         help="Native GCC-compatible compiler executable")
     parser.add_argument("--mount", type=finite_angle, nargs=3, default=(0, 0, 0),
                         metavar=("ROLL", "PITCH", "YAW"), help="IMU mounting angles in degrees")
-    plot_mode = parser.add_mutually_exclusive_group()
-    plot_mode.add_argument("--plot-only", action="store_true", help="Plot an existing replay CSV")
-    plot_mode.add_argument("--no-plot", action="store_true", help="Write the CSV only")
+    input_mode = parser.add_mutually_exclusive_group()
+    input_mode.add_argument("--plot-only", action="store_true", help="Plot an existing replay CSV")
+    input_mode.add_argument("--device-estimate", action="store_true",
+                            help="Use the actual onboard lean saved in an MT07 binary capture")
+    parser.add_argument("--no-plot", action="store_true", help="Write the CSV only")
     parser.add_argument("--plot-output", type=Path, help="Override the report HTML path")
     parser.add_argument("--no-browser", action="store_true", help="Save the report without opening it")
     args = parser.parse_args()
+    if args.device_estimate and args.log.suffix.lower() != ".mt07":
+        parser.error("--device-estimate requires an .mt07 capture")
     if not args.plot_only and args.log.resolve() == args.output.resolve():
         parser.error("choose an output path different from the capture log")
     csv_path = args.log if args.plot_only else args.output
@@ -184,7 +275,9 @@ def main():
     if not args.no_plot and report_path.resolve() in (args.log.resolve(), csv_path.resolve()):
         parser.error("choose an HTML report path different from the input and replay CSV")
     try:
-        if not args.plot_only:
+        if args.device_estimate:
+            export_device_estimates(args.log, args.output)
+        elif not args.plot_only:
             replay(args)
         if not args.no_plot:
             write_report(csv_path, report_path)

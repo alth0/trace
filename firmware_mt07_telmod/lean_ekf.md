@@ -8,9 +8,9 @@ and reports which correction was used for each sample.
 
 The motorcycle frame uses **forward, right, down** axes. Positive roll tips
 the motorcycle right, and positive pitch raises the nose. The mounting
-angles in `menuconfig` rotate both measured IMU vectors from sensor axes
-into motorcycle axes. With column vectors and right-handed rotation
-matrices, the configured mounting angles φₘ, θₘ, and ψₘ give this transform in `init_mount_rotation()`:
+angles rotate both measured IMU vectors from sensor axes into motorcycle
+axes. With column vectors and right-handed rotation matrices, the
+mounting angles φₘ, θₘ, and ψₘ give this transform in `lean_mount_rotation()`.
 
 $$
 \mathbf v_{\mathrm{body}}
@@ -23,6 +23,16 @@ must already point forward, right, and down. The accelerometer scale is
 `1000 °/s / 32768` per count. The EKF uses radians, radians per second,
 meters, and seconds. Specific force on an upright stationary
 motorcycle reads approximately `[0, 0, -g]` in body coordinates.
+
+The firmware loads the angles from `menuconfig` at boot. To calibrate the
+tilt for the current run, hold the motorcycle upright and level, then press
+and release FUNC. After a short settling interval, the firmware averages two
+seconds of stationary accelerometer samples in sensor axes. It uses the
+same gravity-angle equations as EKF initialization to calculate φₘ and θₘ.
+The configured ψₘ supplies the yaw reference.
+Movement or a gap over 100 ms rejects the sample window. On success, the
+firmware applies the rotation, reports the angles for desktop replay, and
+starts a fresh EKF initialization.
 
 ## State and gyro prediction
 

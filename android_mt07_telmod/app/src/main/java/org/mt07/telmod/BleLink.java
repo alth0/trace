@@ -28,9 +28,20 @@ import java.util.UUID;
 /** BLE central. All link state and listener calls are owned by the main thread. */
 @SuppressLint("MissingPermission")
 final class BleLink {
+    enum Source {
+        LEAN("MT07-LEAN"), BLETEST("MT07-BLE"), SIMULATOR("the Windows simulator");
+
+        final String displayName;
+
+        Source(String displayName) {
+            this.displayName = displayName;
+        }
+    }
+
     interface Listener {
         void onState(String status, boolean active, boolean ready, boolean replayAvailable);
-        void onSample(Telemetry.Sample sample);
+        void onPacket(Telemetry.Packet packet);
+        void onCalibrationWrite(boolean accepted);
     }
 
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
@@ -43,21 +54,24 @@ final class BleLink {
     private BluetoothGatt link;
     private BluetoothGattDescriptor pendingDescriptor;
     private boolean replayAvailable;
+    private boolean readingCalibration;
+    private BluetoothGattCharacteristic calibration;
+    private boolean writingCalibration;
     private UUID serviceUuid;
-    private String targetName = "MT07-BLE";
-    private final Runnable timeout = () -> stop("Timed out. Check that " + targetName + " is nearby.");
+    private Source source = Source.LEAN;
+    private final Runnable timeout = () -> stop("Timed out. Check that " + source.displayName + " is nearby.");
 
     BleLink(Context context, Listener listener) {
         this.context = context.getApplicationContext();
         this.listener = listener;
     }
 
-    void start(BluetoothAdapter adapter, boolean simulator) {
+    void start(BluetoothAdapter adapter, Source source) {
         if (scan != null || link != null) {
             return;
         }
-        serviceUuid = simulator ? Telemetry.SIMULATOR_SERVICE : Telemetry.SERVICE;
-        targetName = simulator ? "the Windows simulator" : "MT07-BLE";
+        serviceUuid = source == Source.SIMULATOR ? Telemetry.SIMULATOR_SERVICE : Telemetry.SERVICE;
+        this.source = source;
         try {
             scanner = adapter.getBluetoothLeScanner();
             if (scanner == null) {
@@ -67,7 +81,8 @@ final class BleLink {
             scan = new ScanCallback() {
                 @Override public void onScanResult(int callbackType, ScanResult result) {
                     if (result.getScanRecord() != null
-                            && (simulator || "MT07-BLE".equals(result.getScanRecord().getDeviceName()))) {
+                            && (source == Source.SIMULATOR
+                                || source.displayName.equals(result.getScanRecord().getDeviceName()))) {
                         main.post(() -> {
                             if (scan == this) {
                                 connect(result.getDevice());
@@ -89,7 +104,7 @@ final class BleLink {
             var settings = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                     .build();
             scanner.startScan(Collections.singletonList(filter), settings, scan);
-            listener.onState("Searching for " + targetName + "…", true, false, false);
+            listener.onState("Searching for " + source.displayName + "…", true, false, false);
             main.postDelayed(timeout, 12_000);
         } catch (SecurityException | IllegalStateException error) {
             stop("Bluetooth scan unavailable. Check Bluetooth and Nearby devices permissions.");
@@ -99,7 +114,7 @@ final class BleLink {
     private void connect(BluetoothDevice device) {
         cancelScan();
         main.removeCallbacks(timeout);
-        listener.onState("Connecting to " + targetName + "…", true, false, false);
+        listener.onState("Connecting to " + source.displayName + "…", true, false, false);
         try {
             link = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE);
             if (link == null) {
@@ -149,6 +164,18 @@ final class BleLink {
                 if (replayAvailable) {
                     subscriptions.add(gps);
                 }
+                if (source == Source.LEAN) {
+                    BluetoothGattCharacteristic lean = service.getCharacteristic(Telemetry.LEAN);
+                    if (lean == null) {
+                        stop("The device did not expose a lean estimate.");
+                        return;
+                    }
+                    subscriptions.add(lean);
+                    calibration = service.getCharacteristic(Telemetry.CALIBRATION);
+                    if (calibration != null) {
+                        subscriptions.add(calibration);
+                    }
+                }
                 subscribeNext();
             });
         }
@@ -182,19 +209,94 @@ final class BleLink {
                 receive(gatt, characteristic.getUuid(), value.clone());
             }
         }
+
+        @Override public void onCharacteristicRead(BluetoothGatt gatt,
+                BluetoothGattCharacteristic characteristic, byte[] value, int status) {
+            finishCalibrationRead(gatt, characteristic.getUuid(), value.clone(), status);
+        }
+
+        @Override @SuppressWarnings("deprecation")
+        public void onCharacteristicRead(BluetoothGatt gatt,
+                BluetoothGattCharacteristic characteristic, int status) {
+            byte[] value = characteristic.getValue();
+            finishCalibrationRead(gatt, characteristic.getUuid(),
+                    value == null ? null : value.clone(), status);
+        }
+
+        @Override public void onCharacteristicWrite(BluetoothGatt gatt,
+                BluetoothGattCharacteristic characteristic, int status) {
+            main.post(() -> {
+                if (gatt == link && writingCalibration
+                        && Telemetry.CALIBRATION.equals(characteristic.getUuid())) {
+                    writingCalibration = false;
+                    listener.onCalibrationWrite(status == BluetoothGatt.GATT_SUCCESS);
+                }
+            });
+        }
     };
+
+    private void finishCalibrationRead(BluetoothGatt gatt, UUID uuid, byte[] value, int status) {
+        main.post(() -> {
+            if (link != gatt || !readingCalibration || !Telemetry.CALIBRATION.equals(uuid)) {
+                return;
+            }
+            readingCalibration = false;
+            if (status == BluetoothGatt.GATT_SUCCESS && value != null) {
+                deliver(uuid, value);
+            }
+            if (link == gatt) {
+                ready();
+            }
+        });
+    }
 
     private void receive(BluetoothGatt gatt, UUID uuid, byte[] value) {
         main.post(() -> {
-            if (link != gatt) {
-                return;
-            }
-            try {
-                listener.onSample(Telemetry.decode(uuid, value));
-            } catch (IllegalArgumentException error) {
-                stop(error.getMessage());
+            if (link == gatt) {
+                deliver(uuid, value);
             }
         });
+    }
+
+    private void deliver(UUID uuid, byte[] value) {
+        try {
+            listener.onPacket(new Telemetry.Packet(uuid, value));
+        } catch (IllegalArgumentException error) {
+            stop(error.getMessage());
+        }
+    }
+
+    private void ready() {
+        main.removeCallbacks(timeout);
+        listener.onState(replayAvailable ? "Connected to " + source.displayName
+                : "Connected to " + source.displayName + ". Update its firmware to enable replay.",
+                true, true, replayAvailable);
+    }
+
+    boolean canCalibrate() {
+        return link != null && calibration != null && pendingDescriptor == null
+                && !readingCalibration && !writingCalibration;
+    }
+
+    @SuppressWarnings("deprecation")
+    boolean requestCalibration() {
+        if (!canCalibrate()) {
+            return false;
+        }
+        byte[] value = {1};
+        int writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                writingCalibration = link.writeCharacteristic(calibration, value, writeType)
+                        == BluetoothStatusCodes.SUCCESS;
+            } else {
+                calibration.setWriteType(writeType);
+                writingCalibration = calibration.setValue(value) && link.writeCharacteristic(calibration);
+            }
+        } catch (SecurityException error) {
+            return false;
+        }
+        return writingCalibration;
     }
 
     @SuppressWarnings("deprecation")
@@ -202,10 +304,10 @@ final class BleLink {
         BluetoothGattCharacteristic characteristic = subscriptions.poll();
         if (characteristic == null) {
             pendingDescriptor = null;
-            main.removeCallbacks(timeout);
-            listener.onState(replayAvailable ? "Connected to " + targetName
-                    : "Connected. Update bletest firmware to enable recording.",
-                    true, true, replayAvailable);
+            readingCalibration = calibration != null && link.readCharacteristic(calibration);
+            if (!readingCalibration) {
+                ready();
+            }
             return;
         }
         pendingDescriptor = characteristic.getDescriptor(CCCD);
@@ -247,6 +349,9 @@ final class BleLink {
         cancelScan();
         subscriptions.clear();
         pendingDescriptor = null;
+        calibration = null;
+        readingCalibration = false;
+        writingCalibration = false;
         replayAvailable = false;
         BluetoothGatt current = link;
         link = null;

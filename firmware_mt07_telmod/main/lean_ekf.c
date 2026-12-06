@@ -4,6 +4,7 @@
  * @see @ref md_lean__ekf
  */
 #include "lean_ekf.h"
+#include "lean_imu_frame.h"
 
 #include <math.h>
 #include <string.h>
@@ -215,8 +216,7 @@ static bool initialize(lean_ekf_t *filter, const float accel[3], const float gyr
         return false;
     }
 
-    filter->state[ROLL] = atan2f(-accel[1], -accel[2]);
-    filter->state[PITCH] = atan2f(accel[0], hypotf(accel[1], accel[2]));
+    lean_gravity_angles(accel, &filter->state[ROLL], &filter->state[PITCH]);
     if (fabsf(filter->state[PITCH]) > MAX_PITCH_RAD) {
         filter->quiet_ms = 0;
         return false;
@@ -232,11 +232,7 @@ static bool initialize(lean_ekf_t *filter, const float accel[3], const float gyr
     return true;
 }
 
-/**
- * @brief Require a fresh quiet interval and discard any pending dynamic hold.
- * @param[in,out] filter Filter to reinitialize on later IMU samples.
- */
-static void reset_attitude(lean_ekf_t *filter) {
+void lean_ekf_reset_attitude(lean_ekf_t *filter) {
     filter->initialized = false;
     filter->quiet_ms = 0;
     filter->dynamic_hold_until_ms = 0;
@@ -248,7 +244,7 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
     uint32_t dt_ms = timestamp_ms - filter->imu_ms;
     filter->imu_ms = timestamp_ms;
     if (dt_ms > 100) {
-        reset_attitude(filter);
+        lean_ekf_reset_attitude(filter);
         dt_ms = 0;
     }
 
@@ -291,7 +287,7 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
 
     if (!isfinite(filter->state[ROLL]) || !isfinite(filter->state[PITCH]) ||
         fabsf(filter->state[PITCH]) > MAX_PITCH_RAD) {
-        reset_attitude(filter);
+        lean_ekf_reset_attitude(filter);
         return false;
     }
 

@@ -24,6 +24,18 @@ second. In nRF Connect, connect to **MT07-LEAN** and subscribe to
 Use [MT07-BLE](BLE-Telemetry.md#connect-to-the-ble-test) to record raw EKF
 inputs with the Android recorder.
 
+## Calibrate the mounting with FUNC
+
+Hold the motorcycle upright and level. Press and release **FUNC** and keep
+it still while **STAT** is on. The firmware averages two seconds of quiet
+IMU data and checks for movement and sample gaps. It uses gravity to
+calculate roll and pitch, with yaw taken from **MT-07 IMU mounting**.
+
+The calibration applies for the current run. STAT turns off when the EKF
+has reinitialized, or when calibration is rejected. Check the serial
+console for the result and the exact `--mount ROLL PITCH YAW` option for
+desktop replay. On reboot, the firmware loads the `menuconfig` angles.
+
 ## How the EKF works
 
 1. A quiet interval of at least 500 ms establishes tilt and initial X/Y

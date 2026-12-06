@@ -45,6 +45,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_ENABLE = 2;
     private static final int REQUEST_EXPORT = 3;
     private static final int REQUEST_NOTIFICATIONS = 4;
+    private static final int REQUEST_REPLAY = 5;
     private static final int BACKGROUND = Color.rgb(15, 23, 33);
     private static final int PANEL = Color.rgb(28, 41, 54);
     private static final int PRIMARY = Color.rgb(235, 243, 249);
@@ -57,20 +58,28 @@ public final class MainActivity extends Activity {
     private boolean bound;
     private boolean exportBusy;
     private boolean destroyed;
-    private boolean connectSimulator;
+    private BleLink.Source connectSource = BleLink.Source.LEAN;
+    private int mapGeneration = -1;
     private String connectionError;
     private String exportStatus;
     private TextView linkStatus;
     private TextView imuValues;
     private TextView gpsValues;
     private TextView captureStatus;
+    private TextView calibrationStatus;
     private Button connectionButton;
+    private Button bletestButton;
     private Button simulatorButton;
     private Button recordButton;
     private Button markerButton;
     private Button exportButton;
+    private Button replayButton;
     private TextView batteryStatus;
     private Button batteryButton;
+    private Button calibrationButton;
+    private LinearLayout calibrationCard;
+    private RideGauges gauges;
+    private RideMap map;
     private File exporting;
 
     private final ServiceConnection connection = new ServiceConnection() {
@@ -88,14 +97,15 @@ public final class MainActivity extends Activity {
     private final Runnable renderTick = new Runnable() {
         @Override public void run() {
             render();
-            main.postDelayed(this, 200);
+            main.postDelayed(this, 100);
         }
     };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if (state != null) {
-            connectSimulator = state.getBoolean("connect_simulator");
+            connectSource = BleLink.Source.valueOf(
+                    state.getString("connect_source", BleLink.Source.LEAN.name()));
             String pending = state.getString("exporting");
             if (pending != null) {
                 exporting = new File(new File(getFilesDir(), "recordings"), pending);
@@ -122,37 +132,38 @@ public final class MainActivity extends Activity {
         LinearLayout connection = card(content, null);
         linkStatus = label("Disconnected", 17, ACCENT, true);
         connection.addView(linkStatus);
-        connectionButton = button("Connect to bletest", () -> {
+        connectionButton = button("Connect to MT07-LEAN", () -> {
             if (service != null) {
                 connectionError = null;
                 if (service.state().linkActive()) {
                     service.disconnect();
                 } else {
-                    connectSimulator = false;
+                    connectSource = BleLink.Source.LEAN;
                     requestConnection();
                 }
             }
             render();
         });
         connection.addView(connectionButton);
+        bletestButton = button("Connect to bletest", () -> {
+            connectionError = null;
+            connectSource = BleLink.Source.BLETEST;
+            requestConnection();
+        });
+        connection.addView(bletestButton);
         simulatorButton = button("Connect to simulator", () -> {
             connectionError = null;
-            connectSimulator = true;
+            connectSource = BleLink.Source.SIMULATOR;
             requestConnection();
         });
         connection.addView(simulatorButton);
 
-        LinearLayout motion = card(content, "BMI270 motion");
-        imuValues = label("Waiting for IMU data", 15, PRIMARY, false);
-        imuValues.setTypeface(Typeface.MONOSPACE);
-        motion.addView(imuValues);
-
-        LinearLayout navigation = card(content, "GPS");
-        gpsValues = label("Waiting for GPS data", 15, PRIMARY, false);
-        navigation.addView(gpsValues);
+        LinearLayout dashboard = card(content, null);
+        gauges = new RideGauges(this);
+        dashboard.addView(gauges, LinearLayout.LayoutParams.MATCH_PARENT, dp(166));
 
         LinearLayout capture = card(content, "Recording");
-        captureStatus = label("Ready when the replay stream is connected.", 15, MUTED, false);
+        captureStatus = label("Connect to start recording.", 15, MUTED, false);
         capture.addView(captureStatus);
         recordButton = button("Start recording", () -> {
             if (service != null) {
@@ -170,16 +181,75 @@ public final class MainActivity extends Activity {
                 markerButton.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             }
         });
-        exportButton = button("Export CSV", this::chooseExport);
+        exportButton = button("Export recording", this::chooseExport);
+        replayButton = button("Replay recording", this::chooseReplay);
         capture.addView(recordButton);
         capture.addView(markerButton);
         capture.addView(exportButton);
+        capture.addView(replayButton);
+
+        LinearLayout navigation = card(content, "GPS map");
+        gpsValues = label("Waiting for GPS data", 15, PRIMARY, false);
+        navigation.addView(gpsValues);
+        map = new RideMap(this);
+        navigation.addView(map, LinearLayout.LayoutParams.MATCH_PARENT, dp(250));
+        scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> map.invalidate());
+        LinearLayout mapControls = new LinearLayout(this);
+        addMapControl(mapControls, "−", "Zoom out", () -> map.zoomBy(-1));
+        addMapControl(mapControls, "+", "Zoom in", () -> map.zoomBy(1));
+        addMapControl(mapControls, "Follow", "Follow GPS position", map::follow);
+        navigation.addView(mapControls);
+        Button mapTiles = button("Load OpenStreetMap", null);
+        mapTiles.setOnClickListener(view -> mapTiles.setText(map.toggleTiles()
+                ? "Hide OpenStreetMap tiles" : "Load OpenStreetMap"));
+        navigation.addView(mapTiles);
+        TextView attribution = label("© OpenStreetMap contributors", 12, MUTED, false);
+        attribution.setOnClickListener(view -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://www.openstreetmap.org/copyright")));
+            } catch (ActivityNotFoundException ignored) {
+                // Attribution remains visible without a browser.
+            }
+        });
+        navigation.addView(attribution);
+
+        calibrationCard = card(content, "Mount calibration");
+        calibrationStatus = label("Hold the motorcycle upright and still.", 15, MUTED, false);
+        calibrationCard.addView(calibrationStatus);
+        calibrationButton = button("Calibrate mounting", this::confirmCalibration);
+        calibrationCard.addView(calibrationButton);
+
+        LinearLayout motion = card(content, "BMI270 motion");
+        imuValues = label("Waiting for IMU data", 15, PRIMARY, false);
+        imuValues.setTypeface(Typeface.MONOSPACE);
+        motion.addView(imuValues);
         LinearLayout battery = card(content, "Screen-off capture");
         batteryStatus = label("", 15, MUTED, false);
         battery.addView(batteryStatus);
         batteryButton = button("Disable battery optimization", this::requestBatteryExemption);
         battery.addView(batteryButton);
         setContentView(scroll);
+    }
+
+    private void addMapControl(LinearLayout controls, String title, String description, Runnable action) {
+        Button control = button(title, action);
+        control.setContentDescription(description);
+        controls.addView(control, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+    }
+
+    private void confirmCalibration() {
+        new AlertDialog.Builder(this).setTitle("Calibrate mounting")
+                .setMessage("Stop and hold the motorcycle upright on level ground. Keep it still "
+                        + "until the app reports the result.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Start", (dialog, button) -> {
+                    if (service != null) {
+                        service.requestCalibration();
+                        render();
+                    }
+                }).show();
     }
 
     private LinearLayout column() {
@@ -222,7 +292,9 @@ public final class MainActivity extends Activity {
         button.setText(text);
         button.setAllCaps(false);
         button.setMinHeight(dp(48));
-        button.setOnClickListener(view -> onClick.run());
+        if (onClick != null) {
+            button.setOnClickListener(view -> onClick.run());
+        }
         return button;
     }
 
@@ -257,7 +329,7 @@ public final class MainActivity extends Activity {
             try {
                 startForegroundService(new Intent(this, CaptureService.class)
                         .setAction(CaptureService.CONNECT)
-                        .putExtra(CaptureService.EXTRA_SIMULATOR, connectSimulator));
+                        .putExtra(CaptureService.EXTRA_SOURCE, connectSource.name()));
             } catch (IllegalStateException | SecurityException error) {
                 connectionError = "Could not start background capture. Open the app and try again.";
             }
@@ -318,7 +390,7 @@ public final class MainActivity extends Activity {
         CaptureService.State state = service == null ? null : service.state();
         String link = state == null ? "Disconnected" : state.linkStatus();
         linkStatus.setText(connectionError == null ? link : connectionError);
-        String capture = state == null ? "Ready when the replay stream is connected." : state.captureStatus();
+        String capture = state == null ? "Connect to start recording." : state.captureStatus();
         captureStatus.setText(exportStatus == null ? capture : exportStatus);
         renderSamples(state);
         updateButtons(state);
@@ -329,6 +401,15 @@ public final class MainActivity extends Activity {
         Telemetry.Imu imu = state == null ? null : state.imu();
         Telemetry.Position position = state == null ? null : state.position();
         Telemetry.Gps gps = state == null ? null : state.gps();
+        boolean positionFresh = position != null && now - state.positionReceived() <= 2_000;
+        Telemetry.Lean lean = state == null || now - state.leanReceived() > 2_000
+                ? null : state.lean();
+        gauges.show(positionFresh ? position : null, lean);
+        if (state != null && state.linkGeneration() != mapGeneration) {
+            mapGeneration = state.linkGeneration();
+            map.clear();
+        }
+        map.show(positionFresh ? position : null);
         if (imu == null) {
             imuValues.setText("Waiting for IMU data");
         } else if (now - state.imuReceived() > 2_000) {
@@ -362,6 +443,44 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void chooseReplay() {
+        File[] saved = CaptureService.savedCaptures(this);
+        File[] recordings = saved == null ? new File[0] : Arrays.stream(saved)
+                .filter(file -> file.getName().endsWith(".mt07"))
+                .sorted(Comparator.comparing(File::getName).reversed()).toArray(File[]::new);
+        if (recordings.length == 0) {
+            pickReplayFile();
+            return;
+        }
+        String[] choices = new String[recordings.length + 1];
+        for (int i = 0; i < recordings.length; i++) {
+            choices[i] = recordings[i].getName();
+        }
+        choices[recordings.length] = "Open .mt07 file…";
+        new AlertDialog.Builder(this).setTitle("Replay a recording")
+                .setItems(choices, (dialog, index) -> {
+                    if (index == recordings.length) {
+                        pickReplayFile();
+                    } else {
+                        startActivity(new Intent(this, ReplayActivity.class).putExtra(
+                                ReplayActivity.EXTRA_SAVED_FILE, recordings[index].getName()));
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void pickReplayFile() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*");
+        try {
+            startActivityForResult(pick, REQUEST_REPLAY);
+        } catch (ActivityNotFoundException error) {
+            exportStatus = "Android’s file picker is unavailable.";
+            render();
+        }
+    }
+
     private void chooseExport() {
         CaptureService.State state = service == null ? null : service.state();
         if (state == null || state.recording() || state.captureBusy() || exportBusy || exporting != null) {
@@ -389,14 +508,14 @@ public final class MainActivity extends Activity {
         render();
         Intent pick = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("text/csv")
+                .setType(source.getName().endsWith(".mt07") ? "application/octet-stream" : "text/csv")
                 .putExtra(Intent.EXTRA_TITLE, exporting.getName());
         startActivityForResult(pick, REQUEST_EXPORT);
     }
 
     private void export(Uri destination, File source) {
         exportBusy = true;
-        exportStatus = "Exporting CSV…";
+        exportStatus = "Exporting recording…";
         render();
         disk.execute(() -> {
             boolean copied = false;
@@ -412,8 +531,8 @@ public final class MainActivity extends Activity {
             main.post(() -> {
                 exportBusy = false;
                 if (!destroyed) {
-                    exportStatus = done ? "CSV exported."
-                            : "CSV export failed. The recording is still saved in the app.";
+                    exportStatus = done ? "Recording exported."
+                            : "Export failed. The recording is still saved in the app.";
                     render();
                 }
             });
@@ -424,6 +543,10 @@ public final class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_ENABLE && resultCode == RESULT_OK) {
             requestConnection();
+        } else if (requestCode == REQUEST_REPLAY && resultCode == RESULT_OK
+                && data != null && data.getData() != null) {
+            startActivity(new Intent(this, ReplayActivity.class).setData(data.getData())
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
         } else if (requestCode == REQUEST_EXPORT) {
             File source = exporting;
             exporting = null;
@@ -439,19 +562,30 @@ public final class MainActivity extends Activity {
         boolean linkActive = state != null && state.linkActive();
         boolean recording = state != null && state.recording();
         boolean waiting = state == null || state.captureBusy();
-        connectionButton.setText(linkActive ? "Disconnect" : "Connect to bletest");
+        connectionButton.setText(linkActive ? "Disconnect" : "Connect to MT07-LEAN");
         connectionButton.setEnabled(linkActive || !waiting);
         simulatorButton.setVisibility(linkActive ? View.GONE : View.VISIBLE);
         simulatorButton.setEnabled(!waiting);
-        recordButton.setText(recording ? "Stop recording" : "Start recording");
+        bletestButton.setVisibility(linkActive ? View.GONE : View.VISIBLE);
+        bletestButton.setEnabled(!waiting);
+        boolean leanSource = state == null || state.source() == BleLink.Source.LEAN;
+        recordButton.setText(recording ? "Stop recording"
+                : leanSource ? "Record binary (.mt07)" : "Record CSV");
+        calibrationCard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
+        calibrationButton.setEnabled(state != null && state.canCalibrate());
+        if (state != null) {
+            calibrationStatus.setText(state.calibrationStatus());
+        }
         boolean canStart = !waiting && !exportBusy && exporting == null;
         recordButton.setEnabled(recording || (canStart && state.canRecord()));
         markerButton.setEnabled(recording);
         exportButton.setEnabled(!recording && canStart && state.savedCaptures());
+        replayButton.setEnabled(!recording && canStart);
     }
 
     @Override protected void onStart() {
         super.onStart();
+        map.setActive(true);
         bound = bindService(new Intent(this, CaptureService.class), connection, BIND_AUTO_CREATE);
         main.post(renderTick);
     }
@@ -462,6 +596,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onStop() {
+        map.setActive(false);
         main.removeCallbacks(renderTick);
         if (bound) {
             unbindService(connection);
@@ -473,7 +608,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
-        state.putBoolean("connect_simulator", connectSimulator);
+        state.putString("connect_source", connectSource.name());
         if (exporting != null) {
             state.putString("exporting", exporting.getName());
         }
@@ -481,6 +616,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed = true;
+        map.close();
         disk.shutdown();
         super.onDestroy();
     }
