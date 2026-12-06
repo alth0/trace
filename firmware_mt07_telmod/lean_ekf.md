@@ -24,15 +24,15 @@ must already point forward, right, and down. The accelerometer scale is
 meters, and seconds. Specific force on an upright stationary
 motorcycle reads approximately `[0, 0, -g]` in body coordinates.
 
-The firmware loads the angles from `menuconfig` at boot. To calibrate the
-tilt for the current run, hold the motorcycle upright and level, then press
-and release FUNC. After a short settling interval, the firmware averages two
-seconds of stationary accelerometer samples in sensor axes. It uses the
-same gravity-angle equations as EKF initialization to calculate φₘ and θₘ.
-The configured ψₘ supplies the yaw reference.
-Movement or a gap over 100 ms rejects the sample window. On success, the
-firmware applies the rotation, reports the angles for desktop replay, and
-starts a fresh EKF initialization.
+At boot the firmware restores the roll and pitch from ESP32 NVS, with
+`menuconfig` angles as the fallback. The configured ψₘ always supplies the
+yaw reference. To calibrate tilt, hold the motorcycle upright and level, then
+press and release FUNC or tap **Calibrate mounting** in the app. After a short
+settling interval, the firmware averages two seconds of stationary
+accelerometer samples in sensor axes. It uses the same gravity-angle equations
+as EKF initialization to calculate φₘ and θₘ. Movement or a gap over 100 ms
+rejects the sample window. On success, the firmware saves the pair to NVS,
+applies the rotation, and starts a fresh EKF initialization.
 
 ## State and gyro prediction
 

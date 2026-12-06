@@ -4,6 +4,10 @@
 or the Android recorder. The GPS replay characteristic supplies velocity
 and timing for offline lean estimation.
 
+Keep the board still at startup while the BMI270 runs component retrim
+and applies the gyroscope gain in sensor RAM. If retrim fails, the serial
+log reports the failure and streaming starts with the sensor's stored gain.
+
 In the Android app, select **bletest** and tap **Connect**. The app records
 IMU and GPS to `.mt07`. Enable **Include CAN (GVRET CSV)** before recording
 to also save a paired `-gvret.csv` for SavvyCAN. Both files keep the board's

@@ -15,6 +15,10 @@ typedef struct {
 
 /**
  * @brief Configure and sample the BMI270 until requested to stop.
+ *
+ * Initialization runs a volatile gyroscope retrim. Keep the assembly still
+ * until sampling starts. A failed retrim falls back to the sensor's stored trim.
+ *
  * @param stop_requested Optional callback that returns true to stop.
  * @param on_sample Callback for each complete accelerometer and gyroscope sample.
  * @return ESP_OK when stopped, or an initialization error.
@@ -39,6 +43,7 @@ esp_err_t bmi270_test_connection(void);
  *
  * Call @ref bmi270_test_connection() first to set up SPI. The accelerometer
  * and gyroscope are configured for 100 Hz, with ranges of ±4 g and ±1000 °/s.
+ * Keep the assembly still during the volatile retrim at initialization.
  * A row is printed when both sensors report fresh data.
  *
  * @code{.unparsed}

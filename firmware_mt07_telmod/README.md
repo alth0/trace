@@ -12,8 +12,15 @@ equations.
 
 With the motorcycle upright and level, press and release **FUNC** to calibrate
 roll and pitch. Keep the motorcycle still while **STAT** is on. The firmware
-uses the measured offsets for the current run and prints the replay angles
-on the serial console.
+saves a successful calibration to ESP32 flash and restores it at boot.
+The serial console prints the angles for desktop replay. With no valid
+saved tilt, the firmware uses the `menuconfig` angles. Yaw always comes
+from `menuconfig`.
+
+Keep the motorcycle still while the BMI270 initializes. It runs component
+retrim (CRT) and applies the new gyroscope gain from sensor RAM until the
+sensor resets. If retrim fails, initialization reloads the sensor's existing
+trim and logs the error.
 
 ## Android companion
 
@@ -24,9 +31,10 @@ requests tiles for the area displayed on the map. GPS and recording use the
 board's BLE stream and work without internet access.
 
 Use **Calibrate mounting** while the motorcycle is upright, level, and still.
-The app shows progress, the result, and the applied offsets. The adjustment
-lasts until the board restarts. A BLE client connected to MT07-LEAN can request
-the same stationary calibration as FUNC.
+The app shows progress, the result, and the applied offsets. The firmware
+saves the same tilt whether calibration starts from the app or FUNC. If a
+save fails, the firmware reports a rejected calibration and logs the reason
+on the serial console.
 
 Tap **Record telemetry (.mt07)** to save telemetry, **Mark event** to flag the next
 100 ms, and **Export recording** to copy the file to your chosen folder. The

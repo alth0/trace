@@ -15,6 +15,7 @@
 #include "lean_ekf.h"
 #include "lean_imu_frame.h"
 #include "lean_mount_calibration.h"
+#include "lean_mount_storage.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
@@ -46,11 +47,35 @@ static lean_mount_calibration_t calibration;
 /** Keep STAT on until the EKF has initialized in the new frame. */
 static bool calibration_reinitializing;
 /** Status and applied offsets reported by the companion app. */
-static ble_calibration_status_t calibration_status = {
-    .roll_cdeg = CONFIG_MT07_IMU_MOUNT_ROLL * 100,
-    .pitch_cdeg = CONFIG_MT07_IMU_MOUNT_PITCH * 100,
-    .yaw_cdeg = CONFIG_MT07_IMU_MOUNT_YAW * 100,
-};
+static ble_calibration_status_t calibration_status = {.yaw_cdeg = CONFIG_MT07_IMU_MOUNT_YAW * 100};
+
+/**
+ * @brief Apply the tilt at the same precision used by NVS and BLE.
+ * @param[in] offsets Tilt angles to use with the configured yaw.
+ */
+static void apply_mount(const lean_mount_offsets_t *offsets) {
+    calibration_status.roll_cdeg = offsets->roll_cdeg;
+    calibration_status.pitch_cdeg = offsets->pitch_cdeg;
+    lean_mount_rotation(mount, offsets->roll_cdeg * 0.01f, offsets->pitch_cdeg * 0.01f,
+                        CONFIG_MT07_IMU_MOUNT_YAW);
+}
+
+/** Load the tilt saved by FUNC or BLE, using menuconfig defaults on a missing or invalid record. */
+static void restore_mount(void) {
+    lean_mount_offsets_t offsets = {
+        .roll_cdeg = CONFIG_MT07_IMU_MOUNT_ROLL * 100,
+        .pitch_cdeg = CONFIG_MT07_IMU_MOUNT_PITCH * 100,
+    };
+    const esp_err_t err = lean_mount_storage_load(&offsets);
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "Restored mount calibration. Replay with --mount %.2f %.2f %d",
+                 offsets.roll_cdeg * 0.01f, offsets.pitch_cdeg * 0.01f, CONFIG_MT07_IMU_MOUNT_YAW);
+    } else if (err != ESP_ERR_NVS_NOT_FOUND) {
+        ESP_LOGW(TAG, "Could not load mount calibration (%s). Using configured angles",
+                 esp_err_to_name(err));
+    }
+    apply_mount(&offsets);
+}
 
 /**
  * @brief Report a mounting calibration transition.
@@ -61,6 +86,15 @@ static void report_calibration(uint32_t timestamp_ms, ble_calibration_state_t st
     calibration_status.timestamp_ms = timestamp_ms;
     calibration_status.state = state;
     ble_telemetry_submit_calibration(&calibration_status);
+}
+
+/**
+ * @brief End a rejected calibration and report the existing offsets.
+ * @param timestamp_ms Device uptime of the rejection.
+ */
+static void reject_calibration(uint32_t timestamp_ms) {
+    gpio_set_level(STAT_LED_GPIO, 0);
+    report_calibration(timestamp_ms, BLE_CALIBRATION_REJECTED);
 }
 
 /**
@@ -102,19 +136,28 @@ static void update_mount_calibration(const bmi270_sample_t *sample) {
     float angles[2];
     switch (lean_mount_calibration_sample(&calibration, sample->timestamp_ms, sample->accel,
                                           sample->gyro, filter.gps_moving, angles)) {
-    case LEAN_MOUNT_READY:
-        lean_mount_rotation(mount, angles[0], angles[1], CONFIG_MT07_IMU_MOUNT_YAW);
+    case LEAN_MOUNT_READY: {
+        const lean_mount_offsets_t offsets = {
+            .roll_cdeg = (int16_t)lroundf(angles[0] * 100.0f),
+            .pitch_cdeg = (int16_t)lroundf(angles[1] * 100.0f),
+        };
+        const esp_err_t err = lean_mount_storage_save(&offsets);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Could not save mount calibration (%s). Keeping previous offsets",
+                     esp_err_to_name(err));
+            reject_calibration(sample->timestamp_ms);
+            break;
+        }
+        apply_mount(&offsets);
         lean_ekf_reset_attitude(&filter);
         calibration_reinitializing = true;
-        calibration_status.roll_cdeg = (int16_t)lroundf(angles[0] * 100.0f);
-        calibration_status.pitch_cdeg = (int16_t)lroundf(angles[1] * 100.0f);
         report_calibration(sample->timestamp_ms, BLE_CALIBRATION_INITIALIZING);
-        ESP_LOGI(TAG, "Mount calibration applied. Replay with --mount %.2f %.2f %d",
-                 angles[0], angles[1], CONFIG_MT07_IMU_MOUNT_YAW);
+        ESP_LOGI(TAG, "Mount calibration saved. Replay with --mount %.2f %.2f %d",
+                 offsets.roll_cdeg * 0.01f, offsets.pitch_cdeg * 0.01f, CONFIG_MT07_IMU_MOUNT_YAW);
         break;
+    }
     case LEAN_MOUNT_REJECTED:
-        gpio_set_level(STAT_LED_GPIO, 0);
-        report_calibration(sample->timestamp_ms, BLE_CALIBRATION_REJECTED);
+        reject_calibration(sample->timestamp_ms);
         ESP_LOGW(TAG, "Mount calibration rejected due to motion or a sample gap");
         break;
     case LEAN_MOUNT_WAITING:
@@ -208,8 +251,7 @@ void app_main(void) {
     ESP_ERROR_CHECK(gpio_config(&func_config));
     ESP_ERROR_CHECK(gpio_config(&stat_config));
     ESP_ERROR_CHECK(gpio_set_level(STAT_LED_GPIO, 0));
-    lean_mount_rotation(mount, CONFIG_MT07_IMU_MOUNT_ROLL, CONFIG_MT07_IMU_MOUNT_PITCH,
-                        CONFIG_MT07_IMU_MOUNT_YAW);
+    restore_mount();
     fusion_gps = xQueueCreate(1, sizeof(gps_sample_t));
     ESP_ERROR_CHECK(fusion_gps ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(ble_telemetry_start());

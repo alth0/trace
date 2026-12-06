@@ -124,21 +124,20 @@ esp_err_t bmi270_test_connection(void) {
 /**
  * @brief Read a burst of BMI270 registers over SPI.
  *
- * The callback adds the SPI read bit and skips the BMI270's dummy byte before
- * copying the requested register data to @p data.
+ * The callback skips the address phase and passes the dummy byte through to
+ * SensorAPI, which removes it in bmi2_get_regs().
  *
  * @param reg_addr First register address to read.
- * @param data Destination buffer for the received register bytes.
- * @param len Number of bytes to read; must not exceed
- *            @ref BMI270_SPI_BURST_SIZE.
+ * @param data Destination buffer for the dummy byte and register data.
+ * @param len Number of bytes after the address, including the dummy byte.
  * @param intf_ptr Pointer to the SPI device handle supplied to the BMI2 API.
- * @return BMI2_OK on success, BMI2_E_INVALID_INPUT if @p len exceeds the
- *         supported burst size, or BMI2_E_COM_FAIL if the SPI transaction fails.
+ * @return BMI2_OK on success, BMI2_E_INVALID_INPUT for an oversized read,
+ *         or BMI2_E_COM_FAIL if the SPI transaction fails.
  */
 static BMI2_INTF_RETURN_TYPE bmi270_spi_read(uint8_t reg_addr, uint8_t *data,
                                              uint32_t len, void *intf_ptr) {
     spi_device_handle_t spi = *(spi_device_handle_t *)intf_ptr;
-    if (len > BMI270_SPI_BURST_SIZE) {
+    if (len > BMI270_SPI_MAX_TRANSFER - 1) {
         return BMI2_E_INVALID_INPUT;
     }
 
@@ -147,7 +146,7 @@ static BMI2_INTF_RETURN_TYPE bmi270_spi_read(uint8_t reg_addr, uint8_t *data,
     tx_data[0] = reg_addr | 0x80;
 
     spi_transaction_t transaction = {
-        .length = (len + 2) * 8,
+        .length = (len + 1) * 8,
         .tx_buffer = tx_data,
         .rx_buffer = rx_data,
     };
@@ -155,7 +154,7 @@ static BMI2_INTF_RETURN_TYPE bmi270_spi_read(uint8_t reg_addr, uint8_t *data,
         return BMI2_E_COM_FAIL;
     }
 
-    memcpy(data, &rx_data[2], len);
+    memcpy(data, &rx_data[1], len);
     return BMI2_OK;
 }
 
@@ -196,7 +195,13 @@ static BMI2_INTF_RETURN_TYPE bmi270_spi_write(uint8_t reg_addr, const uint8_t *d
  */
 static void bmi270_delay_us(uint32_t period, void *intf_ptr) {
     (void)intf_ptr;
-    esp_rom_delay_us(period);
+    if ((uint64_t)period * configTICK_RATE_HZ >= 1000000u) {
+        const TickType_t ticks = ((uint64_t)period * configTICK_RATE_HZ + 999999u) / 1000000u;
+        // Account for a call made just before the next tick.
+        vTaskDelay(ticks + 1);
+    } else {
+        esp_rom_delay_us(period);
+    }
 }
 
 /**
@@ -212,6 +217,39 @@ static esp_err_t check_bmi270_result(int8_t result, const char *operation) {
         return ESP_FAIL;
     }
     return ESP_OK;
+}
+
+/**
+ * @brief Initialize the BMI270 and try volatile component retrimming.
+ * @param[in,out] imu Bosch SensorAPI device with SPI callbacks installed.
+ * @return ESP_OK with fresh or restored gyro trim, or an initialization error.
+ */
+static esp_err_t initialize_imu(struct bmi2_dev *imu) {
+    if (check_bmi270_result(bmi270_init(imu), "initialization") != ESP_OK) {
+        return ESP_FAIL;
+    }
+
+    ESP_LOGI(TAG, "Keep the IMU still for BMI270 gyro retrim");
+    const uint8_t previous_aps = imu->aps_status;
+    int8_t result = bmi2_set_adv_power_save(BMI2_DISABLE, imu);
+    if (result == BMI2_OK) {
+        result = bmi2_set_gyro_gain(BMI2_ENABLE, imu);
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_do_crt(imu);
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_set_adv_power_save(previous_aps, imu);
+    }
+    if (result == BMI2_OK) {
+        ESP_LOGI(TAG, "BMI270 gyro retrim complete. Volatile gain will apply when the gyro starts");
+        return ESP_OK;
+    }
+
+    // Reset any partial CRT changes and reload the sensor's stored configuration.
+    ESP_LOGW(TAG, "BMI270 gyro retrim failed (code %d). Reloading stored sensor trim", result);
+    imu->read_write_len = BMI270_SPI_BURST_SIZE;
+    return check_bmi270_result(bmi270_init(imu), "initialization after retrim");
 }
 
 /**
@@ -251,8 +289,7 @@ static esp_err_t stream_samples(bool (*stop_requested)(void),
     imu.intf_ptr = &imu_spi;
     imu.read_write_len = BMI270_SPI_BURST_SIZE;
 
-    ESP_LOGI(TAG, "Loading BMI270 configuration and enabling accelerometer/gyroscope");
-    if (check_bmi270_result(bmi270_init(&imu), "initialization") != ESP_OK) {
+    if (initialize_imu(&imu) != ESP_OK) {
         return ESP_FAIL;
     }
 

@@ -25,7 +25,8 @@ the EKF again from raw measurements, use the
 
 Use **Calibrate mounting** while holding the motorcycle upright and still on
 level ground. The app displays the outcome and the applied roll and pitch
-offsets. The board keeps those offsets until it restarts.
+offsets. The updated telemetry firmware saves successful calibration to
+ESP32 flash and restores it at boot.
 
 ## bletest
 

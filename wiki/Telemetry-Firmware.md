@@ -17,8 +17,9 @@ and +Z points down**. The transform applies X, then Y, then Z rotations.
 On the bench, check the sign by tilting right, then check zero with the
 motorcycle upright on level ground.
 
-Attach the antenna and keep the assembly still at startup for at least one
-second. In nRF Connect, connect to **MT07-LEAN** and subscribe to
+Attach the antenna and keep the assembly still at startup until the BMI270
+completes its component retrim and motion streaming starts. The BMI270 keeps
+the resulting gyro gain in sensor RAM. In nRF Connect, connect to **MT07-LEAN** and subscribe to
 `783b0004` for roll, pitch, and aiding status. Subscribe to `783b0002` and
 `783b0003` for raw IMU and GPS position. See the [packet formats](BLE-Telemetry.md#gatt-characteristics).
 Use [MT07-BLE](BLE-Telemetry.md#connect-to-the-ble-test) to record raw EKF
@@ -31,10 +32,13 @@ it still while **STAT** is on. The firmware averages two seconds of quiet
 IMU data and checks for movement and sample gaps. It uses gravity to
 calculate roll and pitch, with yaw taken from **MT-07 IMU mounting**.
 
-The calibration applies for the current run. STAT turns off when the EKF
-has reinitialized, or when calibration is rejected. Check the serial
-console for the result and the exact `--mount ROLL PITCH YAW` option for
-desktop replay. On reboot, the firmware loads the `menuconfig` angles.
+The firmware saves a successful roll and pitch calibration in ESP32 NVS
+and restores it at boot. It uses the `menuconfig` roll and pitch if there
+is no valid saved pair. Yaw always comes from `menuconfig`. STAT turns off
+when the EKF has reinitialized or when calibration is rejected. Check the
+serial console for the result and the exact `--mount ROLL PITCH YAW` option
+for desktop replay. **Calibrate mounting** in the Android app follows the
+same procedure.
 
 ## How the EKF works
 
