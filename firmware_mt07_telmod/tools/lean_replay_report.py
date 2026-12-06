@@ -22,13 +22,14 @@ def write_report(csv_path, report_path):
                 time = float(row["time_s"])
                 angles = [float(row[key]) if row[key] else None for key in ("roll_deg", "pitch_deg")]
                 aiding = int(row["aiding"])
-                if (not math.isfinite(time) or time < 0 or aiding not in range(4)
+                marked = int(row.get("marked") or "0")
+                if (not math.isfinite(time) or time < 0 or aiding not in range(4) or marked not in (0, 1)
                         or any(angle is not None and not math.isfinite(angle) for angle in angles)
                         or (samples and time < samples[-1][0])):
                     raise ValueError
             except (TypeError, ValueError) as error:
                 raise ValueError(f"invalid replay sample on CSV line {reader.line_num}") from error
-            samples.append([time, *angles, aiding])
+            samples.append([time, *angles, aiding, marked])
     if not samples:
         raise ValueError("the replay CSV contains no samples")
 

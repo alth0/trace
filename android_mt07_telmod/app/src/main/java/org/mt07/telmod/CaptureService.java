@@ -46,6 +46,8 @@ public final class CaptureService extends Service implements BleLink.Listener {
 
     private static final class Recording {
         final CaptureFile file;
+        // Marker timing is owned by the main thread, before rows reach the disk executor.
+        final CaptureMarker marker = new CaptureMarker();
         // Only the capture executor accesses these counters and flags.
         int rowsWritten;
         boolean failed;
@@ -188,12 +190,13 @@ public final class CaptureService extends Service implements BleLink.Listener {
             stopRecording("Storage is too slow. The partial recording is available.");
             return;
         }
+        boolean marked = current.marker.onSample(sample.timestamp());
         pendingRows.incrementAndGet();
         captureRows++;
         disk.execute(() -> {
             try {
                 if (!current.failed) {
-                    current.file.append(sample);
+                    current.file.append(sample, marked);
                     current.rowsWritten++;
                 }
             } catch (IOException error) {
@@ -242,6 +245,14 @@ public final class CaptureService extends Service implements BleLink.Listener {
                 main.post(() -> finishCapture("Could not start recording."));
             }
         });
+    }
+
+    boolean markEvent() {
+        if (recording == null) {
+            return false;
+        }
+        recording.marker.request();
+        return true;
     }
 
     private void finishOpening(CaptureFile file, int generation) {

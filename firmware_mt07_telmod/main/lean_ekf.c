@@ -232,7 +232,10 @@ static bool initialize(lean_ekf_t *filter, const float accel[3], const float gyr
     return true;
 }
 
-/** @brief Require a fresh quiet interval and discard any pending dynamic hold. */
+/**
+ * @brief Require a fresh quiet interval and discard any pending dynamic hold.
+ * @param[in,out] filter Filter to reinitialize on later IMU samples.
+ */
 static void reset_attitude(lean_ekf_t *filter) {
     filter->initialized = false;
     filter->quiet_ms = 0;

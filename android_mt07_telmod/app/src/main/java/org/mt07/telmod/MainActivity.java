@@ -23,6 +23,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -66,6 +67,7 @@ public final class MainActivity extends Activity {
     private Button connectionButton;
     private Button simulatorButton;
     private Button recordButton;
+    private Button markerButton;
     private Button exportButton;
     private TextView batteryStatus;
     private Button batteryButton;
@@ -163,8 +165,14 @@ public final class MainActivity extends Activity {
             }
             render();
         });
+        markerButton = button("Mark event", () -> {
+            if (service != null && service.markEvent()) {
+                markerButton.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            }
+        });
         exportButton = button("Export CSV", this::chooseExport);
         capture.addView(recordButton);
+        capture.addView(markerButton);
         capture.addView(exportButton);
         LinearLayout battery = card(content, "Screen-off capture");
         batteryStatus = label("", 15, MUTED, false);
@@ -438,6 +446,7 @@ public final class MainActivity extends Activity {
         recordButton.setText(recording ? "Stop recording" : "Start recording");
         boolean canStart = !waiting && !exportBusy && exporting == null;
         recordButton.setEnabled(recording || (canStart && state.canRecord()));
+        markerButton.setEnabled(recording);
         exportButton.setEnabled(!recording && canStart && state.savedCaptures());
     }
 

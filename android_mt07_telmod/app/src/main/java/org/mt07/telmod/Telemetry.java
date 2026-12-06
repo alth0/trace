@@ -18,6 +18,7 @@ final class Telemetry {
             + "latitude_e7,longitude_e7,altitude_mm,ground_speed_cm_s,fix_type,satellites";
 
     interface Sample {
+        long timestamp();
         String csvRow();
     }
 

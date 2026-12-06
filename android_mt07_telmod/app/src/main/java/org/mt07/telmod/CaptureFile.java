@@ -26,7 +26,7 @@ final class CaptureFile implements Closeable {
         writer = Files.newBufferedWriter(file.toPath(), StandardCharsets.UTF_8,
                 java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE);
         try {
-            writer.write(Telemetry.CSV_HEADER);
+            writer.write(Telemetry.CSV_HEADER + ",marked");
             writer.newLine();
             writer.flush();
         } catch (IOException error) {
@@ -39,8 +39,9 @@ final class CaptureFile implements Closeable {
         }
     }
 
-    void append(Telemetry.Sample sample) throws IOException {
+    void append(Telemetry.Sample sample, boolean marked) throws IOException {
         writer.write(sample.csvRow());
+        writer.write(marked ? ",1" : ",0");
         writer.newLine();
         if (++rows % 60 == 0) {
             writer.flush();

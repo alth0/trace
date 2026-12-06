@@ -60,6 +60,7 @@
     <div class="stat"><span>Duration</span><strong id="duration"></strong></div>
     <div class="stat"><span>Lean range</span><strong id="lean-range"></strong></div>
     <div class="stat"><span>GPS-aided samples</span><strong id="gps-fraction"></strong></div>
+    <div class="stat" id="marker-stat" hidden><span>Event markers</span><strong id="marker-count"></strong></div>
   </div>
   <section class="card" aria-labelledby="chart-heading">
     <div class="toolbar">
@@ -79,6 +80,7 @@
         <div id="hover-roll"></div>
         <div id="hover-pitch"></div>
         <div id="hover-aiding"></div>
+        <div id="hover-marker" hidden></div>
       </div>
     </div>
     <div class="legend" id="aiding-legend"><strong>EKF aiding</strong></div>
@@ -111,6 +113,8 @@ let viewStart = start, viewSpan = totalSpan;
 let plot, drag, pendingDraw;
 let hasAngles = false, gpsAided = 0;
 const aidingRuns = [];
+const markerRuns = [];
+const markerNumbers = [];
 for (const row of samples) {
   for (const signal of signals) {
     if (row[signal.index] !== null) {
@@ -121,6 +125,15 @@ for (const row of samples) {
   }
   if (row[3] === 3) gpsAided++;
   if (row[3] !== aidingRuns.at(-1)?.[1]) aidingRuns.push([row[0], row[3]]);
+  if (row[4]) {
+    const previous = markerRuns.at(-1);
+    if (!markerNumbers.at(-1) || row[0] - previous[1] >= .1 - 1e-9) {
+      markerRuns.push([row[0], row[0]]);
+    } else {
+      previous[1] = row[0];
+    }
+  }
+  markerNumbers.push(row[4] ? markerRuns.length : 0);
 }
 element("samples").textContent = samples.length.toLocaleString() + " samples";
 element("duration").textContent = (samples.at(-1)[0] - start).toFixed(2) + " s";
@@ -128,7 +141,10 @@ element("lean-range").textContent = Number.isFinite(signals[0].min)
   ? `${signals[0].min.toFixed(1)}° to ${signals[0].max.toFixed(1)}°` : "—";
 element("gps-fraction").textContent = (100 * gpsAided / samples.length).toFixed(1) + "%";
 element("empty").hidden = hasAngles;
-for (const [label, color] of modes) {
+element("marker-stat").hidden = markerRuns.length === 0;
+element("marker-count").textContent = markerRuns.length.toLocaleString();
+const legend = markerRuns.length ? [...modes, ["Event marker", "#ff8fc2"]] : modes;
+for (const [label, color] of legend) {
   const badge = document.createElement("span");
   const dot = document.createElement("i");
   dot.className = "dot";
@@ -197,6 +213,30 @@ function drawSignal(signal, first, last, toY) {
   ctx.stroke();
 }
 
+function drawMarkers(viewEnd) {
+  const first = Math.max(0, boundByTime(markerRuns, viewStart) - 1);
+  for (let i = first; i < markerRuns.length && markerRuns[i][0] <= viewEnd; i++) {
+    const [begin, finish] = markerRuns[i];
+    if (finish < viewStart) continue;
+    const x = visibleX(begin);
+    ctx.fillStyle = "#ff8fc233";
+    ctx.fillRect(x, plot.top, Math.max(1.5, visibleX(finish) - x), plot.bottom - plot.top);
+    ctx.strokeStyle = "#ff8fc2";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(x, plot.top);
+    ctx.lineTo(x, plot.bottom);
+    ctx.stroke();
+    ctx.fillStyle = "#ff8fc2";
+    ctx.beginPath();
+    ctx.moveTo(x - 5, plot.top);
+    ctx.lineTo(x + 5, plot.top);
+    ctx.lineTo(x, plot.top + 8);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
 function draw() {
   pendingDraw = 0;
   const width = surface.clientWidth;
@@ -248,6 +288,7 @@ function draw() {
   ctx.beginPath();
   ctx.rect(plot.left, plot.top, plot.width, plot.bottom - plot.top);
   ctx.clip();
+  drawMarkers(viewEnd);
   const first = Math.max(0, boundByTime(samples, viewStart) - 1);
   const last = Math.min(samples.length, boundByTime(samples, viewEnd) + 1);
   for (const signal of shown) drawSignal(signal, first, last, toY);
@@ -307,12 +348,16 @@ function hover(point) {
   const time = timeAt(point.x);
   const next = Math.min(boundByTime(samples, time), samples.length - 1);
   const prev = Math.max(0, next - 1);
-  const row = time - samples[prev][0] < samples[next][0] - time ? samples[prev] : samples[next];
+  const index = time - samples[prev][0] < samples[next][0] - time ? prev : next;
+  const row = samples[index];
   const px = visibleX(row[0]);
   element("hover-time").textContent = row[0].toFixed(3) + " s";
   element("hover-roll").textContent = "Roll " + angle(row[1]);
   element("hover-pitch").textContent = "Pitch " + angle(row[2]);
   element("hover-aiding").textContent = modes[row[3]][0];
+  const marker = element("hover-marker");
+  marker.hidden = !markerNumbers[index];
+  marker.textContent = marker.hidden ? "" : `Marker ${markerNumbers[index]}`;
   cursor.style.cssText = `left:${px}px;top:${plot.top}px;height:${plot.bottom - plot.top + 15}px`;
   tooltip.hidden = false;
   tooltip.style.left = `${Math.max(4, Math.min(px + 12, surface.clientWidth - tooltip.offsetWidth - 4))}px`;

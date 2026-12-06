@@ -17,7 +17,7 @@ int main(int argc, char **argv) {
                         strtof(argv[3], NULL));
     lean_ekf_t filter = {0};
     char row[128];
-    puts("time_s,roll_deg,pitch_deg,aiding");
+    puts("time_s,roll_deg,pitch_deg,aiding,marked");
     while (fgets(row, sizeof(row), stdin)) {
         uint32_t timestamp;
         if (row[0] == 'G') {
@@ -34,10 +34,11 @@ int main(int argc, char **argv) {
                          position_valid && accuracy <= 500);
         } else {
             int16_t raw_accel[3], raw_gyro[3];
+            unsigned marked;
             if (sscanf(row, "I,%" SCNu32 ",%" SCNd16 ",%" SCNd16 ",%" SCNd16
-                       ",%" SCNd16 ",%" SCNd16 ",%" SCNd16, &timestamp,
+                       ",%" SCNd16 ",%" SCNd16 ",%" SCNd16 ",%u", &timestamp,
                        &raw_accel[0], &raw_accel[1], &raw_accel[2],
-                       &raw_gyro[0], &raw_gyro[1], &raw_gyro[2]) != 7) {
+                       &raw_gyro[0], &raw_gyro[1], &raw_gyro[2], &marked) != 8) {
                 fputs("Could not read an IMU replay record.\n", stderr);
                 return EXIT_FAILURE;
             }
@@ -46,10 +47,10 @@ int main(int argc, char **argv) {
             lean_estimate_t estimate;
             const double seconds = timestamp / 1000.0;
             if (lean_ekf_update(&filter, timestamp, accel, gyro, &estimate)) {
-                printf("%.3f,%.6f,%.6f,%d\n", seconds, estimate.roll_rad / LEAN_DEG_TO_RAD,
-                       estimate.pitch_rad / LEAN_DEG_TO_RAD, (int)estimate.aiding);
+                printf("%.3f,%.6f,%.6f,%d,%u\n", seconds, estimate.roll_rad / LEAN_DEG_TO_RAD,
+                       estimate.pitch_rad / LEAN_DEG_TO_RAD, (int)estimate.aiding, marked);
             } else {
-                printf("%.3f,,,0\n", seconds);
+                printf("%.3f,,,0,%u\n", seconds, marked);
             }
         }
     }

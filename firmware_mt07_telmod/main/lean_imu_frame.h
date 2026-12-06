@@ -7,9 +7,16 @@
 #include <math.h>
 #include <stdint.h>
 
+/** Radians per degree for the mounting angles and gyro conversion. */
 #define LEAN_DEG_TO_RAD 0.0174532925199433f
 
-/** Build the sensor-to-motorcycle rotation from mounting angles in degrees. */
+/**
+ * @brief Build the sensor-to-motorcycle rotation from mounting angles.
+ * @param[out] mount Rotation matrix from sensor to motorcycle coordinates.
+ * @param[in] roll_deg X-axis rotation in degrees.
+ * @param[in] pitch_deg Y-axis rotation in degrees.
+ * @param[in] yaw_deg Z-axis rotation in degrees.
+ */
 static inline void lean_mount_rotation(float mount[3][3], float roll_deg,
                                        float pitch_deg, float yaw_deg) {
     const float roll = roll_deg * LEAN_DEG_TO_RAD;
@@ -30,7 +37,14 @@ static inline void lean_mount_rotation(float mount[3][3], float roll_deg,
     }
 }
 
-/** Convert raw counts to acceleration in m/s² and angular rate in rad/s. */
+/**
+ * @brief Convert raw BMI270 counts to physical units in motorcycle axes.
+ * @param[in] mount Rotation matrix from sensor to motorcycle coordinates.
+ * @param[in] raw_accel Accelerometer counts in sensor X, Y, Z order.
+ * @param[in] raw_gyro Gyroscope counts in sensor X, Y, Z order.
+ * @param[out] accel Motorcycle forward, right, and down specific force in m/s².
+ * @param[out] gyro Motorcycle forward, right, and down angular rates in rad/s.
+ */
 static inline void lean_imu_to_body(const float mount[3][3], const int16_t raw_accel[3],
                                    const int16_t raw_gyro[3], float accel[3], float gyro[3]) {
     const float accel_scale = 4.0f * 9.80665f / 32768.0f;

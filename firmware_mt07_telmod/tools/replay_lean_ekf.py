@@ -48,7 +48,7 @@ def nrf_records(stream):
             epoch_flags, north, east, accuracy = fields
             fields = [epoch_flags & (POSITION_VALID - 1), north, east, accuracy,
                       int(bool(epoch_flags & POSITION_VALID))]
-        yield line_number, timestamp, kind, fields
+        yield line_number, timestamp, kind, fields, 0
 
 
 def bounded_int(value, name, limits):
@@ -69,34 +69,42 @@ def csv_records(stream):
     if missing:
         raise ValueError(f"capture CSV is missing columns {', '.join(sorted(missing))}")
     for row in reader:
-        if row["kind"] == "position":
-            continue
-        if row["kind"] == "imu":
-            kind, names, limits = "I", IMU_FIELDS, ((-32768, 32767),) * len(IMU_FIELDS)
-        elif row["kind"] == "gps":
-            kind, names, limits = "G", GPS_FIELDS, GPS_LIMITS
-        else:
-            raise ValueError(f"line {reader.line_num} has an unknown sample kind")
         try:
+            marked = bounded_int(row.get("marked") or "0", "marked", (0, 1))
+            if row["kind"] == "imu":
+                kind, names, limits = "I", IMU_FIELDS, ((-32768, 32767),) * len(IMU_FIELDS)
+            elif row["kind"] == "gps":
+                kind, names, limits = "G", GPS_FIELDS, GPS_LIMITS
+            elif row["kind"] == "position":
+                if not marked:
+                    continue
+                kind, names, limits = "P", (), ()
+            else:
+                raise ValueError("unknown sample kind")
             timestamp = bounded_int(row["timestamp_ms"], "timestamp_ms", (0, UPTIME_WRAP - 1))
             fields = [bounded_int(row[name], name, allowed)
                       for name, allowed in zip(names, limits)]
         except ValueError as error:
             raise ValueError(f"line {reader.line_num} has an invalid value. {error}") from error
-        yield reader.line_num, timestamp, kind, fields
+        yield reader.line_num, timestamp, kind, fields, marked
 
 
 def read_events(log):
     events = []
+    markers = set()
     latest = {}
     first_timestamp = None
     with log.open(encoding="utf-8-sig", newline="") as stream:
         records = csv_records(stream) if log.suffix.lower() == ".csv" else nrf_records(stream)
-        for line_number, timestamp, kind, fields in records:
+        for line_number, timestamp, kind, fields, marked in records:
             if first_timestamp is None:
                 first_timestamp = timestamp
             offset = (timestamp - first_timestamp + UPTIME_WRAP // 2) % UPTIME_WRAP
             offset -= UPTIME_WRAP // 2
+            if marked:
+                markers.add(offset)
+            if kind == "P":
+                continue
             previous_offset = latest.get(kind)
             if previous_offset is not None and offset < previous_offset:
                 raise ValueError(f"device timestamp moved backward on line {line_number}. "
@@ -109,7 +117,22 @@ def read_events(log):
         raise ValueError("the capture needs both IMU (783b0002) and GPS replay (783b0005) samples")
     # BLE can deliver the streams out of order. Feed GPS first on a timestamp tie.
     events.sort(key=lambda event: (event[0], event[1]))
-    return events
+    # A marked GPS packet after the final IMU still belongs to this recording.
+    return events, sorted({min(timestamp, latest["I"]) for timestamp in markers})
+
+
+def replay_records(events, markers):
+    origin = events[0][0]
+    marker_index = 0
+    for timestamp, kind, fields in events:
+        if kind == "I":
+            # Include markers seen on GPS rows between this IMU update and the previous one.
+            previous_index = marker_index
+            while marker_index < len(markers) and markers[marker_index] <= timestamp:
+                marker_index += 1
+            yield kind, timestamp - origin, *fields, int(marker_index != previous_index)
+        else:
+            yield kind, timestamp - origin, *fields
 
 
 def finite_angle(value):
@@ -120,7 +143,7 @@ def finite_angle(value):
 
 
 def replay(args):
-    events = read_events(args.log)
+    events, markers = read_events(args.log)
     with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
         temp_dir = Path(temp)
         exe = (temp_dir / ("replay.exe" if os.name == "nt" else "replay")).resolve()
@@ -129,9 +152,7 @@ def replay(args):
                         "-lm", "-o", str(exe)], cwd=PROJECT, check=True)
         with tempfile.TemporaryFile(mode="w+t", newline="") as inputs:
             writer = csv.writer(inputs, lineterminator="\n")
-            origin = events[0][0]
-            writer.writerows((kind, timestamp - origin, *fields)
-                             for timestamp, kind, fields in events)
+            writer.writerows(replay_records(events, markers))
             inputs.seek(0)
             result = temp_dir / "output.csv"
             with result.open("wb") as stream:

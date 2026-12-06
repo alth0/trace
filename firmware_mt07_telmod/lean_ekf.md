@@ -58,7 +58,7 @@ F &=
 0 & 0 & 0 & 1
 \end{bmatrix},\\[4pt]
 P^- &= FPF^{\mathsf T}
- +\Delta t\,\operatorname{diag}(0.0012,\;0.0012,\;0.00002,\;0.00002).
+ +\Delta t\,\mathrm{diag}(0.0012,\;0.0012,\;0.00002,\;0.00002).
 \end{aligned}
 $$
 
@@ -158,10 +158,10 @@ the filter can initialize before it has GPS reception.
 
 $$
 \begin{aligned}
-\phi_0 &= \operatorname{atan2}(-f_y,-f_z),\\
-\theta_0 &= \operatorname{atan2}\!\left(f_x,\sqrt{f_y^2+f_z^2}\right),\\
+\phi_0 &= \mathrm{atan2}(-f_y,-f_z),\\
+\theta_0 &= \mathrm{atan2}\!\left(f_x,\sqrt{f_y^2+f_z^2}\right),\\
 b_{x,0} &= p, \qquad b_{y,0} = q,\\
-P_0 &= \operatorname{diag}(0.04,\;0.04,\;0.0025,\;0.0025).
+P_0 &= \mathrm{diag}(0.04,\;0.04,\;0.0025,\;0.0025).
 \end{aligned}
 $$
 
@@ -182,7 +182,7 @@ At 12 m/s and a right-turn rate of 0.5 rad/s, a steady turn produces about
 
 $$
 a_r = 6\,\mathrm{m/s^2},
-\qquad \phi = \operatorname{atan2}(6,\,9.80665) \approx +31.5^\circ.
+\qquad \phi = \mathrm{atan2}(6,\,9.80665) \approx +31.5^\circ.
 $$
 
 Substituting that roll into the
