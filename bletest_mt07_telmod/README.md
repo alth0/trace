@@ -34,10 +34,10 @@ position. Use it where that is acceptable.
 
 ## GATT payloads
 
-The service UUID is `4d740700-92b6-4ceb-91e2-9214783b0001`. Its two read and
-notify characteristics are `4d740700-92b6-4ceb-91e2-9214783b0002` (IMU) and
-`4d740700-92b6-4ceb-91e2-9214783b0003` (GPS). All fields are little-endian.
-Both payloads fit the default ATT MTU of 23. Timestamps are milliseconds of
+The service UUID is `4d740700-92b6-4ceb-91e2-9214783b0001`. Its read and
+notify characteristics end in `783b0002` (IMU), `783b0003` (GPS position), and
+`783b0005` (GPS replay). All fields are little-endian. The payloads fit
+the default ATT MTU of 23. Timestamps are milliseconds of
 ESP32 uptime at sampling and wrap at 32 bits.
 
 | Characteristic | Offset | Field |
@@ -52,6 +52,11 @@ ESP32 uptime at sampling and wrap at 32 bits.
 | | 16 | Ground speed, uint16 in cm/s, clamped to 0–65535 |
 | | 18 | Fix flags, uint8. Bits 0–3 contain the UBX fix type and bit 7 indicates a valid position. |
 | | 19 | Satellites used in the solution, uint8 |
+| GPS replay, 20 bytes, up to 10 Hz | 0 | Timestamp, uint32 |
+| | 4 | GPS time of week in milliseconds, uint32 with position validity in bit 31 |
+| | 8 | North velocity, int32 in mm/s |
+| | 12 | East velocity, int32 in mm/s |
+| | 16 | Receiver speed accuracy, uint32 in mm/s |
 
 The GPS position, altitude, and speed fields are zero when bit 7 is clear.
 The read value is the latest published sample. Each sensor keeps only its most
@@ -61,13 +66,39 @@ to send a new UBX-NAV-PVT message every 100 ms. BLE publishes each new GPS
 sample received. The phone's BLE connection determines when notifications
 are delivered.
 
+## Capture data for offline EKF replay
+
+1. Connect to **MT07-BLE** in nRF Connect for Android and enable notifications
+   on `783b0002` and `783b0005`. Wait for GPS notifications and keep the
+   motorcycle still for at least one second so the replay can initialize.
+2. Record the session, then open the nRF Connect log and export it as a text
+   file. Use one device boot per log. The GPS replay stream includes invalid
+   fixes so the filter can suspend aiding.
+3. Run this command from the BLE test project with Python and a native
+   GCC-compatible compiler.
+
+   ```sh
+   python ../firmware_mt07_telmod/tools/replay_lean_ekf.py ride.log --output ride_lean.csv
+   ```
+
+Use `--cc` for a compiler outside your PATH. If the IMU is mounted at an
+angle, pass the same roll, pitch, and yaw offsets in degrees as in the
+lean firmware with `--mount ROLL PITCH YAW`. The output contains elapsed
+seconds, roll and pitch in degrees, and the
+[aiding status](../firmware_mt07_telmod/lean_ekf.md#initialization-and-reporting).
+Blank angles mean the filter is waiting to initialize.
+
+Replay uses the firmware EKF with the samples that reached the phone,
+including their original ESP32 timestamps. The BLE IMU stream is nominally
+60 Hz and can have gaps.
+
 ## Source files and API documentation
 
 | File | Role |
 | --- | --- |
 | `main/main.c` | Starts NimBLE and the shared BMI270 and GPS tasks. |
 | `main/ble_telemetry.c` | Handles advertising, GATT reads, and notifications. The NimBLE host task copies each sensor's latest queued sample into the corresponding characteristic. |
-| `main/telemetry_payload.c` | Encodes the two binary GATT payloads shown above. |
+| `main/telemetry_payload.c` | Encodes the three binary GATT payloads shown above. |
 
 Run `doxygen Doxyfile` from this project directory and open
 `doc/html/index.html` to browse the API reference.

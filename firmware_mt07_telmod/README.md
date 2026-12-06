@@ -105,3 +105,6 @@ angle, the error, and the EKF aiding status.
 
 The noise and motion are synthetic. The comparison exercises the estimator
 and its GPS dropout behavior under a known trajectory.
+
+To run the same EKF against a recording, follow the
+[BLE capture and replay instructions](../bletest_mt07_telmod/README.md#capture-data-for-offline-ekf-replay).

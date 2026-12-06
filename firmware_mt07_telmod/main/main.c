@@ -12,21 +12,9 @@
 #include "freertos/task.h"
 #include "gps_ubx.h"
 #include "lean_ekf.h"
+#include "lean_imu_frame.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
-
-/**
- * @brief Radians per degree.
- */
-#define DEG_TO_RAD 0.0174532925199433f
-/**
- * @brief Accelerometer conversion from ±4 g raw counts to m/s².
- */
-#define ACCEL_SCALE (4.0f * 9.80665f / 32768.0f)
-/**
- * @brief Gyroscope conversion from ±1000 °/s raw counts to radians per second.
- */
-#define GYRO_SCALE (1000.0f * DEG_TO_RAD / 32768.0f)
 
 /**
  * @brief Logging tag for the telemetry application.
@@ -44,28 +32,6 @@ static lean_ekf_t filter;
  * @brief Rotation matrix from sensor axes to motorcycle axes.
  */
 static float mount[3][3];
-
-/**
- * @brief Compute the configured sensor-to-motorcycle mounting rotation.
- */
-static void init_mount_rotation(void) {
-    const float roll = CONFIG_MT07_IMU_MOUNT_ROLL * DEG_TO_RAD;
-    const float pitch = CONFIG_MT07_IMU_MOUNT_PITCH * DEG_TO_RAD;
-    const float yaw = CONFIG_MT07_IMU_MOUNT_YAW * DEG_TO_RAD;
-    const float sr = sinf(roll), cr = cosf(roll);
-    const float sp = sinf(pitch), cp = cosf(pitch);
-    const float sy = sinf(yaw), cy = cosf(yaw);
-    const float rotation[3][3] = {
-        {cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr},
-        {sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr},
-        {-sp, cp * sr, cp * cr},
-    };
-    for (unsigned row = 0; row < 3; ++row) {
-        for (unsigned axis = 0; axis < 3; ++axis) {
-            mount[row][axis] = rotation[row][axis];
-        }
-    }
-}
 
 /**
  * @brief Submit a GPS sample to the EKF input queue and the BLE service.
@@ -88,20 +54,14 @@ static void on_imu(const bmi270_sample_t *sample) {
                      gps.east_mm_s * 0.001f, valid);
     }
 
-    float accel[3] = {0};
-    float gyro[3] = {0};
-    for (unsigned row = 0; row < 3; ++row) {
-        for (unsigned axis = 0; axis < 3; ++axis) {
-            accel[row] += mount[row][axis] * sample->accel[axis] * ACCEL_SCALE;
-            gyro[row] += mount[row][axis] * sample->gyro[axis] * GYRO_SCALE;
-        }
-    }
+    float accel[3], gyro[3];
+    lean_imu_to_body(mount, sample->accel, sample->gyro, accel, gyro);
 
     lean_estimate_t estimate;
     ble_lean_sample_t output = {.timestamp_ms = sample->timestamp_ms};
     if (lean_ekf_update(&filter, sample->timestamp_ms, accel, gyro, &estimate)) {
-        output.roll_cdeg = (int16_t)lroundf(estimate.roll_rad * (100.0f / DEG_TO_RAD));
-        output.pitch_cdeg = (int16_t)lroundf(estimate.pitch_rad * (100.0f / DEG_TO_RAD));
+        output.roll_cdeg = (int16_t)lroundf(estimate.roll_rad * (100.0f / LEAN_DEG_TO_RAD));
+        output.pitch_cdeg = (int16_t)lroundf(estimate.pitch_rad * (100.0f / LEAN_DEG_TO_RAD));
         output.aiding = (uint8_t)estimate.aiding;
     }
     ble_telemetry_submit_lean(&output);
@@ -138,7 +98,8 @@ static void run_gps(void *arg) {
  */
 void app_main(void) {
     ESP_ERROR_CHECK(nvs_flash_init());
-    init_mount_rotation();
+    lean_mount_rotation(mount, CONFIG_MT07_IMU_MOUNT_ROLL, CONFIG_MT07_IMU_MOUNT_PITCH,
+                        CONFIG_MT07_IMU_MOUNT_YAW);
     fusion_gps = xQueueCreate(1, sizeof(gps_sample_t));
     ESP_ERROR_CHECK(fusion_gps ? ESP_OK : ESP_ERR_NO_MEM);
     ESP_ERROR_CHECK(ble_telemetry_start());

@@ -33,7 +33,7 @@ static const char *TAG = "BLE_TEST";
 
 /** Construct a telemetry UUID in NimBLE byte order.
  * Service ends in 0001,
- * IMU characteristic in 0002, and GPS characteristic in 0003.
+ * IMU ends in 0002, GPS in 0003, lean in 0004 and GPS replay in 0005.
  * @param suffix Least significant UUID byte.
  */
 #define TELEMETRY_UUID(suffix) BLE_UUID128_INIT(suffix, 0x00, 0x3B, 0x78, \
@@ -48,6 +48,9 @@ static const ble_uuid128_t gps_uuid = TELEMETRY_UUID(0x03);
 #ifdef CONFIG_MT07_LEAN_FUSION
 static const ble_uuid128_t lean_uuid = TELEMETRY_UUID(0x04);
 static QueueHandle_t lean_queue;
+#else
+/** UUID of the GPS input for offline EKF replay. */
+static const ble_uuid128_t gps_replay_uuid = TELEMETRY_UUID(0x05);
 #endif
 
 /** Single-item queue for the newest IMU sample. */
@@ -76,6 +79,9 @@ static characteristic_value_t imu_value = {.length = IMU_PACKET_SIZE};
 static characteristic_value_t gps_value = {.length = GPS_PACKET_SIZE};
 #ifdef CONFIG_MT07_LEAN_FUSION
 static characteristic_value_t lean_value = {.length = LEAN_PACKET_SIZE};
+#else
+/** Most recently published GPS input for replay. */
+static characteristic_value_t gps_replay_value = {.length = GPS_REPLAY_PACKET_SIZE};
 #endif
 
 /**
@@ -129,6 +135,14 @@ static const struct ble_gatt_svc_def services[] = {
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &lean_value.handle,
             },
+#else
+            {
+                .uuid = &gps_replay_uuid.u,
+                .access_cb = read_telemetry,
+                .arg = &gps_replay_value,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &gps_replay_value.handle,
+            },
 #endif
             {0},
         },
@@ -157,6 +171,11 @@ static void publish_samples(struct ble_npl_event *event) {
         telemetry_encode_gps(gps_value.bytes, &gps);
         gps_value.available = true;
         ble_gatts_chr_updated(gps_value.handle);
+#ifndef CONFIG_MT07_LEAN_FUSION
+        telemetry_encode_gps_replay(gps_replay_value.bytes, &gps);
+        gps_replay_value.available = true;
+        ble_gatts_chr_updated(gps_replay_value.handle);
+#endif
     }
 #ifdef CONFIG_MT07_LEAN_FUSION
     ble_lean_sample_t lean;

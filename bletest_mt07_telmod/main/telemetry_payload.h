@@ -14,6 +14,8 @@
 #define IMU_PACKET_SIZE 16
 /** Number of bytes in the GPS characteristic. */
 #define GPS_PACKET_SIZE 20
+/** Number of bytes in the GPS input for EKF replay. */
+#define GPS_REPLAY_PACKET_SIZE 20
 
 /**
  * @brief Encode a timestamp and six signed raw motion axes.
@@ -31,3 +33,11 @@ void telemetry_encode_imu(uint8_t bytes[IMU_PACKET_SIZE], const bmi270_sample_t 
  * @param[in] sample Navigation sample to encode.
  */
 void telemetry_encode_gps(uint8_t bytes[GPS_PACKET_SIZE], const gps_sample_t *sample);
+
+/**
+ * @brief Encode the timing, velocity, speed accuracy and fix validity for EKF replay.
+ * @param[out] bytes Destination with room for GPS_REPLAY_PACKET_SIZE bytes.
+ * @param[in] sample Navigation sample, including invalid fixes.
+ */
+void telemetry_encode_gps_replay(uint8_t bytes[GPS_REPLAY_PACKET_SIZE],
+                                 const gps_sample_t *sample);

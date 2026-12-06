@@ -1,0 +1,367 @@
+package org.mt07.telmod;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.os.Binder;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/** Owns the BLE link and the capture independently of the visible activity. */
+public final class CaptureService extends Service implements BleLink.Listener {
+    static final String CONNECT = "org.mt07.telmod.CONNECT";
+    private static final String DISCONNECT = "org.mt07.telmod.DISCONNECT";
+    private static final String STOP_RECORDING = "org.mt07.telmod.STOP_RECORDING";
+    private static final String CHANNEL = "telemetry_capture";
+    private static final int NOTIFICATION_ID = 1;
+    private static final long WAKE_TIMEOUT_MS = 60 * 60 * 1_000L;
+
+    record State(String linkStatus, boolean linkActive, boolean canRecord, String captureStatus,
+                 boolean recording, boolean captureBusy, boolean savedCaptures,
+                 Telemetry.Imu imu, long imuReceived, Telemetry.Position position,
+                 long positionReceived, Telemetry.Gps gps, long gpsReceived) {}
+
+    private static final class Recording {
+        final CaptureFile file;
+        // Only the capture executor accesses these counters and flags.
+        int rowsWritten;
+        boolean failed;
+
+        Recording(CaptureFile file) {
+            this.file = file;
+        }
+    }
+
+    final class LocalBinder extends Binder {
+        CaptureService service() {
+            return CaptureService.this;
+        }
+    }
+
+    private final LocalBinder binder = new LocalBinder();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService disk = Executors.newSingleThreadExecutor();
+    private final AtomicInteger pendingRows = new AtomicInteger();
+    private final Runnable renewWakeLock = this::holdCpuForCapture;
+    private BleLink ble;
+    private NotificationManager notifications;
+    private PowerManager.WakeLock wakeLock;
+    private boolean foreground;
+    private boolean destroyed;
+    private String linkStatus = "Disconnected";
+    private boolean linkActive;
+    private boolean canRecord;
+    private int linkGeneration;
+    private String captureStatus = "Ready when the replay stream is connected.";
+    private boolean captureBusy;
+    private boolean savedCaptures;
+    private Recording recording;
+    private int captureRows;
+    private Telemetry.Imu imu;
+    private long imuReceived;
+    private Telemetry.Position position;
+    private long positionReceived;
+    private Telemetry.Gps gps;
+    private long gpsReceived;
+
+    @Override public void onCreate() {
+        super.onCreate();
+        ble = new BleLink(this, this);
+        notifications = getSystemService(NotificationManager.class);
+        var channel = new NotificationChannel(CHANNEL, "BLE telemetry capture",
+                NotificationManager.IMPORTANCE_LOW);
+        notifications.createNotificationChannel(channel);
+        wakeLock = getSystemService(PowerManager.class)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mt07:telemetry_capture");
+        wakeLock.setReferenceCounted(false);
+        File[] captures = savedCaptures(this);
+        savedCaptures = captures != null && captures.length != 0;
+        if (savedCaptures) {
+            captureStatus = "Saved recordings ready to export.";
+        }
+    }
+
+    @Override public IBinder onBind(Intent intent) {
+        return binder;
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent == null ? null : intent.getAction();
+        if (CONNECT.equals(action)) {
+            if (!foreground) {
+                connectInForeground();
+            }
+        } else if (DISCONNECT.equals(action)) {
+            disconnect();
+        } else if (STOP_RECORDING.equals(action)) {
+            stopRecording("Recording saved.");
+            stopForegroundWhenIdle();
+        } else {
+            stopForegroundWhenIdle();
+        }
+        return START_NOT_STICKY;
+    }
+
+    @SuppressLint("MissingPermission")
+    private void connectInForeground() {
+        linkStatus = "Connecting to MT07-BLE…";
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification(),
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+            } else {
+                startForeground(NOTIFICATION_ID, notification());
+            }
+            foreground = true;
+            BluetoothManager manager = getSystemService(BluetoothManager.class);
+            BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+            if (adapter == null || !adapter.isEnabled()) {
+                ble.stop("Turn on Bluetooth to connect.");
+                return;
+            }
+            ble.start(adapter);
+        } catch (IllegalStateException | SecurityException error) {
+            ble.stop("Could not start the Bluetooth service. Check Nearby devices permissions.");
+        }
+    }
+
+    void disconnect() {
+        ble.stop("Disconnected");
+    }
+
+    @Override public void onState(String status, boolean active, boolean ready, boolean replayAvailable) {
+        linkStatus = status;
+        linkActive = active;
+        canRecord = ready && replayAvailable;
+        if (!active) {
+            linkGeneration++;
+            imu = null;
+            position = null;
+            gps = null;
+            stopRecording("Connection closed · recording saved.");
+        }
+        updateNotification();
+        stopForegroundWhenIdle();
+    }
+
+    @Override public void onSample(Telemetry.Sample sample) {
+        long now = SystemClock.elapsedRealtime();
+        if (sample instanceof Telemetry.Imu motion) {
+            imu = motion;
+            imuReceived = now;
+        } else if (sample instanceof Telemetry.Position fix) {
+            position = fix;
+            positionReceived = now;
+        } else if (sample instanceof Telemetry.Gps replay) {
+            gps = replay;
+            gpsReceived = now;
+        }
+
+        Recording current = recording;
+        if (current == null) {
+            return;
+        }
+        if (pendingRows.get() >= 1024) {
+            stopRecording("Storage is too slow. The partial recording is available.");
+            return;
+        }
+        pendingRows.incrementAndGet();
+        captureRows++;
+        disk.execute(() -> {
+            try {
+                if (!current.failed) {
+                    current.file.append(sample);
+                    current.rowsWritten++;
+                }
+            } catch (IOException error) {
+                current.failed = true;
+                main.post(() -> {
+                    if (recording == current) {
+                        stopRecording("Write failed. The partial recording is available.");
+                    }
+                });
+            } finally {
+                pendingRows.decrementAndGet();
+            }
+        });
+    }
+
+    State state() {
+        String detail = recording == null ? captureStatus
+                : String.format(Locale.ROOT, "Recording · %,d rows", captureRows);
+        return new State(linkStatus, linkActive, canRecord, detail, recording != null, captureBusy,
+                savedCaptures, imu, imuReceived, position, positionReceived, gps, gpsReceived);
+    }
+
+    static File[] savedCaptures(Context context) {
+        return captureDirectory(context).listFiles(
+                (directory, name) -> name.startsWith("mt07-") && name.endsWith(".csv"));
+    }
+
+    private static File captureDirectory(Context context) {
+        return new File(context.getFilesDir(), "recordings");
+    }
+
+    void startRecording() {
+        if (!foreground || !canRecord || captureBusy || recording != null) {
+            return;
+        }
+        captureBusy = true;
+        captureStatus = "Starting recording…";
+        int generation = linkGeneration;
+        holdCpuForCapture();
+        updateNotification();
+        disk.execute(() -> {
+            try {
+                var file = new CaptureFile(captureDirectory(this));
+                main.post(() -> finishOpening(file, generation));
+            } catch (IOException error) {
+                main.post(() -> finishCapture("Could not start recording."));
+            }
+        });
+    }
+
+    private void finishOpening(CaptureFile file, int generation) {
+        if (destroyed || !canRecord || generation != linkGeneration) {
+            // The file only contains the header. The session ended before any samples were queued.
+            try {
+                file.close();
+                Files.deleteIfExists(file.file.toPath());
+            } catch (IOException ignored) {
+                // A failed cleanup leaves an empty draft available to the user.
+            }
+            finishCapture("Connect to MT07-BLE to record.");
+            return;
+        }
+        recording = new Recording(file);
+        captureBusy = false;
+        captureRows = 0;
+        savedCaptures = true;
+        updateNotification();
+    }
+
+    void stopRecording(String message) {
+        Recording current = recording;
+        if (current == null) {
+            return;
+        }
+        recording = null;
+        captureBusy = true;
+        captureStatus = "Saving recording…";
+        updateNotification();
+        disk.execute(() -> {
+            try {
+                current.file.close();
+            } catch (IOException error) {
+                current.failed = true;
+            }
+            String detail = current.failed ? "Write failed. The partial recording is available." : message;
+            String result = String.format(Locale.ROOT, "%s %,d rows saved.", detail, current.rowsWritten);
+            main.post(() -> finishCapture(result));
+        });
+    }
+
+    private void finishCapture(String message) {
+        captureBusy = false;
+        captureStatus = message;
+        releaseWakeLock();
+        if (!destroyed) {
+            updateNotification();
+            stopForegroundWhenIdle();
+        }
+    }
+
+    private void holdCpuForCapture() {
+        main.removeCallbacks(renewWakeLock);
+        if (wakeLock.isHeld()) {
+            wakeLock.release();
+        }
+        wakeLock.acquire(WAKE_TIMEOUT_MS);
+        main.postDelayed(renewWakeLock, WAKE_TIMEOUT_MS / 2);
+    }
+
+    private void releaseWakeLock() {
+        main.removeCallbacks(renewWakeLock);
+        if (wakeLock.isHeld()) {
+            wakeLock.release();
+        }
+    }
+
+    private Notification notification() {
+        var openApp = PendingIntent.getActivity(this, 0,
+                new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE);
+        var builder = new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_telemetry)
+                .setContentTitle(recording != null ? "Recording MT07 telemetry" : "MT07 Telemetry")
+                .setContentText(captureBusy ? captureStatus : linkStatus)
+                .setContentIntent(openApp)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        }
+        if (recording != null) {
+            builder.addAction(action(1, STOP_RECORDING, "Stop recording"));
+        }
+        builder.addAction(action(2, DISCONNECT, "Disconnect"));
+        return builder.build();
+    }
+
+    private Notification.Action action(int request, String intentAction, String label) {
+        PendingIntent pending = PendingIntent.getService(this, request,
+                new Intent(this, CaptureService.class).setAction(intentAction),
+                PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Action.Builder(null, label, pending).build();
+    }
+
+    private void updateNotification() {
+        boolean permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+        if (foreground && !destroyed && permissionGranted) {
+            notifications.notify(NOTIFICATION_ID, notification());
+        }
+    }
+
+    private void stopForegroundWhenIdle() {
+        if (!linkActive && !captureBusy && recording == null) {
+            if (foreground) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                foreground = false;
+            }
+            stopSelf();
+        }
+    }
+
+    @Override public void onDestroy() {
+        destroyed = true;
+        ble.close();
+        stopRecording("Recording saved.");
+        releaseWakeLock();
+        disk.shutdown();
+        super.onDestroy();
+    }
+}

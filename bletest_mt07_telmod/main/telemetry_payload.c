@@ -35,3 +35,14 @@ void telemetry_encode_gps(uint8_t bytes[GPS_PACKET_SIZE], const gps_sample_t *sa
     bytes[18] = (sample->fix_type & 0x0F) | (sample->position_valid ? 0x80 : 0);
     bytes[19] = sample->satellites;
 }
+
+void telemetry_encode_gps_replay(uint8_t bytes[GPS_REPLAY_PACKET_SIZE],
+                                 const gps_sample_t *sample) {
+    // UBX time of week is below 2^31 ms. Use bit 31 for position validity.
+    const uint32_t epoch_flags = sample->epoch_ms | (sample->position_valid ? UINT32_C(1) << 31 : 0);
+    put_le32(bytes, sample->timestamp_ms);
+    put_le32(bytes + 4, epoch_flags);
+    put_le32(bytes + 8, (uint32_t)sample->north_mm_s);
+    put_le32(bytes + 12, (uint32_t)sample->east_mm_s);
+    put_le32(bytes + 16, sample->speed_accuracy_mm_s);
+}
