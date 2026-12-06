@@ -76,6 +76,20 @@ for collecting, 2 for applied and initializing, 3 for complete, and 4 for
 rejected. Binary recordings include the latest available calibration status
 at the start, followed by any changes that occur during the recording.
 
+## EKF simulation
+
+Run `python tools/simulate_lean_ekf.py` with a native GCC-compatible
+compiler and Matplotlib. Use `--cc` to select the compiler if needed.
+The nominal GPS outage plot is `build-sim/lean_ekf.png`. The
+**Real-World MT-07 Stress Test** plot and CSV share the name
+`build-sim/lean_ekf_stress`.
+
+The stress run combines hard braking, pitch changes, a quick chicane,
+delayed and noisy GPS, engine vibration, and two vertical bumps. It
+estimates a stationary tare with the production calibration code and
+compares it with an uncorrected mount and an aligned IMU. The matched
+instant-GPS and no-bump runs help isolate timing and road effects.
+
 ## API reference
 
 Run `doxygen Doxyfile` from this directory and open `doc/html/index.html`

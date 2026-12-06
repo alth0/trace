@@ -46,15 +46,18 @@ same procedure.
    gyro biases. The state contains roll, pitch, and those two biases.
 2. The IMU drives prediction. Bias-corrected body gyro rates enter the full
    Euler roll and pitch equations, including coupling with body yaw.
-3. Consecutive GPS north/east velocities give an estimate of horizontal
-   acceleration. The filter smooths it and projects it along and across
-   the direction of travel. Gravity and that acceleration predict what
-   the accelerometer should read in the motorcycle frame.
-4. The EKF uses accelerometer correction when the sample passes the
-   applicable quiet or GPS gate. Above 0.14 rad/s of absolute roll rate,
-   it suspends GPS-aided correction for 650 ms after the last sample
-   above the threshold. This gives GPS-derived acceleration time to catch
-   up through a quick transition. Quiet gravity correction remains eligible.
+3. Consecutive GPS north/east velocities estimate forward acceleration
+   from 4.0 m/s upward. The current gyro heading rate times GPS speed gives
+   the lateral acceleration. The filter combines those terms with gravity
+   to predict the accelerometer reading and blends toward an average
+   when vibration makes the instantaneous reading unreliable.
+4. Above 0.16 rad/s of absolute roll rate, the filter suspends GPS aiding
+   for 450 ms after the last sample above the threshold. After a hold with
+   usable GPS throughout, variance drops from 4 times normal to normal over
+   100 ms. Missing or unusable GPS acceleration instead triggers the
+   350 ms ramp from 16 times normal. With GPS unavailable, steady straight-line
+   gravity correction can resume during the hold once roll rate settles below
+   0.06 rad/s.
 
 The firmware uses single-precision C math. The two gyro bias process noise
 densities are each `2e-5`. During gyro-only prediction, the bias estimates
@@ -68,8 +71,8 @@ measurement equations and includes a worked turn.
 | ---: | --- |
 | 0 | Waiting to initialize. The BLE packet contains zero angles and the replay CSV leaves them blank. |
 | 1 | Gyro-only prediction |
-| 2 | Gravity correction in quiet conditions, including initialization |
-| 3 | Accelerometer correction using GPS-derived horizontal acceleration |
+| 2 | Gravity correction during initialization, quiet conditions, or steady straight-line motion |
+| 3 | Accelerometer correction using GPS-derived forward acceleration and gyro-derived lateral acceleration |
 
 GPS input requires a valid position and receiver-estimated speed accuracy
 at most 500 mm/s. Differentiation requires consecutive velocity samples

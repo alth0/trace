@@ -62,26 +62,30 @@ static void test_supported_turn(float yaw_rate) {
 }
 
 static void test_dynamic_hold(void) {
-    const uint32_t start = UINT32_MAX - 649u;
+    const uint32_t start = UINT32_MAX - 449u;
     const float steady_gyro[3] = {0.02f, -0.01f, 0.0f};
-    const float fast_gyro[3] = {0.72f, -0.01f, 0.0f};
+    const float moderate_gyro[3] = {0.17f, -0.01f, 0.0f};
+    const float fast_gyro[3] = {0.20f, -0.01f, 0.0f};
     const float accel[3] = {0.0f, 0.0f, -G};
     lean_ekf_t filter = {
         .state = {0.0f, 0.0f, 0.02f, -0.01f},
-        .imu_ms = start - 10,
+        .imu_ms = start - 20,
         .initialized = true,
         .gps_valid = true,
         .gps_moving = true,
         .acceleration_valid = true,
     };
     lean_estimate_t estimate;
+    filter.gps_ms = start - 10;
+    assert(lean_ekf_update(&filter, start - 10, accel, moderate_gyro, &estimate));
+    assert(!filter.dynamic_hold_active && estimate.aiding == LEAN_GPS_AIDED);
 
-    for (uint32_t elapsed = 0; elapsed <= 700; elapsed += 10) {
+    for (uint32_t elapsed = 0; elapsed <= 500; elapsed += 10) {
         const uint32_t now = start + elapsed;
         const bool rolling = elapsed == 0 || elapsed == 50;
         filter.gps_ms = now;
         assert(lean_ekf_update(&filter, now, accel, rolling ? fast_gyro : steady_gyro, &estimate));
-        if (elapsed < 700) {
+        if (elapsed < 500) {
             assert(filter.dynamic_hold_active);
             assert(filter.dynamic_hold_until_ms == (elapsed < 50 ? 0u : 50u));
             assert(estimate.aiding == LEAN_GYRO_ONLY);
@@ -90,15 +94,109 @@ static void test_dynamic_hold(void) {
         } else {
             assert(!filter.dynamic_hold_active);
             assert(estimate.aiding == LEAN_GPS_AIDED);
+            assert(filter.gps_aiding_active && filter.gps_recovery_elapsed_ms == 0);
+            assert(filter.gps_recovery_duration_ms == 100);
         }
     }
 
-    assert(lean_ekf_update(&filter, start + 710, accel, fast_gyro, &estimate));
+    assert(lean_ekf_update(&filter, start + 570, accel, steady_gyro, &estimate));
+    assert(filter.gps_recovery_elapsed_ms == 70);
+    assert(lean_ekf_update(&filter, start + 610, accel, steady_gyro, &estimate));
+    assert(filter.gps_recovery_elapsed_ms == 100);
+
+    assert(lean_ekf_update(&filter, start + 620, accel, fast_gyro, &estimate));
     filter.gps_moving = false;
-    assert(lean_ekf_update(&filter, start + 720, accel, steady_gyro, &estimate));
+    assert(lean_ekf_update(&filter, start + 630, accel, steady_gyro, &estimate));
     assert(filter.dynamic_hold_active && estimate.aiding == LEAN_GRAVITY_AIDED);
-    assert(!lean_ekf_update(&filter, start + 830, accel, steady_gyro, &estimate));
+    assert(!lean_ekf_update(&filter, start + 740, accel, steady_gyro, &estimate));
     assert(!filter.dynamic_hold_active && filter.dynamic_hold_until_ms == 0);
+}
+
+static void test_gps_recovery_after_dropout(void) {
+    const float gyro[3] = {0.0f, 0.0f, 0.0f};
+    const float accel[3] = {0.0f, 0.0f, -G};
+    lean_ekf_t filter = {.initialized = true};
+    lean_estimate_t estimate;
+    for (uint32_t now = 10; now <= 1340; now += 10) {
+        if (now % 100 == 0 && (now <= 500 || now >= 900)) {
+            lean_ekf_gps(&filter, now, now, 12.0f, 0.0f, true);
+        }
+        assert(lean_ekf_update(&filter, now, accel, gyro, &estimate));
+        if (now == 540) {
+            lean_ekf_gps(&filter, now, now, 0.0f, 0.0f, false);
+        } else if (now == 550 || now == 900) {
+            assert(estimate.aiding == LEAN_GRAVITY_AIDED);
+            assert(!filter.gps_aiding_active && filter.gps_recovery_elapsed_ms == 0);
+        } else if (now == 1000 || now == 1170 || now == 1340) {
+            assert(estimate.aiding == LEAN_GPS_AIDED);
+            assert(filter.gps_aiding_active && filter.gps_recovery_elapsed_ms == now - 1000);
+            assert(filter.gps_recovery_duration_ms == 350);
+        }
+    }
+    assert(lean_ekf_update(&filter, 1350, accel, gyro, &estimate));
+    assert(filter.gps_recovery_elapsed_ms == 350);
+    assert(lean_ekf_update(&filter, 1360, accel, gyro, &estimate));
+    assert(filter.gps_recovery_elapsed_ms == 350);
+}
+
+static void test_gps_outage_during_hold(void) {
+    const float accel[3] = {0.0f, 0.0f, -G};
+    const float steady_gyro[3] = {0.0f, 0.0f, 0.0f};
+    const float fast_gyro[3] = {0.20f, 0.0f, 0.0f};
+    const float settling_gyro[3] = {0.10f, 0.0f, 0.0f};
+    lean_ekf_t filter = {.initialized = true, .imu_ms = 90};
+    lean_estimate_t estimate;
+    lean_ekf_gps(&filter, 0, 0, 12.0f, 0.0f, true);
+    lean_ekf_gps(&filter, 100, 100, 12.0f, 0.0f, true);
+    assert(lean_ekf_update(&filter, 100, accel, steady_gyro, &estimate));
+    assert(estimate.aiding == LEAN_GPS_AIDED);
+
+    assert(lean_ekf_update(&filter, 110, accel, fast_gyro, &estimate));
+    assert(filter.dynamic_hold_active && filter.gps_recovery_duration_ms == 100);
+    lean_ekf_gps(&filter, 120, 120, 0.0f, 0.0f, false);
+    for (uint32_t now = 120; now <= 560; now += 10) {
+        if (now % 100 == 0) {
+            lean_ekf_gps(&filter, now, now, 12.0f, 0.0f, true);
+        }
+        assert(lean_ekf_update(&filter, now, accel, now == 120 ? settling_gyro : steady_gyro, &estimate));
+        if (now == 120) {
+            assert(filter.dynamic_hold_active && estimate.aiding == LEAN_GYRO_ONLY);
+        } else if (now == 130) {
+            assert(filter.dynamic_hold_active && estimate.aiding == LEAN_GRAVITY_AIDED);
+        } else if (now == 300) {
+            assert(filter.acceleration_valid && filter.dynamic_hold_active &&
+                   estimate.aiding == LEAN_GYRO_ONLY);
+        }
+        assert(filter.gps_recovery_duration_ms == 350);
+    }
+    assert(estimate.aiding == LEAN_GPS_AIDED && filter.gps_recovery_elapsed_ms == 0);
+}
+
+static void test_straight_gravity_without_gps(void) {
+    const float roll = 4.0f * RAD_PER_DEG;
+    const float accel[3] = {0.0f, 0.0f, -G};
+    const float steady_gyro[3] = {0.0f, 0.0f, 0.0f};
+    const float turning_gyro[3] = {0.0f, 0.0f, 0.06f};
+    const lean_ekf_t initial = {
+        .state = {roll, 0.0f, 0.0f, 0.0f},
+        .covariance = {{0.04f}, {0.0f, 0.04f}},
+        .initialized = true,
+        .gps_moving = true,
+    };
+    lean_ekf_t filter = initial;
+    lean_estimate_t estimate;
+    assert(lean_ekf_update(&filter, 10, accel, steady_gyro, &estimate));
+    assert(estimate.aiding == LEAN_GRAVITY_AIDED && fabsf(estimate.roll_rad) < roll);
+
+    filter = initial;
+    assert(lean_ekf_update(&filter, 10, accel, turning_gyro, &estimate));
+    assert(estimate.aiding == LEAN_GYRO_ONLY);
+    assert(fabsf(estimate.roll_rad - roll) < 0.001f);
+
+    filter = initial;
+    const float non_gravity_accel[3] = {0.0f, 0.0f, -G - 0.5f};
+    assert(lean_ekf_update(&filter, 10, non_gravity_accel, steady_gyro, &estimate));
+    assert(estimate.aiding == LEAN_GYRO_ONLY);
 }
 
 static void test_banked_yaw_at_pitch(void) {
@@ -141,13 +239,66 @@ static void test_gps_week_boundary(void) {
     assert(!filter.gps_moving);
 }
 
+static void test_gps_velocity_spike(void) {
+    lean_ekf_t filter = {0};
+    lean_ekf_gps(&filter, 1120, 1000, 12.0f, 0.0f, true);
+    lean_ekf_gps(&filter, 1220, 1100, 12.1f, 0.0f, true);
+    assert(filter.acceleration_valid);
+    lean_ekf_gps(&filter, 1320, 1200, 13.3f, 0.0f, true);
+    assert(filter.gps_ms == 1220 && filter.gps_epoch_ms == 1100 && filter.acceleration_valid);
+    assert(fabsf(filter.forward_m_s2 - 1.0f) < 0.001f);
+
+    lean_ekf_gps(&filter, 1420, 1300, 12.3f, 0.0f, true);
+    assert(filter.gps_epoch_ms == 1300 && fabsf(filter.forward_m_s2 - 1.0f) < 0.001f);
+    lean_ekf_gps(&filter, 1520, 1400, 11.95f, 0.0f, true);
+    lean_ekf_gps(&filter, 1620, 1500, 11.25f, 0.0f, true);
+    assert(filter.gps_epoch_ms == 1500 && filter.acceleration_valid);
+    assert(fabsf(filter.north_accel_m_s2 + 7.0f) < 0.001f);
+}
+
+static void test_gps_launch_speed_gate(void) {
+    lean_ekf_t filter = {0};
+    lean_ekf_gps(&filter, 1000, 1000, 3.9f, 0.0f, true);
+    lean_ekf_gps(&filter, 1100, 1100, 4.0f, 0.0f, true);
+    assert(!filter.acceleration_valid);
+    lean_ekf_gps(&filter, 1200, 1200, 4.1f, 0.0f, true);
+    assert(filter.acceleration_valid);
+    assert(fabsf(filter.forward_m_s2 - 1.0f) < 0.001f);
+    lean_ekf_gps(&filter, 1300, 1300, 3.9f, 0.0f, true);
+    assert(!filter.acceleration_valid && !filter.gps_aiding_active);
+    assert(filter.gps_valid && filter.gps_moving && filter.gps_ms == 1300);
+}
+
+static void test_accelerometer_vibration_and_impulse(void) {
+    const float gyro[3] = {0.0f};
+    const float gravity[3] = {0.0f, 0.0f, -G};
+    const float bump[3] = {0.0f, 0.0f, -3.5f * G};
+    lean_ekf_t filter = {.initialized = true, .covariance = {{0.04f}, {0.0f, 0.04f}}};
+    lean_estimate_t estimate;
+    assert(lean_ekf_update(&filter, 10, gravity, gyro, &estimate));
+    assert(lean_ekf_update(&filter, 20, bump, gyro, &estimate));
+    assert(estimate.aiding == LEAN_GYRO_ONLY);
+    assert(filter.accel_average[2] == -G);
+
+    const float vibration[3] = {0.0f, 2.0f, -sqrtf(G * G - 4.0f)};
+    assert(lean_ekf_update(&filter, 30, vibration, gyro, &estimate));
+    assert(estimate.aiding == LEAN_GRAVITY_AIDED);
+    assert(fabsf(estimate.roll_rad) < 2.0f * RAD_PER_DEG);
+}
+
 int main(void) {
     test_static_and_gap();
     test_supported_turn(0.5f);
     test_supported_turn(-0.5f);
     test_dynamic_hold();
+    test_gps_recovery_after_dropout();
+    test_gps_outage_during_hold();
+    test_straight_gravity_without_gps();
     test_banked_yaw_at_pitch();
     test_gps_week_boundary();
+    test_gps_velocity_spike();
+    test_gps_launch_speed_gate();
+    test_accelerometer_vibration_and_impulse();
     puts("Lean EKF checks passed");
     return 0;
 }

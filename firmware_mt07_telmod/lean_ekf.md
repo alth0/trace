@@ -87,18 +87,29 @@ $$
 \mathbf a &= \frac{\mathbf v_k-\mathbf v_{k-1}}{\Delta t_{\mathrm{GPS}}},\\
 \mathbf u &= \frac{\mathbf v_k+\mathbf v_{k-1}}{\left\lVert\mathbf v_k+\mathbf v_{k-1}\right\rVert},\\
 a_f &= a_N u_N + a_E u_E,\\
-a_r &= a_E u_N - a_N u_E.
+a_r &= lVert mathbf v_kVert
+        rac{sin(phi)(q-b_y)+cos(phi)r}{cos(	heta)}.
 \end{aligned}
 $$
 
 Here, a_f and a_r are the forward and rightward accelerations.
-The first accepted acceleration is used directly. Subsequent samples are
-smoothed with `gain = Δt_GPS / (0.15 s + Δt_GPS)`. The firmware accepts
-positions with a reported speed accuracy of at most 0.5 m/s. It ignores
+The first accepted GPS forward acceleration is used directly. Subsequent
+forward samples are smoothed with `gain = Δt_GPS / (0.15 s + Δt_GPS)`.
+Rightward acceleration uses the latest accepted GPS speed and the current
+gyro heading rate, projected from body rates using roll and pitch. The
+correction holds that value fixed across the three accelerometer axes.
+The firmware accepts positions with a reported speed accuracy of at most
+0.5 m/s. It ignores
 duplicate GPS epochs, accepts epoch spacing from 50 to 400 ms, and uses GPS
 acceleration only while the data are at most 500 ms old. Both endpoint
-speeds and the midpoint speed must be at least 2.5 m/s. The horizontal
-acceleration magnitude must be at most 18 m/s².
+speeds and the midpoint speed must be at least 4.0 m/s. The GPS-derived
+horizontal acceleration magnitude must be at most 18 m/s².
+
+With a usable prior acceleration, the filter predicts the next north/east
+velocity from the last accepted sample and its unsmoothed acceleration.
+It skips a fix if the velocity residual exceeds `0.5 + 0.5 × 60 × Δt_GPS²`
+in m/s, using the measurement interval in seconds.
+The next fix still uses the last accepted velocity as its baseline.
 
 This projection uses course over ground as an approximation for the
 motorcycle's heading. Slip, poor GPS conditions, vertical acceleration,
@@ -129,6 +140,12 @@ Z & \sin(\phi)\,X & 0 & 0\\
 \end{aligned}
 $$
 
+The accelerometer correction uses the raw sample when it agrees with a
+100 ms exponential average to within 0.60 m/s². Between 0.60 and 1.20 m/s²
+of vector difference it blends toward the average, using the full average
+above 1.20 m/s². A raw magnitude error greater than 5 m/s² skips both the
+averaging update and accelerometer correction for that sample.
+
 `correct_axis()` updates X, Y, and Z sequentially and relinearizes after
 each axis. For one measurement `zᵢ`, use the corresponding row `Hᵢ` and
 the current covariance `P`:
@@ -143,19 +160,29 @@ P &\leftarrow P - K\mathbf v^{\mathsf T}.
 \end{aligned}
 $$
 
-The per-axis measurement variance `R` is 4.0 (m/s²)² with GPS aiding
-and 0.36 (m/s²)² with gravity aiding. Gravity aiding sets forward and right
-acceleration to zero. GPS aiding requires the measured accelerometer
-magnitude to be within 2.5 m/s² of the predicted magnitude
+The base per-axis measurement variance `R` is 4.0 (m/s²)² with GPS aiding.
+When GPS aiding becomes eligible after a roll hold with usable GPS
+throughout, a smoothstep ramp reduces the variance multiplier from 4 to 1
+over 100 ms. Missing or unusable GPS acceleration selects the 16-to-1
+ramp over 350 ms, including when it occurs during a roll hold. GPS aiding
+requires the measured accelerometer magnitude to be within 2.5 m/s² of the
+predicted magnitude
 `sqrt(forward² + right² + g²)`.
 
 The filter suppresses GPS-aided correction whenever the absolute
-bias-corrected Euler roll rate exceeds 0.14 rad/s (about 8°/s) and for
-650 ms after the last such sample. The hold lets differentiated and
+bias-corrected Euler roll rate exceeds 0.16 rad/s (about 9°/s) and for
+450 ms after the last such sample. The hold lets differentiated and
 smoothed GPS acceleration catch up after the roll rate drops at the apex.
 On gyro-only samples, prediction advances the attitude and covariance
 while keeping the bias estimates fixed. Quiet samples remain eligible for
-gravity correction during the hold.
+gravity correction with `R = 0.36 (m/s²)²` during the hold.
+
+Gravity aiding sets forward and right acceleration to zero. With GPS aiding
+unavailable, the filter also applies gravity correction at `R = 0.16 (m/s²)²`
+if the absolute body Z gyro rate is below 0.06 rad/s and the accelerometer
+magnitude is within 0.40 m/s² of gravity. During a hold, this correction
+requires unavailable GPS acceleration and an absolute Euler roll rate
+below 0.06 rad/s.
 
 ## Initialization and reporting
 
@@ -179,8 +206,8 @@ $$
 | ---: | --- |
 | 0 | No estimate is ready. Both angle fields are zero. |
 | 1 | No accelerometer correction was applied at this sample. Gyro propagation can drift over time. |
-| 2 | The estimate used gravity at initialization or for a correction in quiet conditions. |
-| 3 | The estimate used an accelerometer correction with GPS-derived acceleration. |
+| 2 | The estimate used gravity at initialization or for a quiet or steady straight-line correction. |
+| 3 | The estimate used GPS-derived forward and gyro-derived lateral acceleration in its accelerometer correction. |
 
 The status describes how the sample was produced. It provides no numerical
 accuracy bound.

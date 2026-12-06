@@ -32,19 +32,25 @@ typedef struct {
 typedef struct {
     float state[4]; /**< Roll, pitch, and X/Y gyro biases. */
     float covariance[4][4]; /**< State covariance in the same order as state. */
+    float accel_average[3]; /**< Smoothed body specific force for use under vibration, in m/s². */
     uint32_t imu_ms; /**< Previous IMU timestamp in device uptime milliseconds. */
     uint32_t quiet_ms; /**< Accumulated quiet time before initialization. */
     uint32_t dynamic_hold_until_ms; /**< Uptime deadline for suppressing GPS aiding. */
+    uint32_t gps_recovery_elapsed_ms; /**< Time spent in the current GPS variance ramp, capped at its duration. */
+    uint32_t gps_recovery_duration_ms; /**< Duration of the selected hold or outage recovery ramp. */
     bool initialized; /**< True if attitude and biases are initialized. */
+    bool accel_average_valid; /**< True after the accelerometer average has been seeded. */
     bool dynamic_hold_active; /**< True when a hold deadline is pending, including at rollover. */
+    bool gps_aiding_active; /**< True if GPS aiding was eligible at the last IMU update and has stayed usable. */
 
     uint32_t gps_ms; /**< Latest accepted GPS receive time in device uptime milliseconds. */
     uint32_t gps_epoch_ms; /**< Latest accepted GPS time of week in milliseconds. */
     float north_m_s; /**< Latest north velocity in m/s. */
     float east_m_s; /**< Latest east velocity in m/s. */
     float speed_m_s; /**< Latest horizontal speed in m/s. */
+    float north_accel_m_s2; /**< Unsmoothed north acceleration from the last accepted velocity pair in m/s². */
+    float east_accel_m_s2; /**< Unsmoothed east acceleration from the last accepted velocity pair in m/s². */
     float forward_m_s2; /**< Smoothed forward acceleration in m/s². */
-    float right_m_s2; /**< Smoothed rightward acceleration in m/s². */
     bool gps_valid; /**< True after a receiver fix passes validation. */
     bool gps_moving; /**< Last accepted velocity indicated movement. */
     bool acceleration_valid; /**< True if the GPS velocity pair yielded usable acceleration. */
@@ -57,7 +63,7 @@ typedef struct {
 void lean_ekf_reset_attitude(lean_ekf_t *filter);
 
 /**
- * @brief Update the cached GPS velocity and derive horizontal acceleration.
+ * @brief Update the cached GPS velocity and derive forward acceleration.
  * @param[in,out] filter Zero-initialized filter instance.
  * @param[in] timestamp_ms Device uptime when the GPS packet was received.
  * @param[in] epoch_ms Receiver time of week in milliseconds.

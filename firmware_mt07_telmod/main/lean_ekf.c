@@ -1,6 +1,6 @@
 /**
  * @file lean_ekf.c
- * @brief Motorcycle roll and pitch estimation with GPS-aided accelerometer correction.
+ * @brief Motorcycle roll and pitch estimation with GPS and gyro-aided acceleration correction.
  * @see @ref md_lean__ekf
  */
 #include "lean_ekf.h"
@@ -29,10 +29,36 @@
  * @brief GPS week length in milliseconds for navigation epoch rollover.
  */
 #define GPS_WEEK_MS 604800000UL
+/** @brief Minimum ground speed for using GPS velocity differences, in m/s. */
+#define GPS_AID_MIN_SPEED_M_S 4.0f
+/** @brief Base tolerance for GPS velocity prediction error in m/s. */
+#define GPS_VELOCITY_TOLERANCE_M_S 0.5f
+/** @brief Jerk allowance used to grow GPS velocity tolerance with elapsed time, in m/s³. */
+#define GPS_JERK_ALLOWANCE_M_S3 60.0f
 /** @brief Absolute Euler roll rate above which GPS aiding is suspended, in rad/s. */
-#define DYNAMIC_ROLL_RATE_RAD_S 0.14f
+#define DYNAMIC_ROLL_RATE_RAD_S 0.16f
 /** @brief Time to wait after a rapid roll for the GPS acceleration to catch up. */
-#define DYNAMIC_HOLD_MS 650u
+#define DYNAMIC_HOLD_MS 450u
+/** @brief Recovery time when a roll hold ends with usable GPS throughout. */
+#define GPS_HOLD_RECOVERY_MS 100u
+/** @brief Initial GPS measurement variance multiplier following a roll hold. */
+#define GPS_HOLD_RECOVERY_R_SCALE 4.0f
+/** @brief Recovery time after missing or unusable GPS acceleration. */
+#define GPS_OUTAGE_RECOVERY_MS 350u
+/** @brief Initial GPS measurement variance multiplier following an outage. */
+#define GPS_OUTAGE_RECOVERY_R_SCALE 16.0f
+/** @brief Gravity measurement variance for steady straight motion, in (m/s²)². */
+#define STRAIGHT_GRAVITY_VARIANCE 0.16f
+/** @brief Maximum roll or body Z angular rate for steady gravity aiding. */
+#define STRAIGHT_RATE_RAD_S 0.06f
+/** @brief Time constant of the accelerometer average used during vibration. */
+#define ACCEL_AVERAGE_MS 100.0f
+/** @brief Sample-to-average residual where accelerometer smoothing begins, in m/s². */
+#define ACCEL_SMOOTHING_START_M_S2 0.60f
+/** @brief Sample-to-average residual where the correction uses the full average, in m/s². */
+#define ACCEL_SMOOTHING_FULL_M_S2 1.20f
+/** @brief Raw magnitude error above which an impulse is excluded from the average, in m/s². */
+#define ACCEL_IMPULSE_ERROR_M_S2 5.0f
 
 /**
  * @brief Indices of the four filter states.
@@ -49,6 +75,33 @@ static float norm3(const float v[3]) {
 }
 
 /**
+ * @brief Blend an accepted accelerometer sample toward its average under vibration.
+ * @param[in,out] filter Filter state.
+ * @param[in] accel Instantaneous body specific force, after the impulse check.
+ * @param dt_ms Time since the previous IMU sample in milliseconds.
+ * @param[out] measured Specific force to use for correction.
+ */
+static void accel_for_correction(lean_ekf_t *filter, const float accel[3], uint32_t dt_ms,
+                                 float measured[3]) {
+    if (!filter->accel_average_valid) {
+        memcpy(filter->accel_average, accel, sizeof(filter->accel_average));
+        filter->accel_average_valid = true;
+    }
+    const float weight = dt_ms / (ACCEL_AVERAGE_MS + dt_ms);
+    float residual[3];
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        filter->accel_average[axis] += weight * (accel[axis] - filter->accel_average[axis]);
+        residual[axis] = accel[axis] - filter->accel_average[axis];
+    }
+    const float fraction = (norm3(residual) - ACCEL_SMOOTHING_START_M_S2) /
+                           (ACCEL_SMOOTHING_FULL_M_S2 - ACCEL_SMOOTHING_START_M_S2);
+    const float blend = fminf(1.0f, fmaxf(0.0f, fraction));
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        measured[axis] = accel[axis] - blend * residual[axis];
+    }
+}
+
+/**
  * @brief Check whether the last accepted GPS velocity is fresh.
  * @param filter Filter state.
  * @param now_ms Current device uptime in milliseconds.
@@ -58,11 +111,22 @@ static bool recent_gps(const lean_ekf_t *filter, uint32_t now_ms) {
     return filter->gps_valid && now_ms - filter->gps_ms <= GPS_MAX_AGE_MS;
 }
 
+/**
+ * @brief Prepare a full GPS recovery after an outage or attitude reset.
+ * @param[in,out] filter Filter state.
+ */
+static void reset_gps_recovery(lean_ekf_t *filter) {
+    filter->gps_aiding_active = false;
+    filter->gps_recovery_elapsed_ms = 0;
+    filter->gps_recovery_duration_ms = GPS_OUTAGE_RECOVERY_MS;
+}
+
 void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
                   float north_m_s, float east_m_s, bool valid) {
     if (!valid) {
         filter->gps_valid = false;
         filter->acceleration_valid = false;
+        reset_gps_recovery(filter);
         return;
     }
     if (filter->gps_valid && epoch_ms == filter->gps_epoch_ms) {
@@ -75,23 +139,35 @@ void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
     const float mid_north = 0.5f * (north_m_s + filter->north_m_s);
     const float mid_east = 0.5f * (east_m_s + filter->east_m_s);
     const float mid_speed = hypotf(mid_north, mid_east);
-    if (consecutive && speed >= 2.5f && filter->speed_m_s >= 2.5f && mid_speed >= 2.5f) {
+    if (consecutive && speed >= GPS_AID_MIN_SPEED_M_S && filter->speed_m_s >= GPS_AID_MIN_SPEED_M_S &&
+        mid_speed >= GPS_AID_MIN_SPEED_M_S) {
         const float dt = dt_ms * 0.001f;
         const float a_north = (north_m_s - filter->north_m_s) / dt;
         const float a_east = (east_m_s - filter->east_m_s) / dt;
+        const float velocity_tolerance = GPS_VELOCITY_TOLERANCE_M_S +
+                                         0.5f * GPS_JERK_ALLOWANCE_M_S3 * dt * dt;
+        if (filter->acceleration_valid &&
+            dt * hypotf(a_north - filter->north_accel_m_s2, a_east - filter->east_accel_m_s2) >
+                velocity_tolerance) {
+            // Keep the accepted fix so a single spike cannot corrupt two velocity differences.
+            return;
+        }
         if (hypotf(a_north, a_east) <= 18.0f) {
-            // Rotate the velocity derivative into the direction of travel.
+            // Project the velocity derivative along the direction of travel.
             const float forward = (a_north * mid_north + a_east * mid_east) / mid_speed;
-            const float right = (a_east * mid_north - a_north * mid_east) / mid_speed;
             const float gain = filter->acceleration_valid ? dt / (0.15f + dt) : 1.0f;
             filter->forward_m_s2 += gain * (forward - filter->forward_m_s2);
-            filter->right_m_s2 += gain * (right - filter->right_m_s2);
+            filter->north_accel_m_s2 = a_north;
+            filter->east_accel_m_s2 = a_east;
             filter->acceleration_valid = true;
         } else {
             filter->acceleration_valid = false;
         }
     } else {
         filter->acceleration_valid = false;
+    }
+    if (!filter->acceleration_valid) {
+        reset_gps_recovery(filter);
     }
     filter->gps_ms = timestamp_ms;
     filter->gps_epoch_ms = epoch_ms;
@@ -168,7 +244,7 @@ static void correct_axis(lean_ekf_t *filter, float measured, unsigned axis,
     const float sp = sinf(filter->state[PITCH]);
     const float cp = cosf(filter->state[PITCH]);
 
-    // Rotate the horizontal GPS acceleration and gravity into the body frame.
+    // Rotate the horizontal acceleration and gravity into the body frame.
     const float x = cp * forward + sp * GRAVITY_M_S2;
     const float z_before_roll = sp * forward - cp * GRAVITY_M_S2;
     const float y = cr * right + sr * z_before_roll;
@@ -234,9 +310,11 @@ static bool initialize(lean_ekf_t *filter, const float accel[3], const float gyr
 
 void lean_ekf_reset_attitude(lean_ekf_t *filter) {
     filter->initialized = false;
+    filter->accel_average_valid = false;
     filter->quiet_ms = 0;
     filter->dynamic_hold_until_ms = 0;
     filter->dynamic_hold_active = false;
+    reset_gps_recovery(filter);
 }
 
 bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float accel[3],
@@ -267,21 +345,59 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
         filter->dynamic_hold_active = filter->dynamic_hold_active &&
             (int32_t)(filter->dynamic_hold_until_ms - timestamp_ms) > 0;
 
-        // After a rapid roll, the differentiated and smoothed GPS velocity can still
-        // describe the previous turn. Keep a quiet gravity correction available.
-        const bool gps_aided = !filter->dynamic_hold_active && gps_recent &&
-                               filter->acceleration_valid;
+        // After a rapid roll, GPS acceleration can still describe the previous maneuver.
+        const bool gps_usable = gps_recent && filter->acceleration_valid;
+        const bool gps_aided = !filter->dynamic_hold_active && gps_usable;
+        if (!gps_usable || filter->gps_recovery_duration_ms == 0) {
+            reset_gps_recovery(filter);
+        } else if (!gps_aided && filter->gps_aiding_active) {
+            filter->gps_recovery_duration_ms = GPS_HOLD_RECOVERY_MS;
+        }
+        const uint32_t recovery_ms = filter->gps_recovery_duration_ms;
+        if (!gps_aided || !filter->gps_aiding_active) {
+            filter->gps_recovery_elapsed_ms = 0;
+        } else if (filter->gps_recovery_elapsed_ms < recovery_ms) {
+            filter->gps_recovery_elapsed_ms += dt_ms;
+            if (filter->gps_recovery_elapsed_ms > recovery_ms) {
+                filter->gps_recovery_elapsed_ms = recovery_ms;
+            }
+        }
+        filter->gps_aiding_active = gps_aided;
+        const float recovery = (float)filter->gps_recovery_elapsed_ms / recovery_ms;
+        const float blend = recovery * recovery * (3.0f - 2.0f * recovery);
+        const float start_scale = recovery_ms == GPS_HOLD_RECOVERY_MS ?
+            GPS_HOLD_RECOVERY_R_SCALE : GPS_OUTAGE_RECOVERY_R_SCALE;
+        const float gps_r_scale = start_scale - (start_scale - 1.0f) * blend;
         const float forward = gps_aided ? filter->forward_m_s2 : 0.0f;
-        const float right = gps_aided ? filter->right_m_s2 : 0.0f;
+        float right = 0.0f;
+        if (gps_aided) {
+            const float roll = filter->state[ROLL];
+            const float pitch = filter->state[PITCH];
+            const float q = gyro[1] - filter->state[BIAS_Y];
+            // Resolve body gyro rates into heading rate about navigation down.
+            const float yaw_rate = (sinf(roll) * q + cosf(roll) * gyro[2]) / cosf(pitch);
+            right = filter->speed_m_s * yaw_rate;
+        }
         const float expected_norm = sqrtf(forward * forward + right * right +
                                           GRAVITY_M_S2 * GRAVITY_M_S2);
-        // Reject bumps or acceleration that the horizontal GPS model cannot explain.
-        if (quiet || (gps_aided && fabsf(accel_norm - expected_norm) < 2.5f)) {
-            const float measurement_variance = gps_aided ? 4.0f : 0.36f;
-            for (unsigned axis = 0; axis < 3; ++axis) {
-                correct_axis(filter, accel[axis], axis, forward, right, measurement_variance);
+        if (fabsf(accel_norm - expected_norm) <= ACCEL_IMPULSE_ERROR_M_S2) {
+            float measured_accel[3];
+            accel_for_correction(filter, accel, dt_ms, measured_accel);
+            const float measured_norm = norm3(measured_accel);
+            // With GPS unavailable, gravity can help once rolling settles during the hold.
+            const bool gravity_allowed = !filter->dynamic_hold_active ||
+                (!gps_usable && fabsf(roll_rate) < STRAIGHT_RATE_RAD_S);
+            const bool straight_gravity = !gps_aided && gravity_allowed &&
+                                          fabsf(gyro[2]) < STRAIGHT_RATE_RAD_S &&
+                                          fabsf(measured_norm - GRAVITY_M_S2) < 0.40f;
+            if (quiet || straight_gravity || (gps_aided && fabsf(measured_norm - expected_norm) < 2.5f)) {
+                const float measurement_variance = gps_aided ? 4.0f * gps_r_scale :
+                    (straight_gravity ? STRAIGHT_GRAVITY_VARIANCE : 0.36f);
+                for (unsigned axis = 0; axis < 3; ++axis) {
+                    correct_axis(filter, measured_accel[axis], axis, forward, right, measurement_variance);
+                }
+                aiding = gps_aided ? LEAN_GPS_AIDED : LEAN_GRAVITY_AIDED;
             }
-            aiding = gps_aided ? LEAN_GPS_AIDED : LEAN_GRAVITY_AIDED;
         }
     }
 
