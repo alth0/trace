@@ -25,10 +25,14 @@ final class CaptureFile implements Closeable {
     private int rows;
 
     CaptureFile(File directory, boolean compact) throws IOException {
+        this(directory, compact, "mt07-");
+    }
+
+    CaptureFile(File directory, boolean compact, String prefix) throws IOException {
         if (!directory.isDirectory() && !directory.mkdirs()) {
             throw new IOException("Could not create the recordings folder");
         }
-        file = new File(directory, "mt07-" + FILE_TIME.format(LocalDateTime.now())
+        file = new File(directory, prefix + FILE_TIME.format(LocalDateTime.now())
                 + (compact ? ".mt07" : ".csv"));
         binary = compact ? new BufferedOutputStream(Files.newOutputStream(file.toPath(),
                 StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) : null;

@@ -45,19 +45,71 @@ public final class CaptureService extends Service implements BleLink.Listener {
                  long positionReceived, Telemetry.Gps gps, long gpsReceived,
                  BleLink.Source source, int linkGeneration,
                  Telemetry.Lean lean, long leanReceived, boolean canCalibrate,
-                 String calibrationStatus) {}
+                 String calibrationStatus, boolean linkReady, boolean canCaptureCan,
+                 String canStatus) {}
 
     private static final class Recording {
         final CaptureFile file;
+        final CanCaptureFile can;
         // Marker timing is owned by the main thread, before rows reach the disk executor.
         final CaptureMarker marker = new CaptureMarker();
+        boolean canSubscribed;
+        boolean canSubscriptionFailed;
+        long canFrames;
+        long canDrops;
         // Only the capture executor accesses these counters and flags.
         int rowsWritten;
+        long canFramesWritten;
         boolean failed;
 
-        Recording(CaptureFile file) {
+        Recording(CaptureFile file, CanCaptureFile can) {
             this.file = file;
+            this.can = can;
         }
+
+        static Recording open(File directory, BleLink.Source source, boolean captureCan) throws IOException {
+            String prefix = switch (source) {
+                case LEAN -> "mt07-";
+                case BLETEST -> "mt07-bletest-";
+                case SIMULATOR -> "mt07-simulator-";
+            };
+            CaptureFile telemetry = new CaptureFile(directory, source != BleLink.Source.SIMULATOR, prefix);
+            try {
+                return new Recording(telemetry, captureCan ? new CanCaptureFile(telemetry.file) : null);
+            } catch (IOException error) {
+                try {
+                    telemetry.close();
+                } catch (IOException closeError) {
+                    error.addSuppressed(closeError);
+                }
+                try {
+                    Files.deleteIfExists(telemetry.file.toPath());
+                } catch (IOException cleanupError) {
+                    error.addSuppressed(cleanupError);
+                }
+                throw error;
+            }
+        }
+
+        void close() {
+            try {
+                file.close();
+            } catch (IOException error) {
+                failed = true;
+            }
+            if (can != null) {
+                try {
+                    can.close();
+                } catch (IOException error) {
+                    failed = true;
+                }
+            }
+        }
+    }
+
+    @FunctionalInterface
+    private interface CaptureWrite {
+        void run() throws IOException;
     }
 
     final class LocalBinder extends Binder {
@@ -218,21 +270,51 @@ public final class CaptureService extends Service implements BleLink.Listener {
         if (current == null) {
             return;
         }
-        if (pendingRows.get() >= 1024) {
-            stopRecording("Storage is too slow. The partial recording is available.");
-            return;
-        }
         append(current, packet, current.marker.onSample(sample.timestamp()));
     }
 
     private void append(Recording current, Telemetry.Packet packet, boolean marked) {
+        if (submitWrite(current, () -> {
+            current.file.append(packet, marked);
+            current.rowsWritten++;
+        })) {
+            captureRows++;
+        }
+    }
+
+    @Override public void onCanBatch(CanPacket.Batch batch) {
+        Recording current = recording;
+        if (current == null || !current.canSubscribed) {
+            return;
+        }
+        current.canDrops = batch.dropped();
+        int frames = batch.frames().size();
+        if (frames != 0 && submitWrite(current, () -> {
+            current.can.append(batch);
+            current.canFramesWritten += frames;
+        })) {
+            current.canFrames += frames;
+        }
+    }
+
+    @Override public void onCanSubscription(boolean enabled, boolean success) {
+        Recording current = recording;
+        if (enabled && current != null && current.can != null) {
+            current.canSubscribed = success;
+            current.canSubscriptionFailed = !success;
+        }
+    }
+
+    private boolean submitWrite(Recording current, CaptureWrite write) {
+        if (pendingRows.get() >= 1024) {
+            stopRecording("Storage is too slow. The partial recording is available.");
+            return false;
+        }
         pendingRows.incrementAndGet();
-        captureRows++;
         disk.execute(() -> {
             try {
                 if (!current.failed) {
-                    current.file.append(packet, marked);
-                    current.rowsWritten++;
+                    write.run();
                 }
             } catch (IOException error) {
                 current.failed = true;
@@ -245,6 +327,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
                 pendingRows.decrementAndGet();
             }
         });
+        return true;
     }
 
     private boolean canCalibrate() {
@@ -299,7 +382,22 @@ public final class CaptureService extends Service implements BleLink.Listener {
                 : String.format(Locale.ROOT, "Recording · %,d samples", captureRows);
         return new State(linkStatus, linkActive, canRecord, detail, recording != null, captureBusy,
                 savedCaptures, imu, imuReceived, position, positionReceived, gps, gpsReceived,
-                source, linkGeneration, lean, leanReceived, canCalibrate(), calibrationStatus());
+                source, linkGeneration, lean, leanReceived, canCalibrate(), calibrationStatus(),
+                linkReady, linkReady && ble.canCaptureCan(), canStatus());
+    }
+
+    private String canStatus() {
+        if (recording == null || recording.can == null) {
+            return "";
+        }
+        if (recording.canSubscriptionFailed) {
+            return "Could not start CAN capture. Telemetry recording is active.";
+        }
+        if (!recording.canSubscribed) {
+            return "Starting CAN capture…";
+        }
+        return String.format(Locale.ROOT, "%,d CAN frames · %,d board queue drops",
+                recording.canFrames, recording.canDrops);
     }
 
     static File[] savedCaptures(Context context) {
@@ -312,20 +410,24 @@ public final class CaptureService extends Service implements BleLink.Listener {
         return new File(context.getFilesDir(), "recordings");
     }
 
-    void startRecording() {
+    void startRecording(boolean captureCan) {
         if (!foreground || !canRecord || captureBusy || recording != null) {
+            return;
+        }
+        if (captureCan && (source != BleLink.Source.BLETEST || !ble.canCaptureCan())) {
+            captureStatus = "CAN is unavailable. Update bletest firmware or turn off CAN capture.";
             return;
         }
         captureBusy = true;
         captureStatus = "Starting recording…";
         int generation = linkGeneration;
-        boolean compact = source == BleLink.Source.LEAN;
+        BleLink.Source recordingSource = source;
         holdCpuForCapture();
         updateNotification();
         disk.execute(() -> {
             try {
-                var file = new CaptureFile(captureDirectory(this), compact);
-                main.post(() -> finishOpening(file, generation));
+                Recording opened = Recording.open(captureDirectory(this), recordingSource, captureCan);
+                main.post(() -> finishOpening(opened, generation));
             } catch (IOException error) {
                 main.post(() -> finishCapture("Could not start recording."));
             }
@@ -340,23 +442,29 @@ public final class CaptureService extends Service implements BleLink.Listener {
         return true;
     }
 
-    private void finishOpening(CaptureFile file, int generation) {
+    private void finishOpening(Recording opened, int generation) {
         if (destroyed || !canRecord || generation != linkGeneration) {
             // The file only contains the header. The session ended before any samples were queued.
+            opened.close();
             try {
-                file.close();
-                Files.deleteIfExists(file.file.toPath());
+                Files.deleteIfExists(opened.file.file.toPath());
+                if (opened.can != null) {
+                    Files.deleteIfExists(opened.can.file.toPath());
+                }
             } catch (IOException ignored) {
                 // A failed cleanup leaves an empty draft available to the user.
             }
             finishCapture("Connect to a telemetry source to record.");
             return;
         }
-        recording = new Recording(file);
+        recording = opened;
         captureBusy = false;
         captureRows = 0;
         if (source == BleLink.Source.LEAN && calibrationPacket != null) {
             append(recording, calibrationPacket, false);
+        }
+        if (opened.can != null) {
+            ble.setCanCapture(true);
         }
         savedCaptures = true;
         updateNotification();
@@ -369,17 +477,20 @@ public final class CaptureService extends Service implements BleLink.Listener {
         }
         recording = null;
         captureBusy = true;
+        if (current.can != null) {
+            ble.setCanCapture(false);
+        }
         captureStatus = "Saving recording…";
         updateNotification();
         disk.execute(() -> {
-            try {
-                current.file.close();
-            } catch (IOException error) {
-                current.failed = true;
-            }
+            current.close();
             String detail = current.failed ? "Write failed. The partial recording is available." : message;
             String result = String.format(Locale.ROOT, "%s %,d samples saved.", detail, current.rowsWritten);
-            main.post(() -> finishCapture(result));
+            String canResult = current.can == null ? "" : current.canSubscriptionFailed
+                    ? " CAN subscription failed."
+                    : String.format(Locale.ROOT, " %,d CAN frames saved, %,d board queue drops.",
+                            current.canFramesWritten, current.canDrops);
+            main.post(() -> finishCapture(result + canResult));
         });
     }
 

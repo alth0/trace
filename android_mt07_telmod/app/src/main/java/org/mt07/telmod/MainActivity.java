@@ -11,6 +11,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -28,6 +29,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import java.io.File;
@@ -36,6 +38,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -58,6 +61,7 @@ public final class MainActivity extends Activity {
     private boolean bound;
     private boolean exportBusy;
     private boolean destroyed;
+    private final EnumMap<BleLink.Source, Button> tabs = new EnumMap<>(BleLink.Source.class);
     private BleLink.Source connectSource = BleLink.Source.LEAN;
     private int mapGeneration = -1;
     private String connectionError;
@@ -68,8 +72,9 @@ public final class MainActivity extends Activity {
     private TextView captureStatus;
     private TextView calibrationStatus;
     private Button connectionButton;
-    private Button bletestButton;
-    private Button simulatorButton;
+    private Switch canToggle;
+    private TextView canStatus;
+    private LinearLayout dashboard;
     private Button recordButton;
     private Button markerButton;
     private Button exportButton;
@@ -110,6 +115,9 @@ public final class MainActivity extends Activity {
             if (pending != null) {
                 exporting = new File(new File(getFilesDir(), "recordings"), pending);
             }
+        } else {
+            connectSource = BleLink.Source.valueOf(
+                    getPreferences(MODE_PRIVATE).getString("source", BleLink.Source.LEAN.name()));
         }
         buildScreen();
         render();
@@ -128,50 +136,66 @@ public final class MainActivity extends Activity {
         content.setPadding(dp(20), dp(18), dp(20), dp(24));
         scroll.addView(content);
         content.addView(label("MT07 Telemetry", 29, PRIMARY, true));
+        var sourceTabs = new LinearLayout(this);
+        for (BleLink.Source source : BleLink.Source.values()) {
+            Button tab = button(source.displayName, () -> selectSource(source));
+            tab.setMinWidth(0);
+            tab.setMaxLines(2);
+            tab.setTextSize(13);
+            tab.setPadding(dp(4), 0, dp(4), 0);
+            var tabLayout = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+            tabLayout.rightMargin = dp(4);
+            sourceTabs.addView(tab, tabLayout);
+            tabs.put(source, tab);
+        }
+        content.addView(sourceTabs);
+        updateTabColors();
 
         LinearLayout connection = card(content, null);
         linkStatus = label("Disconnected", 17, ACCENT, true);
         connection.addView(linkStatus);
-        connectionButton = button("Connect to MT07-LEAN", () -> {
+        connectionButton = button("Connect", () -> {
             if (service != null) {
                 connectionError = null;
-                if (service.state().linkActive()) {
-                    service.disconnect();
+                CaptureService.State state = service.state();
+                if (state.linkActive()) {
+                    if (state.source() == connectSource) {
+                        service.disconnect();
+                    }
                 } else {
-                    connectSource = BleLink.Source.LEAN;
                     requestConnection();
                 }
             }
             render();
         });
         connection.addView(connectionButton);
-        bletestButton = button("Connect to bletest", () -> {
-            connectionError = null;
-            connectSource = BleLink.Source.BLETEST;
-            requestConnection();
-        });
-        connection.addView(bletestButton);
-        simulatorButton = button("Connect to simulator", () -> {
-            connectionError = null;
-            connectSource = BleLink.Source.SIMULATOR;
-            requestConnection();
-        });
-        connection.addView(simulatorButton);
 
-        LinearLayout dashboard = card(content, null);
+        dashboard = card(content, null);
         gauges = new RideGauges(this);
         dashboard.addView(gauges, LinearLayout.LayoutParams.MATCH_PARENT, dp(166));
 
         LinearLayout capture = card(content, "Recording");
         captureStatus = label("Connect to start recording.", 15, MUTED, false);
         capture.addView(captureStatus);
+        canToggle = new Switch(this);
+        canToggle.setText("Include CAN (GVRET CSV)");
+        canToggle.setTextColor(PRIMARY);
+        canToggle.setMinHeight(dp(48));
+        canToggle.setChecked(getPreferences(MODE_PRIVATE).getBoolean("include_can", false));
+        canToggle.setOnCheckedChangeListener((control, checked) ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean("include_can", checked).apply());
+        capture.addView(canToggle);
+        canStatus = label("", 13, MUTED, false);
+        capture.addView(canStatus);
         recordButton = button("Start recording", () -> {
-            if (service != null) {
+            if (service != null && service.state().source() == connectSource) {
                 exportStatus = null;
                 if (service.state().recording()) {
                     service.stopRecording("Recording saved.");
                 } else {
-                    service.startRecording();
+                    service.startRecording(connectSource == BleLink.Source.BLETEST
+                            && canToggle.isChecked());
                 }
             }
             render();
@@ -230,6 +254,28 @@ public final class MainActivity extends Activity {
         batteryButton = button("Disable battery optimization", this::requestBatteryExemption);
         battery.addView(batteryButton);
         setContentView(scroll);
+    }
+
+    private void selectSource(BleLink.Source source) {
+        if (connectSource == source) {
+            return;
+        }
+        connectSource = source;
+        getPreferences(MODE_PRIVATE).edit().putString("source", source.name()).apply();
+        connectionError = null;
+        exportStatus = null;
+        map.clear();
+        updateTabColors();
+        render();
+    }
+
+    private void updateTabColors() {
+        tabs.forEach((source, button) -> {
+            boolean selected = connectSource == source;
+            button.setSelected(selected);
+            button.setBackgroundTintList(ColorStateList.valueOf(selected ? ACCENT : PANEL));
+            button.setTextColor(selected ? BACKGROUND : PRIMARY);
+        });
     }
 
     private void addMapControl(LinearLayout controls, String title, String description, Runnable action) {
@@ -388,11 +434,13 @@ public final class MainActivity extends Activity {
 
     private void render() {
         CaptureService.State state = service == null ? null : service.state();
-        String link = state == null ? "Disconnected" : state.linkStatus();
+        boolean local = state != null && state.source() == connectSource;
+        String link = local ? state.linkStatus() : state != null && state.linkActive()
+                ? "Connection active in " + state.source().displayName : "Disconnected";
         linkStatus.setText(connectionError == null ? link : connectionError);
-        String capture = state == null ? "Connect to start recording." : state.captureStatus();
+        String capture = local ? state.captureStatus() : "Connect to start recording.";
         captureStatus.setText(exportStatus == null ? capture : exportStatus);
-        renderSamples(state);
+        renderSamples(local ? state : null);
         updateButtons(state);
     }
 
@@ -444,10 +492,9 @@ public final class MainActivity extends Activity {
     }
 
     private void chooseReplay() {
-        File[] saved = CaptureService.savedCaptures(this);
-        File[] recordings = saved == null ? new File[0] : Arrays.stream(saved)
+        File[] recordings = Arrays.stream(contextCaptures())
                 .filter(file -> file.getName().endsWith(".mt07"))
-                .sorted(Comparator.comparing(File::getName).reversed()).toArray(File[]::new);
+                .toArray(File[]::new);
         if (recordings.length == 0) {
             pickReplayFile();
             return;
@@ -486,13 +533,12 @@ public final class MainActivity extends Activity {
         if (state == null || state.recording() || state.captureBusy() || exportBusy || exporting != null) {
             return;
         }
-        File[] captures = CaptureService.savedCaptures(this);
-        if (captures == null || captures.length == 0) {
+        File[] captures = contextCaptures();
+        if (captures.length == 0) {
             exportStatus = "No saved recordings found.";
             render();
             return;
         }
-        Arrays.sort(captures, Comparator.comparing(File::getName).reversed());
         if (captures.length == 1) {
             pickExport(captures[0]);
         } else {
@@ -501,6 +547,25 @@ public final class MainActivity extends Activity {
                     .setItems(names, (dialog, index) -> pickExport(captures[index]))
                     .setNegativeButton("Cancel", null).show();
         }
+    }
+
+    private File[] contextCaptures() {
+        File[] captures = CaptureService.savedCaptures(this);
+        if (captures == null) {
+            return new File[0];
+        }
+        return Arrays.stream(captures).filter(file -> {
+            String name = file.getName();
+            if (name.endsWith(CanCaptureFile.SUFFIX) || name.startsWith("mt07-bletest-")) {
+                return connectSource == BleLink.Source.BLETEST;
+            }
+            if (name.startsWith("mt07-simulator-")) {
+                return connectSource == BleLink.Source.SIMULATOR;
+            }
+            // Older sensor CSV files do not record which of the two test sources wrote them.
+            return name.endsWith(".mt07") ? connectSource == BleLink.Source.LEAN
+                    : connectSource != BleLink.Source.LEAN;
+        }).sorted(Comparator.comparing(File::getName).reversed()).toArray(File[]::new);
     }
 
     private void pickExport(File source) {
@@ -560,27 +625,37 @@ public final class MainActivity extends Activity {
 
     private void updateButtons(CaptureService.State state) {
         boolean linkActive = state != null && state.linkActive();
-        boolean recording = state != null && state.recording();
+        boolean local = state != null && state.source() == connectSource;
+        boolean anyRecording = state != null && state.recording();
+        boolean recording = local && anyRecording;
         boolean waiting = state == null || state.captureBusy();
-        connectionButton.setText(linkActive ? "Disconnect" : "Connect to MT07-LEAN");
-        connectionButton.setEnabled(linkActive || !waiting);
-        simulatorButton.setVisibility(linkActive ? View.GONE : View.VISIBLE);
-        simulatorButton.setEnabled(!waiting);
-        bletestButton.setVisibility(linkActive ? View.GONE : View.VISIBLE);
-        bletestButton.setEnabled(!waiting);
-        boolean leanSource = state == null || state.source() == BleLink.Source.LEAN;
+        connectionButton.setText(linkActive && local ? "Disconnect" : "Connect");
+        connectionButton.setEnabled(linkActive ? local : !waiting);
+        boolean leanSource = connectSource == BleLink.Source.LEAN;
+        boolean canContext = connectSource == BleLink.Source.BLETEST;
+        boolean simulator = connectSource == BleLink.Source.SIMULATOR;
         recordButton.setText(recording ? "Stop recording"
-                : leanSource ? "Record binary (.mt07)" : "Record CSV");
+                : simulator ? "Record telemetry CSV" : "Record telemetry (.mt07)");
+        dashboard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
         calibrationCard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
-        calibrationButton.setEnabled(state != null && state.canCalibrate());
-        if (state != null) {
+        calibrationButton.setEnabled(local && state.canCalibrate());
+        if (local) {
             calibrationStatus.setText(state.calibrationStatus());
         }
+        canToggle.setVisibility(canContext ? View.VISIBLE : View.GONE);
+        canToggle.setEnabled(!waiting && !anyRecording);
+        String canDetail = canContext && local ? state.canStatus() : "";
+        if (canContext && local && state.linkReady() && !state.canCaptureCan()) {
+            canDetail = "CAN requires CAN-enabled bletest firmware and a compatible BLE connection.";
+        }
+        canStatus.setText(canDetail);
+        canStatus.setVisibility(canDetail.isEmpty() ? View.GONE : View.VISIBLE);
         boolean canStart = !waiting && !exportBusy && exporting == null;
-        recordButton.setEnabled(recording || (canStart && state.canRecord()));
+        recordButton.setEnabled(recording || (local && canStart && state.canRecord()));
         markerButton.setEnabled(recording);
-        exportButton.setEnabled(!recording && canStart && state.savedCaptures());
-        replayButton.setEnabled(!recording && canStart);
+        exportButton.setEnabled(!anyRecording && canStart && state.savedCaptures());
+        replayButton.setVisibility(simulator ? View.GONE : View.VISIBLE);
+        replayButton.setEnabled(!anyRecording && canStart);
     }
 
     @Override protected void onStart() {

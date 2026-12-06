@@ -6,6 +6,10 @@
 #include "ble_telemetry.h"
 #include "telemetry_payload.h"
 
+#ifdef CONFIG_MT07_BLETEST_CAN
+#include "can_capture.h"
+#endif
+
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -56,6 +60,14 @@ static QueueHandle_t calibration_requests;
 #endif
 /** UUID of the GPS input for offline EKF replay. */
 static const ble_uuid128_t gps_replay_uuid = TELEMETRY_UUID(0x05);
+#ifdef CONFIG_MT07_BLETEST_CAN
+/** Notification-only CAN batches for the bletest recorder. */
+static const ble_uuid128_t can_uuid = TELEMETRY_UUID(0x07);
+/** GATT value handle for CAN batches. */
+static uint16_t can_value_handle;
+/** Queue CAN publishing behind the pending sensor notifications. */
+static struct ble_npl_event can_publish_event;
+#endif
 
 /** Single-item queue for the newest IMU sample. */
 static QueueHandle_t imu_queue;
@@ -136,6 +148,25 @@ static int access_calibration(uint16_t connection, uint16_t attribute,
 }
 #endif
 
+#ifdef CONFIG_MT07_BLETEST_CAN
+/**
+ * @brief Reject direct access to the notification-only CAN value.
+ * @param connection Connection handle supplied by NimBLE.
+ * @param attribute Value handle supplied by NimBLE.
+ * @param context Requested access operation.
+ * @param arg Unused callback argument.
+ * @return ATT permission error.
+ */
+static int access_can(uint16_t connection, uint16_t attribute,
+                      struct ble_gatt_access_ctxt *context, void *arg) {
+    (void)connection;
+    (void)attribute;
+    (void)arg;
+    return context->op == BLE_GATT_ACCESS_OP_READ_CHR ?
+           BLE_ATT_ERR_READ_NOT_PERMITTED : BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+}
+#endif
+
 /** Telemetry service definition with read and notify characteristics. */
 static const struct ble_gatt_svc_def services[] = {
     {
@@ -179,11 +210,30 @@ static const struct ble_gatt_svc_def services[] = {
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &gps_replay_value.handle,
             },
+#ifdef CONFIG_MT07_BLETEST_CAN
+            {
+                .uuid = &can_uuid.u,
+                .access_cb = access_can,
+                .flags = BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &can_value_handle,
+            },
+#endif
             {0},
         },
     },
     {0},
 };
+
+#ifdef CONFIG_MT07_BLETEST_CAN
+/**
+ * @brief Publish CAN frames after the sensor notification event.
+ * @param event Unused NimBLE host event.
+ */
+static void publish_can(struct ble_npl_event *event) {
+    (void)event;
+    can_capture_publish(can_value_handle);
+}
+#endif
 
 /**
  * @brief Publish new queue samples on the NimBLE host task.
@@ -230,6 +280,9 @@ static void publish_samples(struct ble_npl_event *event) {
         calibration_value.available = true;
         ble_gatts_chr_updated(calibration_value.handle);
     }
+#endif
+#ifdef CONFIG_MT07_BLETEST_CAN
+    ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &can_publish_event);
 #endif
 }
 
@@ -301,9 +354,21 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
         }
         break;
     case BLE_GAP_EVENT_DISCONNECT:
+#ifdef CONFIG_MT07_BLETEST_CAN
+        can_capture_subscribe(event->disconnect.conn.conn_handle, false);
+#endif
+        advertise();
+        break;
     case BLE_GAP_EVENT_ADV_COMPLETE:
         advertise();
         break;
+#ifdef CONFIG_MT07_BLETEST_CAN
+    case BLE_GAP_EVENT_SUBSCRIBE:
+        if (event->subscribe.attr_handle == can_value_handle) {
+            can_capture_subscribe(event->subscribe.conn_handle, event->subscribe.cur_notify);
+        }
+        break;
+#endif
     default:
         break;
     }
@@ -330,6 +395,9 @@ static void on_host_sync(void) {
  */
 static void on_host_reset(int reason) {
     esp_timer_stop(publish_timer);
+#ifdef CONFIG_MT07_BLETEST_CAN
+    can_capture_stop();
+#endif
     ESP_LOGW(TAG, "NimBLE host reset (%d)", reason);
 }
 
@@ -385,6 +453,12 @@ esp_err_t ble_telemetry_start(void) {
     if (err != ESP_OK) {
         return err;
     }
+#ifdef CONFIG_MT07_BLETEST_CAN
+    err = can_capture_init();
+    if (err != ESP_OK) {
+        return err;
+    }
+#endif
     ble_svc_gap_init();
     ble_svc_gatt_init();
 
@@ -395,6 +469,9 @@ esp_err_t ble_telemetry_start(void) {
     }
 
     ble_npl_event_init(&publish_event, publish_samples, NULL);
+#ifdef CONFIG_MT07_BLETEST_CAN
+    ble_npl_event_init(&can_publish_event, publish_can, NULL);
+#endif
     const esp_timer_create_args_t timer_config = {
         .callback = schedule_publish,
         .name = "ble_publish",

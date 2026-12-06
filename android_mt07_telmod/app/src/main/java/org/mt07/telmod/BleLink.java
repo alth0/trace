@@ -29,12 +29,16 @@ import java.util.UUID;
 @SuppressLint("MissingPermission")
 final class BleLink {
     enum Source {
-        LEAN("MT07-LEAN"), BLETEST("MT07-BLE"), SIMULATOR("the Windows simulator");
+        LEAN("Telemetry module", "MT07-LEAN"),
+        BLETEST("bletest", "MT07-BLE"),
+        SIMULATOR("Simulator", null);
 
         final String displayName;
+        final String advertisedName;
 
-        Source(String displayName) {
+        Source(String displayName, String advertisedName) {
             this.displayName = displayName;
+            this.advertisedName = advertisedName;
         }
     }
 
@@ -42,6 +46,8 @@ final class BleLink {
         void onState(String status, boolean active, boolean ready, boolean replayAvailable);
         void onPacket(Telemetry.Packet packet);
         void onCalibrationWrite(boolean accepted);
+        void onCanBatch(CanPacket.Batch batch);
+        void onCanSubscription(boolean enabled, boolean success);
     }
 
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
@@ -57,9 +63,16 @@ final class BleLink {
     private boolean readingCalibration;
     private BluetoothGattCharacteristic calibration;
     private boolean writingCalibration;
+    private BluetoothGattCharacteristic can;
+    private int mtu = 23;
+    private boolean waitingForMtu;
+    private boolean canRequested;
+    private boolean canSubscribed;
+    private Boolean canWriteTarget;
     private UUID serviceUuid;
     private Source source = Source.LEAN;
     private final Runnable timeout = () -> stop("Timed out. Check that " + source.displayName + " is nearby.");
+    private final Runnable canTimeout = () -> stop("CAN subscription timed out. Reconnect to bletest.");
 
     BleLink(Context context, Listener listener) {
         this.context = context.getApplicationContext();
@@ -82,7 +95,7 @@ final class BleLink {
                 @Override public void onScanResult(int callbackType, ScanResult result) {
                     if (result.getScanRecord() != null
                             && (source == Source.SIMULATOR
-                                || source.displayName.equals(result.getScanRecord().getDeviceName()))) {
+                                || source.advertisedName.equals(result.getScanRecord().getDeviceName()))) {
                         main.post(() -> {
                             if (scan == this) {
                                 connect(result.getDevice());
@@ -176,16 +189,44 @@ final class BleLink {
                         subscriptions.add(calibration);
                     }
                 }
-                subscribeNext();
+                if (source == Source.BLETEST) {
+                    can = service.getCharacteristic(CanPacket.CHARACTERISTIC);
+                }
+                waitingForMtu = can != null && mtu < CanPacket.MIN_MTU && gatt.requestMtu(247);
+                if (!waitingForMtu) {
+                    subscribeNext();
+                }
+            });
+        }
+
+        @Override public void onMtuChanged(BluetoothGatt gatt, int negotiated, int status) {
+            main.post(() -> {
+                if (gatt != link) {
+                    return;
+                }
+                if (status == BluetoothGatt.GATT_SUCCESS) {
+                    mtu = negotiated;
+                }
+                if (waitingForMtu) {
+                    waitingForMtu = false;
+                    subscribeNext();
+                }
             });
         }
 
         @Override public void onDescriptorWrite(BluetoothGatt gatt, BluetoothGattDescriptor descriptor,
                                                 int status) {
             main.post(() -> {
-                if (link != gatt || pendingDescriptor == null
-                        || !pendingDescriptor.getCharacteristic().getUuid().equals(
-                                descriptor.getCharacteristic().getUuid())) {
+                if (link != gatt) {
+                    return;
+                }
+                UUID uuid = descriptor.getCharacteristic().getUuid();
+                if (CanPacket.CHARACTERISTIC.equals(uuid)) {
+                    finishCanWrite(status == BluetoothGatt.GATT_SUCCESS);
+                    return;
+                }
+                if (pendingDescriptor == null
+                        || !pendingDescriptor.getCharacteristic().getUuid().equals(uuid)) {
                     return;
                 }
                 if (status == BluetoothGatt.GATT_SUCCESS) {
@@ -260,7 +301,13 @@ final class BleLink {
 
     private void deliver(UUID uuid, byte[] value) {
         try {
-            listener.onPacket(new Telemetry.Packet(uuid, value));
+            if (CanPacket.CHARACTERISTIC.equals(uuid)) {
+                if (canRequested) {
+                    listener.onCanBatch(CanPacket.decode(value));
+                }
+            } else {
+                listener.onPacket(new Telemetry.Packet(uuid, value));
+            }
         } catch (IllegalArgumentException error) {
             stop(error.getMessage());
         }
@@ -276,6 +323,68 @@ final class BleLink {
     boolean canCalibrate() {
         return link != null && calibration != null && pendingDescriptor == null
                 && !readingCalibration && !writingCalibration;
+    }
+
+    boolean canCaptureCan() {
+        return link != null && can != null && can.getDescriptor(CCCD) != null
+                && mtu >= CanPacket.MIN_MTU;
+    }
+
+    void setCanCapture(boolean enabled) {
+        canRequested = enabled;
+        syncCanSubscription();
+    }
+
+    private void syncCanSubscription() {
+        if (canWriteTarget != null || canRequested == canSubscribed) {
+            return;
+        }
+        boolean enable = canRequested;
+        canWriteTarget = enable;
+        boolean queued = false;
+        try {
+            if (canCaptureCan()) {
+                BluetoothGattDescriptor cccd = can.getDescriptor(CCCD);
+                byte[] value = enable ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                        : BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE;
+                // Keep routing callbacks until the remote disable write has completed.
+                queued = (!enable || link.setCharacteristicNotification(can, true))
+                        && writeDescriptor(cccd, value);
+            }
+        } catch (SecurityException ignored) {
+            // Report the failed subscription through the normal completion path.
+        }
+        if (queued) {
+            main.postDelayed(canTimeout, 5_000);
+        } else {
+            finishCanWrite(false);
+        }
+    }
+
+    private void finishCanWrite(boolean success) {
+        if (canWriteTarget == null) {
+            return;
+        }
+        main.removeCallbacks(canTimeout);
+        boolean enabled = canWriteTarget;
+        canWriteTarget = null;
+        if (success) {
+            canSubscribed = enabled;
+        } else if (enabled) {
+            canRequested = false;
+        } else {
+            stop("Could not stop CAN notifications. Reconnect to bletest.");
+            return;
+        }
+        if (!canSubscribed && link != null && can != null) {
+            try {
+                link.setCharacteristicNotification(can, false);
+            } catch (SecurityException ignored) {
+                // Nearby devices permission was revoked.
+            }
+        }
+        listener.onCanSubscription(enabled, success);
+        syncCanSubscription();
     }
 
     @SuppressWarnings("deprecation")
@@ -299,7 +408,6 @@ final class BleLink {
         return writingCalibration;
     }
 
-    @SuppressWarnings("deprecation")
     private void subscribeNext() {
         BluetoothGattCharacteristic characteristic = subscriptions.poll();
         if (characteristic == null) {
@@ -316,15 +424,17 @@ final class BleLink {
             return;
         }
         byte[] value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE;
-        boolean queued;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            queued = link.writeDescriptor(pendingDescriptor, value) == BluetoothStatusCodes.SUCCESS;
-        } else {
-            queued = pendingDescriptor.setValue(value) && link.writeDescriptor(pendingDescriptor);
-        }
-        if (!queued) {
+        if (!writeDescriptor(pendingDescriptor, value)) {
             stop("Could not start the BLE subscription.");
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean writeDescriptor(BluetoothGattDescriptor descriptor, byte[] value) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return link.writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS;
+        }
+        return descriptor.setValue(value) && link.writeDescriptor(descriptor);
     }
 
     private void cancelScan() {
@@ -346,12 +456,19 @@ final class BleLink {
 
     void close() {
         main.removeCallbacks(timeout);
+        main.removeCallbacks(canTimeout);
         cancelScan();
         subscriptions.clear();
         pendingDescriptor = null;
         calibration = null;
         readingCalibration = false;
         writingCalibration = false;
+        can = null;
+        mtu = 23;
+        waitingForMtu = false;
+        canRequested = false;
+        canSubscribed = false;
+        canWriteTarget = null;
         replayAvailable = false;
         BluetoothGatt current = link;
         link = null;

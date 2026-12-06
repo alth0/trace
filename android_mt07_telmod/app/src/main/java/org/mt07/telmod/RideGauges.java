@@ -22,10 +22,19 @@ final class RideGauges extends View {
     private final float density;
     private Telemetry.Position position;
     private Telemetry.Lean attitude;
+    private boolean leanAvailable = true;
 
     RideGauges(Context context) {
         super(context);
         density = getResources().getDisplayMetrics().density;
+    }
+
+    void setLeanAvailable(boolean available) {
+        leanAvailable = available;
+        if (!available) {
+            setContentDescription("Recorded GPS speed. This recording has no onboard lean estimate.");
+        }
+        invalidate();
     }
 
     void show(Telemetry.Position fix, Telemetry.Lean estimate) {
@@ -41,7 +50,7 @@ final class RideGauges extends View {
         position = fix;
         attitude = estimate;
         setContentDescription("GPS speed " + speedText() + " kilometers per hour. "
-                + (attitude == null ? "Waiting for lean estimate."
+                + (attitude == null ? (leanAvailable ? "Waiting for lean estimate." : "No recorded lean.")
                 : "Lean " + leanText() + " " + leanSide() + ". " + pitchText() + "."));
         invalidate();
     }
@@ -108,7 +117,7 @@ final class RideGauges extends View {
 
     private String aidingText() {
         if (attitude == null) {
-            return "Waiting for lean";
+            return leanAvailable ? "Waiting for lean" : "No recorded lean";
         }
         return switch (attitude.aiding()) {
             case 1 -> "Gyro only";

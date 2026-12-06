@@ -18,7 +18,7 @@ on the serial console.
 ## Android companion
 
 Flash this firmware, install [MT07 Telemetry for Android](https://github.com/alth0/mt07-esp32s3-telmod/tree/main/android_mt07_telmod),
-and tap **Connect to MT07-LEAN**. The dashboard shows GPS ground speed, live
+select **Telemetry module**, and tap **Connect**. The dashboard shows GPS ground speed, live
 lean and pitch, the filter's aiding mode, and a GPS trail. **Load OpenStreetMap**
 requests tiles for the area displayed on the map. GPS and recording use the
 board's BLE stream and work without internet access.
@@ -28,7 +28,7 @@ The app shows progress, the result, and the applied offsets. The adjustment
 lasts until the board restarts. A BLE client connected to MT07-LEAN can request
 the same stationary calibration as FUNC.
 
-Tap **Record binary (.mt07)** to save telemetry, **Mark event** to flag the next
+Tap **Record telemetry (.mt07)** to save telemetry, **Mark event** to flag the next
 100 ms, and **Export recording** to copy the file to your chosen folder. The
 recorder continues in the foreground service with the screen off. At 60 Hz
 for IMU and lean and 10 Hz for both GPS streams, a recording uses about 7.3 MB

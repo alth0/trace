@@ -1,1 +1,15 @@
 rsource "../../hwtest_mt07_telmod/main/Kconfig.projbuild"
+
+menu "BLE CAN capture"
+
+config MT07_BLETEST_CAN
+    bool "Offer listen-only CAN capture"
+    default y
+
+config MT07_BLETEST_CAN_BITRATE
+    int "CAN bitrate (bit/s)"
+    depends on MT07_BLETEST_CAN
+    range 25000 1000000
+    default 500000
+
+endmenu

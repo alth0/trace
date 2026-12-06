@@ -181,6 +181,10 @@ final class ReplayLog {
         return new Frame((Telemetry.Position) position.sampleAt(time), (Telemetry.Lean) lean.sampleAt(time));
     }
 
+    boolean hasLean() {
+        return lean.size != 0;
+    }
+
     private List<Integer> markerEvents(List<Integer> samples, List<Integer> unmarked) {
         Collections.sort(samples);
         Collections.sort(unmarked);

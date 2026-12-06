@@ -292,6 +292,7 @@ public final class ReplayActivity extends Activity {
         slider.setMax(Math.max(1, log.durationMs));
         slider.setEnabled(log.durationMs > 0);
         slider.setKeyProgressIncrement(1_000);
+        gauges.setLeanAvailable(log.hasLean());
         map.setReplayRoute(log.route);
         boolean hasMarks = !log.markerTimes.isEmpty();
         markers.setVisibility(hasMarks ? View.VISIBLE : View.GONE);
