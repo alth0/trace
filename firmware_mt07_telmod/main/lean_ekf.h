@@ -34,7 +34,9 @@ typedef struct {
     float covariance[4][4]; /**< State covariance in the same order as state. */
     uint32_t imu_ms; /**< Previous IMU timestamp in device uptime milliseconds. */
     uint32_t quiet_ms; /**< Accumulated quiet time before initialization. */
+    uint32_t dynamic_hold_until_ms; /**< Uptime deadline for suppressing GPS aiding. */
     bool initialized; /**< True if attitude and biases are initialized. */
+    bool dynamic_hold_active; /**< True when a hold deadline is pending, including at rollover. */
 
     uint32_t gps_ms; /**< Latest accepted GPS receive time in device uptime milliseconds. */
     uint32_t gps_epoch_ms; /**< Latest accepted GPS time of week in milliseconds. */

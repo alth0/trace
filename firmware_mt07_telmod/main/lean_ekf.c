@@ -28,6 +28,10 @@
  * @brief GPS week length in milliseconds for navigation epoch rollover.
  */
 #define GPS_WEEK_MS 604800000UL
+/** @brief Absolute Euler roll rate above which GPS aiding is suspended, in rad/s. */
+#define DYNAMIC_ROLL_RATE_RAD_S 0.14f
+/** @brief Time to wait after a rapid roll for the GPS acceleration to catch up. */
+#define DYNAMIC_HOLD_MS 650u
 
 /**
  * @brief Indices of the four filter states.
@@ -102,14 +106,16 @@ void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
  * @param[in,out] filter Filter state and covariance.
  * @param[in] gyro Body angular rates in radians per second.
  * @param[in] dt Time since the last IMU sample in seconds.
+ * @return Bias-corrected Euler roll rate in radians per second.
  */
-static void predict(lean_ekf_t *filter, const float gyro[3], float dt) {
+static float predict(lean_ekf_t *filter, const float gyro[3], float dt) {
     float *state = filter->state;
     const float sr = sinf(state[ROLL]);
     const float cr = cosf(state[ROLL]);
     const float tangent = tanf(state[PITCH]);
     const float q = gyro[1] - state[BIAS_Y];
     const float yaw_term = sr * q + cr * gyro[2];
+    const float roll_rate = gyro[0] - state[BIAS_X] + tangent * yaw_term;
     const float pitch_rate = cr * q - sr * gyro[2];
 
     // Jacobian of the roll and pitch Euler-rate equations.
@@ -120,8 +126,7 @@ static void predict(lean_ekf_t *filter, const float gyro[3], float dt) {
         {0.0f, 0.0f, 1.0f, 0.0f},
         {0.0f, 0.0f, 0.0f, 1.0f},
     };
-    state[ROLL] = remainderf(state[ROLL] + dt * (gyro[0] - state[BIAS_X] + tangent * yaw_term),
-                             2.0f * PI_RAD);
+    state[ROLL] = remainderf(state[ROLL] + dt * roll_rate, 2.0f * PI_RAD);
     state[PITCH] += dt * pitch_rate;
 
     const float noise[STATE_COUNT] = {0.0012f, 0.0012f, 0.00002f, 0.00002f};
@@ -143,6 +148,7 @@ static void predict(lean_ekf_t *filter, const float gyro[3], float dt) {
             filter->covariance[j][i] = value;
         }
     }
+    return roll_rate;
 }
 
 /**
@@ -226,13 +232,20 @@ static bool initialize(lean_ekf_t *filter, const float accel[3], const float gyr
     return true;
 }
 
+/** @brief Require a fresh quiet interval and discard any pending dynamic hold. */
+static void reset_attitude(lean_ekf_t *filter) {
+    filter->initialized = false;
+    filter->quiet_ms = 0;
+    filter->dynamic_hold_until_ms = 0;
+    filter->dynamic_hold_active = false;
+}
+
 bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float accel[3],
                      const float gyro[3], lean_estimate_t *estimate) {
     uint32_t dt_ms = timestamp_ms - filter->imu_ms;
     filter->imu_ms = timestamp_ms;
     if (dt_ms > 100) {
-        filter->initialized = false;
-        filter->quiet_ms = 0;
+        reset_attitude(filter);
         dt_ms = 0;
     }
 
@@ -247,9 +260,18 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
         }
         aiding = LEAN_GRAVITY_AIDED;
     } else if (dt_ms != 0) {
-        predict(filter, gyro, dt_ms * 0.001f);
+        const float roll_rate = predict(filter, gyro, dt_ms * 0.001f);
+        if (fabsf(roll_rate) > DYNAMIC_ROLL_RATE_RAD_S) {
+            filter->dynamic_hold_until_ms = timestamp_ms + DYNAMIC_HOLD_MS;
+            filter->dynamic_hold_active = true;
+        }
+        filter->dynamic_hold_active = filter->dynamic_hold_active &&
+            (int32_t)(filter->dynamic_hold_until_ms - timestamp_ms) > 0;
 
-        const bool gps_aided = gps_recent && filter->acceleration_valid;
+        // After a rapid roll, the differentiated and smoothed GPS velocity can still
+        // describe the previous turn. Keep a quiet gravity correction available.
+        const bool gps_aided = !filter->dynamic_hold_active && gps_recent &&
+                               filter->acceleration_valid;
         const float forward = gps_aided ? filter->forward_m_s2 : 0.0f;
         const float right = gps_aided ? filter->right_m_s2 : 0.0f;
         const float expected_norm = sqrtf(forward * forward + right * right +
@@ -266,8 +288,7 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
 
     if (!isfinite(filter->state[ROLL]) || !isfinite(filter->state[PITCH]) ||
         fabsf(filter->state[PITCH]) > MAX_PITCH_RAD) {
-        filter->initialized = false;
-        filter->quiet_ms = 0;
+        reset_attitude(filter);
         return false;
     }
 

@@ -139,6 +139,14 @@ acceleration to zero. GPS aiding requires the measured accelerometer
 magnitude to be within 2.5 m/s² of the predicted magnitude
 `sqrt(forward² + right² + g²)`.
 
+The filter suppresses GPS-aided correction whenever the absolute
+bias-corrected Euler roll rate exceeds 0.14 rad/s (about 8°/s) and for
+650 ms after the last such sample. The hold lets differentiated and
+smoothed GPS acceleration catch up after the roll rate drops at the apex.
+On gyro-only samples, prediction advances the attitude and covariance
+while keeping the bias estimates fixed. Quiet samples remain eligible for
+gravity correction during the hold.
+
 ## Initialization and reporting
 
 Initialization requires 500 ms of consecutive quiet IMU samples. Quiet
