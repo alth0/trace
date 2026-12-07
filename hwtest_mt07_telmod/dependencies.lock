@@ -47,6 +47,6 @@ dependencies:
     version: 6.1.1
 direct_dependencies:
 - espressif2022/bmi270
-manifest_hash: 0e0e641929539fc9c6ce6bfd5e7a9a8e50676afb6f677b1c8f1972b601052266
+manifest_hash: f6db5f707e72f0960949928fca71e2a98790c8c89ac89a3a76b9f8150b75d12c
 target: esp32s3
 version: 3.0.0

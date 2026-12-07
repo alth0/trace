@@ -1,4 +1,6 @@
-rsource "../../hwtest_mt07_telmod/main/Kconfig.projbuild"
+config MT07_GPS_PERSISTENT_PROFILE
+    bool
+    default y
 
 config MT07_LEAN_FUSION
     bool

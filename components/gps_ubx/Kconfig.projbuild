@@ -15,9 +15,13 @@ config HWTEST_GPS_UART_PINS_SWAPPED
 
 endchoice
 
+config MT07_GPS_PERSISTENT_PROFILE
+    bool
+
 config HWTEST_GPS_UART_BAUD
-    int "GPS UART baud rate"
+    int "GPS UART baud rate" if !MT07_GPS_PERSISTENT_PROFILE
     range 4800 921600
+    default 230400 if MT07_GPS_PERSISTENT_PROFILE
     default 115200
     help
         Set this to the receiver's current UART baud rate. The hardware

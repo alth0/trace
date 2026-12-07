@@ -29,17 +29,24 @@ flowchart LR
 
 | Stage | Implementation |
 | --- | --- |
-| BMI270 start and digital filtering | `initialize_imu()` runs component re-trimming (CRT) before streaming. Both sensors run at 100 Hz ODR. The accelerometer uses `BMI2_ACC_NORMAL_AVG4` at ±4 g and the gyro uses `BMI2_GYR_OSR4_MODE` at ±1000 °/s. The driver uses SPI2, mode 0, at 1 MHz and polls for both data-ready flags. [BMI270 driver](../hwtest_mt07_telmod/main/bmi270_imu.c) |
+| BMI270 start and digital filtering | `initialize_imu()` runs component re-trimming (CRT) before streaming. Both sensors run at 100 Hz ODR. The accelerometer uses `BMI2_ACC_NORMAL_AVG4` at ±4 g and the gyro uses `BMI2_GYR_OSR4_MODE` at ±1000 °/s. The driver uses SPI2, mode 0, at 1 MHz and polls for both data-ready flags. [BMI270 driver](../components/bmi270_imu/bmi270_imu.c) |
 | Mounting correction | `restore_mount()` loads roll and pitch from ESP32 NVS at startup, with configured defaults as fallback. `lean_imu_to_body()` scales the raw counts and applies the same sensor-to-motorcycle rotation to acceleration and angular rate. [Main task](../firmware_mt07_telmod/main/main.c) · [Frame transform](../firmware_mt07_telmod/main/lean_imu_frame.h) |
-| GPS input | `gps_stream_samples()` requests periodic `UBX-NAV-PVT` with a 92-byte payload over UART1, with a 100 ms measurement period, one navigation solution per measurement and NMEA output disabled on that port. The `UBX-CFG-VALSET` request targets receiver RAM. The driver checks the UBX checksum and timestamps reception in device uptime. It also exposes the receiver's GPS time of week. [UBX driver](../hwtest_mt07_telmod/main/gps_ubx.c) |
+| GPS input | `gps_stream_samples()` requests periodic `UBX-NAV-PVT` with a 92-byte payload over UART1, with a 100 ms measurement period, one navigation solution per measurement and NMEA output disabled on that port. The telemetry firmware probes 230400, 38400, 115200 and 9600 baud, then verifies communication at 230400. It requests the Automotive model and both NAV-PVT and NAV-SAT at 10 Hz with an acknowledged `UBX-CFG-VALSET` to receiver RAM and battery-backed RAM (BBR). NAV-SAT frames are checksum-checked and skipped by the application. The driver checks the UBX checksum and timestamps reception in device uptime. It also exposes the receiver's GPS time of week. [UBX driver](../components/gps_ubx/gps_ubx.c) |
 | Task handoff | `on_gps()` overwrites a one-entry GPS queue. `on_imu()` consumes a pending GPS sample, supplies its north/east velocity to `lean_ekf_gps()`, updates mounting calibration, then calls `lean_ekf_update()`. This task owns the filter state. [Main task](../firmware_mt07_telmod/main/main.c) |
-| BLE publication | NimBLE hosts the GATT service. An ESP timer schedules publish work on the host. A 16,667 µs tick makes IMU and lean notifications nominally 60 Hz. GPS position and replay data arrive at up to 10 Hz. The service publishes the latest queued sensor sample, so BLE records can miss updates used by the live filter. [NimBLE service](../bletest_mt07_telmod/main/ble_telemetry.c) · [Packet reference](BLE-Telemetry.md) |
+| BLE publication | NimBLE hosts the GATT service. An ESP timer schedules publish work on the host. A 16,667 µs tick makes IMU and lean notifications nominally 60 Hz. GPS position and replay data arrive at up to 10 Hz. The service publishes the latest queued sensor sample, so BLE records can miss updates used by the live filter. [NimBLE service](../components/ble_telemetry/ble_telemetry.c) · [Packet reference](BLE-Telemetry.md) |
 
 The EKF applies a separate correction-only acceleration average when vibration warrants it. See [Sensor fusion and EKF](02-Sensor-Fusion-and-EKF.md#accelerometer-correction). For CRT and NVS behavior, see [Hardware mounting and calibration](03-Hardware-Mounting-and-Calibration.md).
 
 ## Application boundaries
 
-Each ESP-IDF directory builds a separate image for the same board. The hardware test owns the shared sensor drivers. The BLE sensor test and telemetry firmware both compile those drivers and share the NimBLE service and packet encoders. [Firmware build](../firmware_mt07_telmod/main/CMakeLists.txt) · [BLE test build](../bletest_mt07_telmod/main/CMakeLists.txt)
+Each ESP-IDF project builds a separate image. Its top-level CMake file registers the repository's `components/` directory through `EXTRA_COMPONENT_DIRS`. The app's `main` component declares what it uses with `PRIV_REQUIRES`.
+
+| Component | Responsibility |
+| --- | --- |
+| `bmi270_imu` | SPI wiring, Bosch BMI270 dependency, CRT and raw motion sampling. [Component](../components/bmi270_imu) |
+| `gps_ubx` | UART pin selection, UBX boot and receive logic, and shared GPS Kconfig options. [Component](../components/gps_ubx) |
+| `ble_telemetry` | NimBLE service and packet encoders. Bletest supplies callbacks for its optional CAN characteristic. [Component](../components/ble_telemetry) |
+| `can_twai` | Board GPIO assignments and TWAI node creation. Each app sets the mode, bitrate and queues and handles its own traffic. [Component](../components/can_twai) |
 
 | Image or host | Data path |
 | --- | --- |

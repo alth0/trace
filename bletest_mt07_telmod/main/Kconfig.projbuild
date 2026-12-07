@@ -1,5 +1,3 @@
-rsource "../../hwtest_mt07_telmod/main/Kconfig.projbuild"
-
 menu "BLE CAN capture"
 
 config MT07_BLETEST_CAN

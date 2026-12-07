@@ -10,14 +10,24 @@
 #include "gps_ubx.h"
 #include "sdkconfig.h"
 
+/** Application callbacks for the optional CAN notification characteristic. */
+typedef struct {
+    esp_err_t (*init)(void);                            /**< Prepare capture before GATT starts. */
+    void (*subscribe)(uint16_t connection, bool enabled); /**< Handle subscription changes. */
+    void (*stop)(void);                                 /**< Stop capture on host reset. */
+    void (*publish)(uint16_t value_handle);             /**< Publish from the NimBLE host task. */
+} ble_telemetry_can_hooks_t;
+
 /**
  * @brief Register the GATT service and start the NimBLE host task.
  *
  * Call once after NVS initialization and before starting the sensor tasks.
  *
+ * @param can_hooks Capture callbacks when CAN telemetry is enabled, or NULL
+ *                  when it is disabled. The service copies the callbacks.
  * @return ESP_OK on success or an ESP-IDF error on initialization failure.
  */
-esp_err_t ble_telemetry_start(void);
+esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks);
 
 /**
  * @brief Replace the pending IMU sample with a newer one.

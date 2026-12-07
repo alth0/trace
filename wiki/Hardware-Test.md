@@ -20,10 +20,10 @@ python -m pip install pyserial matplotlib
 python tools/plot_bmi270.py --port COM5
 ```
 
-[IMU driver](../hwtest_mt07_telmod/main/bmi270_imu.c) · [Serial plotter](../hwtest_mt07_telmod/tools/plot_bmi270.py)
+[IMU driver](../components/bmi270_imu/bmi270_imu.c) · [Serial plotter](../hwtest_mt07_telmod/tools/plot_bmi270.py)
 
 ## GPS test
 
 Use **MT-07 hardware tests** in `idf.py menuconfig` to select the UART1 pin order and baud rate. Defaults are GPIO17 TX, GPIO18 RX and 115200 baud. TX and RX refer to the ESP32-S3.
 
-The polled test enables UBX output in receiver RAM and sends a `UBX-NAV-PVT` poll about once per second. It parses checksum-valid NAV-PVT responses. A no-fix response confirms communication. A valid position adds coordinates, mean sea level altitude and ground speed. If no valid NAV-PVT arrives for five seconds, the driver logs a warning and resends its configuration. Use bletest or the telemetry firmware for periodic 10 Hz output. [GPS driver](../hwtest_mt07_telmod/main/gps_ubx.c) · [BLE test](BLE-Telemetry.md#connect-to-the-ble-test)
+The polled test enables UBX output in receiver RAM and sends a `UBX-NAV-PVT` poll about once per second. It parses checksum-valid NAV-PVT responses. A no-fix response confirms communication. A valid position adds coordinates, mean sea level altitude and ground speed. If no valid NAV-PVT arrives for five seconds, the driver logs a warning and resends its configuration. Use bletest or the telemetry firmware for periodic 10 Hz output. [GPS driver](../components/gps_ubx/gps_ubx.c) · [BLE test](BLE-Telemetry.md#connect-to-the-ble-test)

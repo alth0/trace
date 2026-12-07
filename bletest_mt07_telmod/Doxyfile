@@ -4,8 +4,9 @@ PROJECT_NAME           = "MT-07 BLE Sensor Test"
 PROJECT_BRIEF          = "BMI270 and GPS telemetry over NimBLE"
 OUTPUT_DIRECTORY       = doc
 
-INPUT                  = README.md main
+INPUT                  = README.md main ../components/bmi270_imu ../components/gps_ubx ../components/ble_telemetry ../components/can_twai
 FILE_PATTERNS          = *.c *.h *.md
+RECURSIVE              = YES
 USE_MDFILE_AS_MAINPAGE = README.md
 OPTIMIZE_OUTPUT_FOR_C  = YES
 EXTRACT_STATIC         = YES

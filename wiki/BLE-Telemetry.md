@@ -1,6 +1,6 @@
 # BLE telemetry
 
-The BLE sensor test advertises as **MT07-BLE**. The telemetry firmware advertises as **MT07-LEAN** and adds roll, pitch and calibration. Both use a shared NimBLE GATT implementation with one concurrent connection. The characteristics are accessible to nearby unpaired clients. [GATT implementation](../bletest_mt07_telmod/main/ble_telemetry.c)
+The BLE sensor test advertises as **MT07-BLE**. The telemetry firmware advertises as **MT07-LEAN** and adds roll, pitch and calibration. Both use a shared NimBLE GATT implementation with one concurrent connection. The characteristics are accessible to nearby unpaired clients. [GATT implementation](../components/ble_telemetry/ble_telemetry.c)
 
 ## Connect to the BLE test
 
@@ -35,7 +35,7 @@ All multi-byte fields are little-endian. The fixed-size telemetry packets below 
 | `0005` | `<IIiiI` | GPS time of week (ms, bits 0–30) with position validity (bit 31), north/east velocity (mm/s), receiver speed accuracy (mm/s). |
 | `0006` | `<IhhhB` | Applied roll and pitch and configured yaw (signed centidegrees), calibration state. |
 
-Invalid GPS position packets zero the position, altitude and speed fields. Fix type, satellite count and GPS replay metadata remain available. Calibration states are 0 idle, 1 collecting, 2 applied and reinitializing, 3 complete and 4 rejected. Uninitialized lean output carries zero angles and aiding code 0. [Aiding codes](02-Sensor-Fusion-and-EKF.md#aiding-codes) · [Sensor serializers](../bletest_mt07_telmod/main/telemetry_payload.c) · [Mounting calibration](03-Hardware-Mounting-and-Calibration.md)
+Invalid GPS position packets zero the position, altitude and speed fields. Fix type, satellite count and GPS replay metadata remain available. Calibration states are 0 idle, 1 collecting, 2 applied and reinitializing, 3 complete and 4 rejected. Uninitialized lean output carries zero angles and aiding code 0. [Aiding codes](02-Sensor-Fusion-and-EKF.md#aiding-codes) · [Sensor serializers](../components/ble_telemetry/telemetry_payload.c) · [Mounting calibration](03-Hardware-Mounting-and-Calibration.md)
 
 ### CAN notification
 

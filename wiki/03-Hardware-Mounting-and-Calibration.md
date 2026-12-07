@@ -14,7 +14,7 @@ The mounting tare establishes the relationship between the BMI270 and the motorc
 
 In `hwtest_mt07_telmod`, CRT runs whenever the IMU streaming test starts. In `bletest_mt07_telmod` and `firmware_mt07_telmod`, it runs when the IMU task initializes its stream at boot. The initial SPI chip-ID test is a separate check.
 
-`initialize_imu()` calls `bmi270_init()`, disables advanced power saving, enables gyro gain compensation and runs `bmi2_do_crt()` before enabling sampled output. The code restores the previous power-saving setting on success. CRT is synchronous in the IMU stream's initialization context. The new gain applies from volatile BMI270 registers until sensor reset. This path issues no sensor NVM write. On failure it logs the Bosch result code and calls `bmi270_init()` again to reload the sensor's stored configuration and trim. Check the log for **BMI270 gyro retrim complete** before exercising the IMU. [Shared BMI270 driver](../hwtest_mt07_telmod/main/bmi270_imu.c)
+`initialize_imu()` calls `bmi270_init()`, disables advanced power saving, enables gyro gain compensation and runs `bmi2_do_crt()` before enabling sampled output. The code restores the previous power-saving setting on success. CRT is synchronous in the IMU stream's initialization context. The new gain applies from volatile BMI270 registers until sensor reset. This path issues no sensor NVM write. On failure it logs the Bosch result code and calls `bmi270_init()` again to reload the sensor's stored configuration and trim. Check the log for **BMI270 gyro retrim complete** before exercising the IMU. [Shared BMI270 driver](../components/bmi270_imu/bmi270_imu.c)
 
 ## Perform and verify mounting tare
 

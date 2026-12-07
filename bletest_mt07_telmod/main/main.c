@@ -5,6 +5,10 @@
 
 #include "ble_telemetry.h"
 
+#ifdef CONFIG_MT07_BLETEST_CAN
+#include "can_capture.h"
+#endif
+
 #include "esp_err.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -42,7 +46,17 @@ static void run_gps(void *arg) {
 /** @brief Initialize NVS and NimBLE before starting the sensor tasks. */
 void app_main(void) {
     ESP_ERROR_CHECK(nvs_flash_init());
-    ESP_ERROR_CHECK(ble_telemetry_start());
+#ifdef CONFIG_MT07_BLETEST_CAN
+    const ble_telemetry_can_hooks_t can_hooks = {
+        .init = can_capture_init,
+        .subscribe = can_capture_subscribe,
+        .stop = can_capture_stop,
+        .publish = can_capture_publish,
+    };
+    ESP_ERROR_CHECK(ble_telemetry_start(&can_hooks));
+#else
+    ESP_ERROR_CHECK(ble_telemetry_start(NULL));
+#endif
 
     if (xTaskCreate(run_imu, "ble_imu", 4096, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the IMU task");

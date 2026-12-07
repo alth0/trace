@@ -8,7 +8,7 @@ Use the KiCad project for net names, connector numbering and footprint orientati
 | Power | The J1 USB-C and J2 vehicle paths feed the diode-OR circuit. J3 links `MT_12V` at J2 to `MT_12V_IN` on the power sheet. The vehicle path includes a polyfuse, TVS and TPS54302 buck. The `VCC_5V` rail feeds the AP2112K-3.3 for `3V3_ESP` and the TPS7A2033 for `3V3_IMU`. [Power schematic](../kicad_mt07_telmod/main_input_with_oring_and_buckconv.kicad_sch) |
 | IMU | BMI270 with SPI and a separate 3.3 V rail. The board routes INT1, and the driver polls status over SPI. [IMU schematic](../kicad_mt07_telmod/imu.kicad_sch) |
 | CAN | SN65HVD230 plus PESD1CAN protection, switchable 120 Ω termination and a transmit-enable jumper. [CAN schematic](../kicad_mt07_telmod/can_transceiver.kicad_sch) |
-| GPS | External FOXEER M10Q-250 on GPS1, with `VCC_5V`, ground and logic-level UART. [UART driver](../hwtest_mt07_telmod/main/gps_ubx.c) |
+| GPS | External FOXEER M10Q-250 on GPS1, with `VCC_5V`, ground and logic-level UART. [UART driver](../components/gps_ubx/gps_ubx.c) |
 
 ## Connectors
 
@@ -34,7 +34,7 @@ Directions are relative to the ESP32-S3.
 | STAT, active high | 21 |
 | BOOT, active low | 0 |
 
-RESET pulls `CHIP_PU` low. The three sensor applications share UART1 configuration under **MT-07 hardware tests**. Default baud is 115200 with 8N1. The swapped setting selects GPIO18 TX and GPIO17 RX. Set the ESP32 UART to the receiver's current baud rate. [GPS Kconfig](../hwtest_mt07_telmod/main/Kconfig.projbuild) · [GPS bench check](Hardware-Test.md#gps-test)
+RESET pulls `CHIP_PU` low. The three sensor applications share UART1 pin selection and use 8N1. The swapped setting selects GPIO18 TX and GPIO17 RX. The telemetry firmware probes and configures 230400 baud. In hwtest and bletest, set the ESP32 UART to the receiver's current baud rate under **MT-07 hardware tests** (default 115200). Select 230400 there if the receiver retained the telemetry profile. [GPS Kconfig](../components/gps_ubx/Kconfig.projbuild) · [GPS bench check](Hardware-Test.md#gps-test)
 
 ## CAN jumpers
 

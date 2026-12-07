@@ -6,11 +6,11 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "can_twai.h"
 #include "transport.h"
 #include "esp_err.h"
 #include "esp_timer.h"
 #include "esp_twai.h"
-#include "esp_twai_onchip.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -301,12 +301,6 @@ void app_main(void)
     ESP_ERROR_CHECK(samples ? ESP_OK : ESP_ERR_NO_MEM);
 
     const twai_onchip_node_config_t can = {
-        .io_cfg = {
-            .tx = GPIO_NUM_4,
-            .rx = GPIO_NUM_5,
-            .quanta_clk_out = GPIO_NUM_NC,
-            .bus_off_indicator = GPIO_NUM_NC,
-        },
         .bit_timing = {.bitrate = CONFIG_GVRET_CAN_BITRATE},
         .tx_queue_depth = 1,
         .fail_retry_cnt = 0,
@@ -318,7 +312,7 @@ void app_main(void)
         },
     };
     const twai_event_callbacks_t callbacks = {.on_rx_done = receive_can};
-    ESP_ERROR_CHECK(twai_new_node_onchip(&can, &can_node));
+    ESP_ERROR_CHECK(can_twai_new_node(can, &can_node));
     ESP_ERROR_CHECK(twai_node_register_event_callbacks(can_node, &callbacks, samples));
     ESP_ERROR_CHECK(twai_node_enable(can_node));
 

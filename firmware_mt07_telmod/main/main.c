@@ -254,7 +254,7 @@ void app_main(void) {
     restore_mount();
     fusion_gps = xQueueCreate(1, sizeof(gps_sample_t));
     ESP_ERROR_CHECK(fusion_gps ? ESP_OK : ESP_ERR_NO_MEM);
-    ESP_ERROR_CHECK(ble_telemetry_start());
+    ESP_ERROR_CHECK(ble_telemetry_start(NULL));
     report_calibration(0, BLE_CALIBRATION_IDLE);
 
     if (xTaskCreate(run_imu, "lean_imu", 4096, NULL, 5, NULL) != pdPASS) {

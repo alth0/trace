@@ -5,37 +5,20 @@
 
 #include "esp_log.h"
 #include "esp_err.h"
-#include "driver/gpio.h"
 #include "esp_twai.h"
-#include "esp_twai_onchip.h"
 
 #include "can_transceiver_test.h"
+#include "can_twai.h"
 
 /** Logging tag for CAN self-test messages. */
 static const char *TAG = "CAN_TEST";
-
-/** @name TWAI GPIO assignments
- * Board pins used by the self-test node.
- * @{
- */
-/** GPIO number connected to CAN TX. */
-#define CAN_TX_GPIO GPIO_NUM_4
-/** GPIO number connected to CAN RX. */
-#define CAN_RX_GPIO GPIO_NUM_5
-/** @} */
 
 esp_err_t can_transceiver_self_test(void) {
     ESP_LOGI(TAG, "--- Initializing TWAI (CAN) for SN65HVD230 ---");
 
     twai_node_handle_t node_hdl = NULL;
 
-    twai_onchip_node_config_t node_config = {
-        .io_cfg = {
-            .tx = CAN_TX_GPIO,
-            .rx = CAN_RX_GPIO,
-            .quanta_clk_out = GPIO_NUM_NC,
-            .bus_off_indicator = GPIO_NUM_NC,
-        },
+    const twai_onchip_node_config_t node_config = {
         .bit_timing = {
             .bitrate = 500000, // 500 kbps
         },
@@ -47,7 +30,7 @@ esp_err_t can_transceiver_self_test(void) {
         },
     };
 
-    esp_err_t ret = twai_new_node_onchip(&node_config, &node_hdl);
+    esp_err_t ret = can_twai_new_node(node_config, &node_hdl);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "TWAI node creation failed: %s", esp_err_to_name(ret));
         return ret;

@@ -4,8 +4,9 @@ PROJECT_NAME           = "MT-07 GVRET Bridge"
 PROJECT_BRIEF          = "Classic CAN capture over USB serial or Wi-Fi TCP"
 OUTPUT_DIRECTORY       = doc
 
-INPUT                  = README.md main
+INPUT                  = README.md main ../components/can_twai
 FILE_PATTERNS          = *.c *.h *.md
+RECURSIVE              = YES
 USE_MDFILE_AS_MAINPAGE = README.md
 OPTIMIZE_OUTPUT_FOR_C  = YES
 EXTRACT_STATIC         = YES

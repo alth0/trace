@@ -3,13 +3,13 @@
  * @brief Queue Classic CAN frames with hardware in listen-only mode and batch them for BLE.
  */
 #include "can_capture.h"
+#include "can_twai.h"
 
 #include <string.h>
 
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_twai.h"
-#include "esp_twai_onchip.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "host/ble_hs.h"
@@ -85,8 +85,6 @@ static bool receive_frame(twai_node_handle_t handle, const twai_rx_done_event_da
 
 esp_err_t can_capture_init(void) {
     const twai_onchip_node_config_t config = {
-        .io_cfg = {.tx = GPIO_NUM_4, .rx = GPIO_NUM_5, .quanta_clk_out = GPIO_NUM_NC,
-                   .bus_off_indicator = GPIO_NUM_NC},
         .bit_timing = {.bitrate = CONFIG_MT07_BLETEST_CAN_BITRATE},
         .tx_queue_depth = 1,
         .fail_retry_cnt = 0,
@@ -97,7 +95,7 @@ esp_err_t can_capture_init(void) {
     if (samples == NULL) {
         return ESP_ERR_NO_MEM;
     }
-    esp_err_t err = twai_new_node_onchip(&config, &node);
+    esp_err_t err = can_twai_new_node(config, &node);
     if (err == ESP_OK) {
         err = twai_node_register_event_callbacks(node, &callbacks, NULL);
     }

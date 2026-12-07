@@ -11,7 +11,7 @@ Start on a bench with USB-C power and the motorcycle harness disconnected. The f
 | `bletest_mt07_telmod` | Raw IMU/GPS and optional listen-only CAN over BLE. [BLE telemetry](BLE-Telemetry.md) |
 | `firmware_mt07_telmod` | Live roll and pitch, mounting tare and BLE. [Telemetry firmware](Telemetry-Firmware.md) |
 
-Keep the sibling projects together. The two BLE builds use sources from the hardware-test directory, and the telemetry build also uses the bletest GATT sources. [System architecture](01-System-Architecture.md#application-boundaries)
+Build from a checkout that includes the root `components/` directory. Each application declares its own dependencies on those shared ESP-IDF components. [System architecture](01-System-Architecture.md#application-boundaries)
 
 ## Build and flash
 

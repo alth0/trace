@@ -1,6 +1,6 @@
 # MT-07 telemetry firmware
 
-This ESP-IDF project runs the four-state roll/pitch EKF and advertises as **MT07-LEAN** over BLE. It builds with the shared BMI270, UBX and NimBLE sources in the sibling projects. [System architecture](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/01-System-Architecture.md) · [Firmware setup](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/Telemetry-Firmware.md)
+This ESP-IDF project runs the four-state roll/pitch EKF and advertises as **MT07-LEAN** over BLE. It builds with the shared BMI270, UBX and NimBLE ESP-IDF components under the repository root. [System architecture](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/01-System-Architecture.md) · [Firmware setup](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/Telemetry-Firmware.md)
 
 Flash the board, attach the external antenna and keep the motorcycle upright and still through BMI270 retrim and EKF initialization. Press and release **FUNC** to start a mounting tare. The firmware saves roll and pitch to ESP32 NVS and restores them on boot. Configure yaw under **MT-07 IMU mounting**. [Mounting and calibration](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/03-Hardware-Mounting-and-Calibration.md)
 

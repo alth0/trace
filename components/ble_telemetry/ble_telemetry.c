@@ -6,10 +6,6 @@
 #include "ble_telemetry.h"
 #include "telemetry_payload.h"
 
-#ifdef CONFIG_MT07_BLETEST_CAN
-#include "can_capture.h"
-#endif
-
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -67,6 +63,8 @@ static const ble_uuid128_t can_uuid = TELEMETRY_UUID(0x07);
 static uint16_t can_value_handle;
 /** Queue CAN publishing behind the pending sensor notifications. */
 static struct ble_npl_event can_publish_event;
+/** Capture operations supplied by the application at startup. */
+static ble_telemetry_can_hooks_t can_capture;
 #endif
 
 /** Single-item queue for the newest IMU sample. */
@@ -231,7 +229,7 @@ static const struct ble_gatt_svc_def services[] = {
  */
 static void publish_can(struct ble_npl_event *event) {
     (void)event;
-    can_capture_publish(can_value_handle);
+    can_capture.publish(can_value_handle);
 }
 #endif
 
@@ -355,7 +353,7 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
         break;
     case BLE_GAP_EVENT_DISCONNECT:
 #ifdef CONFIG_MT07_BLETEST_CAN
-        can_capture_subscribe(event->disconnect.conn.conn_handle, false);
+        can_capture.subscribe(event->disconnect.conn.conn_handle, false);
 #endif
         advertise();
         break;
@@ -365,7 +363,7 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
 #ifdef CONFIG_MT07_BLETEST_CAN
     case BLE_GAP_EVENT_SUBSCRIBE:
         if (event->subscribe.attr_handle == can_value_handle) {
-            can_capture_subscribe(event->subscribe.conn_handle, event->subscribe.cur_notify);
+            can_capture.subscribe(event->subscribe.conn_handle, event->subscribe.cur_notify);
         }
         break;
 #endif
@@ -396,7 +394,7 @@ static void on_host_sync(void) {
 static void on_host_reset(int reason) {
     esp_timer_stop(publish_timer);
 #ifdef CONFIG_MT07_BLETEST_CAN
-    can_capture_stop();
+    can_capture.stop();
 #endif
     ESP_LOGW(TAG, "NimBLE host reset (%d)", reason);
 }
@@ -434,7 +432,17 @@ void ble_telemetry_submit_calibration(const ble_calibration_status_t *status) {
 }
 #endif
 
-esp_err_t ble_telemetry_start(void) {
+esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
+#ifdef CONFIG_MT07_BLETEST_CAN
+    if (!can_hooks || !can_hooks->init || !can_hooks->subscribe ||
+        !can_hooks->stop || !can_hooks->publish) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    can_capture = *can_hooks;
+#else
+    (void)can_hooks;
+#endif
+
     imu_queue = xQueueCreate(1, sizeof(bmi270_sample_t));
     gps_queue = xQueueCreate(1, sizeof(gps_sample_t));
     if (!imu_queue || !gps_queue) {
@@ -454,7 +462,7 @@ esp_err_t ble_telemetry_start(void) {
         return err;
     }
 #ifdef CONFIG_MT07_BLETEST_CAN
-    err = can_capture_init();
+    err = can_capture.init();
     if (err != ESP_OK) {
         return err;
     }

@@ -21,6 +21,8 @@ static const char *TAG = "GPS_UBX";
 
 /** Dedicated GPS UART. The debug console uses a separate interface. */
 #define GPS_UART UART_NUM_1
+/** RX capacity for a full NAV-SAT and NAV-PVT burst with scheduling headroom. */
+#define GPS_RX_BUFFER_SIZE 4096
 
 #ifdef CONFIG_HWTEST_GPS_UART_PINS_SWAPPED
 /** ESP32-S3 output pin connected to the receiver RX. */
@@ -36,8 +38,21 @@ static const char *TAG = "GPS_UBX";
 
 /** Size of a u-blox M10 UBX-NAV-PVT payload in bytes. */
 #define NAV_PVT_SIZE 92
-/** Largest UBX payload the test follows while skipping unrelated messages. */
-#define UBX_MAX_PAYLOAD 1024
+/** NAV-SAT has an eight-byte header and twelve bytes per satellite (U1 count). */
+#define UBX_MAX_PAYLOAD (8 + 12 * UINT8_MAX)
+/** Size of the seven-key VALSET payload. */
+#define UBX_MAX_TX_PAYLOAD 41
+
+enum {
+    UBX_CLASS_ACK = 0x05,
+    UBX_ACK_NAK = 0x00,
+    UBX_ACK_ACK = 0x01,
+    UBX_CLASS_CFG = 0x06,
+    UBX_CFG_VALSET = 0x8A,
+    UBX_CFG_VALGET = 0x8B,
+    UBX_LAYER_RAM = 0x01,
+    UBX_LAYERS_RAM_BBR = 0x03,
+};
 
 /** The next byte expected in the current UBX frame. */
 typedef enum {
@@ -150,12 +165,12 @@ static bool ubx_parse_byte(ubx_parser_t *parser, uint8_t byte) {
  * @param message_class UBX class.
  * @param message_id UBX message ID.
  * @param payload Message payload, or NULL for a poll.
- * @param length Payload size in bytes, up to 31.
+ * @param length Payload size in bytes, up to UBX_MAX_TX_PAYLOAD.
  * @return ESP_OK if written, ESP_FAIL on a write failure, or ESP_ERR_INVALID_SIZE.
  */
 static esp_err_t ubx_write(uint8_t message_class, uint8_t message_id,
                            const uint8_t *payload, uint8_t length) {
-    uint8_t frame[39] = {0xB5, 0x62, message_class, message_id, length, 0};
+    uint8_t frame[8 + UBX_MAX_TX_PAYLOAD] = {0xB5, 0x62, message_class, message_id, length, 0};
     if (length > sizeof(frame) - 8) {
         return ESP_ERR_INVALID_SIZE;
     }
@@ -177,7 +192,7 @@ static esp_err_t ubx_write(uint8_t message_class, uint8_t message_id,
  */
 static esp_err_t configure_nav_pvt(bool periodic) {
     const uint8_t valset[] = {
-        0, 1, 0, 0,                     // Version 0, RAM layer, reserved.
+        0, UBX_LAYER_RAM, 0, 0,         // Version 0, RAM layer, reserved.
         0x01, 0x00, 0x74, 0x10, 1,      // CFG-UART1OUTPROT-UBX enabled.
         0x02, 0x00, 0x74, 0x10, 0,      // CFG-UART1OUTPROT-NMEA disabled.
         0x01, 0x00, 0x21, 0x30, 100, 0, // CFG-RATE-MEAS, 100 ms.
@@ -186,7 +201,7 @@ static esp_err_t configure_nav_pvt(bool periodic) {
     };
     // The polled test only needs the four-byte header and the UBX output key.
     const uint8_t length = periodic ? sizeof(valset) : 9;
-    return ubx_write(0x06, 0x8A, valset, length);
+    return ubx_write(UBX_CLASS_CFG, UBX_CFG_VALSET, valset, length);
 }
 
 /**
@@ -197,6 +212,146 @@ static esp_err_t configure_nav_pvt(bool periodic) {
 static uint32_t ubx_le32(const uint8_t *bytes) {
     return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
            ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
+}
+
+/**
+ * @brief Wait for a matching VALSET ACK or a RAM-layer UART1 baud readback.
+ * @param command UBX-CFG message ID sent.
+ * @param baud Expected UART1 baud for VALGET, or zero for VALSET.
+ * @param timeout Maximum wait in FreeRTOS ticks.
+ * @return ESP_OK for a matching reply, ESP_ERR_INVALID_RESPONSE for a NAK,
+ *         ESP_ERR_TIMEOUT if no matching reply arrives, or ESP_FAIL on UART error.
+ */
+static esp_err_t wait_for_config_reply(uint8_t command, uint32_t baud, TickType_t timeout) {
+    ubx_parser_t parser = {0};
+    uint8_t bytes[128];
+    const TickType_t start = xTaskGetTickCount();
+    for (TickType_t elapsed = 0; elapsed < timeout; elapsed = xTaskGetTickCount() - start) {
+        const TickType_t remaining = timeout - elapsed;
+        const TickType_t read_wait = pdMS_TO_TICKS(20);
+        const int count = uart_read_bytes(GPS_UART, bytes, sizeof(bytes),
+                                          remaining < read_wait ? remaining : read_wait);
+        if (count < 0) {
+            return ESP_FAIL;
+        }
+        if (count == 0) {
+            parser.state = UBX_SYNC_1;
+        }
+        for (int i = 0; i < count; ++i) {
+            if (!ubx_parse_byte(&parser, bytes[i])) {
+                continue;
+            }
+            if (parser.message_class == UBX_CLASS_ACK && parser.length == 2 &&
+                parser.payload[0] == UBX_CLASS_CFG && parser.payload[1] == command) {
+                if (parser.message_id == UBX_ACK_NAK) {
+                    return ESP_ERR_INVALID_RESPONSE;
+                }
+                if (command == UBX_CFG_VALSET && parser.message_id == UBX_ACK_ACK) {
+                    return ESP_OK;
+                }
+            }
+            if (command == UBX_CFG_VALGET && parser.message_class == UBX_CLASS_CFG &&
+                parser.message_id == UBX_CFG_VALGET && parser.length == 12 &&
+                parser.payload[0] == 1 && parser.payload[1] == 0 &&
+                ubx_le32(&parser.payload[4]) == UINT32_C(0x40520001) &&
+                ubx_le32(&parser.payload[8]) == baud) {
+                return ESP_OK;
+            }
+        }
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+/**
+ * @brief Set the host baud and confirm UART communication with a RAM-layer VALGET.
+ * @param baud UART1 baud rate to probe.
+ * @return Result of switching baud, sending the probe, or validating the reply.
+ */
+static esp_err_t probe_uart_baud(uint32_t baud) {
+    const uint8_t request[] = {
+        0, 0, 0, 0,             // Version 0, RAM layer, position 0.
+        0x01, 0x00, 0x52, 0x40, // CFG-UART1-BAUDRATE.
+    };
+    esp_err_t err = uart_set_baudrate(GPS_UART, baud);
+    if (err == ESP_OK) {
+        err = uart_flush_input(GPS_UART);
+    }
+    if (err == ESP_OK) {
+        err = ubx_write(UBX_CLASS_CFG, UBX_CFG_VALGET, request, sizeof(request));
+    }
+    // At 9600 baud, an existing NMEA burst can delay the configuration reply.
+    const TickType_t timeout = pdMS_TO_TICKS(baud == 9600 ? 1000 : 500);
+    return err == ESP_OK ? wait_for_config_reply(UBX_CFG_VALGET, baud, timeout) : err;
+}
+
+/**
+ * @brief Find the receiver and move it to 230400 baud if it is at a fallback rate.
+ * @return ESP_OK after verifying communication at 230400, or the relevant error.
+ */
+static esp_err_t connect_m10(void) {
+    const uint32_t baud_rates[] = {230400, 38400, 115200, 9600};
+    const uint8_t baud_valset[] = {
+        0, UBX_LAYERS_RAM_BBR, 0, 0,
+        0x01, 0x00, 0x52, 0x40, 0x00, 0x84, 0x03, 0x00, // CFG-UART1-BAUDRATE, 230400.
+    };
+
+    for (size_t i = 0; i < sizeof(baud_rates) / sizeof(baud_rates[0]); ++i) {
+        esp_err_t err = probe_uart_baud(baud_rates[i]);
+        if (err == ESP_ERR_TIMEOUT || err == ESP_ERR_INVALID_RESPONSE) {
+            continue;
+        }
+        if (err != ESP_OK || i == 0) {
+            return err;
+        }
+
+        ESP_LOGI(TAG, "Found GPS at %lu baud, switching to 230400", (unsigned long)baud_rates[i]);
+        err = ubx_write(UBX_CLASS_CFG, UBX_CFG_VALSET, baud_valset, sizeof(baud_valset));
+        if (err == ESP_OK) {
+            err = uart_wait_tx_done(GPS_UART, pdMS_TO_TICKS(100));
+        }
+        if (err != ESP_OK) {
+            return err;
+        }
+        // The baud change can disrupt its own ACK. Confirm it at the new baud.
+        vTaskDelay(pdMS_TO_TICKS(100));
+        return probe_uart_baud(baud_rates[0]);
+    }
+    return ESP_ERR_TIMEOUT;
+}
+
+/**
+ * @brief Apply the telemetry firmware's 10 Hz automotive profile in RAM and BBR.
+ * @return ESP_OK after a matching VALSET ACK, or an error after bounded retries.
+ */
+static esp_err_t configure_m10(void) {
+    const uint8_t valset[] = {
+        0, UBX_LAYERS_RAM_BBR, 0, 0,
+        0x01, 0x00, 0x21, 0x30, 100, 0, // CFG-RATE-MEAS, 100 ms.
+        0x02, 0x00, 0x21, 0x30, 1, 0,   // CFG-RATE-NAV, one solution per measurement.
+        0x21, 0x00, 0x11, 0x20, 4,      // CFG-NAVSPG-DYNMODEL, Automotive.
+        0x07, 0x00, 0x91, 0x20, 1,      // CFG-MSGOUT-UBX_NAV_PVT_UART1.
+        0x16, 0x00, 0x91, 0x20, 1,      // CFG-MSGOUT-UBX_NAV_SAT_UART1.
+        0x01, 0x00, 0x74, 0x10, 1,      // CFG-UART1OUTPROT-UBX enabled.
+        0x02, 0x00, 0x74, 0x10, 0,      // CFG-UART1OUTPROT-NMEA disabled.
+    };
+    esp_err_t err = connect_m10();
+    if (err != ESP_OK) {
+        return err;
+    }
+    for (unsigned attempt = 0; attempt < 3; ++attempt) {
+        err = ubx_write(UBX_CLASS_CFG, UBX_CFG_VALSET, valset, sizeof(valset));
+        if (err != ESP_OK) {
+            return err;
+        }
+        err = wait_for_config_reply(UBX_CFG_VALSET, 0, pdMS_TO_TICKS(1000));
+        if (err != ESP_ERR_TIMEOUT) {
+            break;
+        }
+    }
+    if (err == ESP_OK) {
+        ESP_LOGI(TAG, "GPS confirmed 230400 baud and 10 Hz automotive NAV-PVT/NAV-SAT profile");
+    }
+    return err;
 }
 
 /**
@@ -257,23 +412,38 @@ static esp_err_t receive_nav_pvt(bool periodic, bool (*stop_requested)(void),
     TickType_t last_report = last_poll;
     ubx_parser_t parser = {0};
     uint8_t bytes[128];
+#ifdef CONFIG_MT07_GPS_PERSISTENT_PROFILE
+    const bool persistent_profile = periodic;
+#else
+    const bool persistent_profile = false;
+#endif
+    bool configured = false;
 
-    esp_err_t err = configure_nav_pvt(periodic);
-    while (err == ESP_OK && (!stop_requested || !stop_requested())) {
-        TickType_t now = xTaskGetTickCount();
-        if (now - last_pvt >= silence_timeout) {
-            ESP_LOGW(TAG, "No valid UBX-NAV-PVT received. Check GPS power, pin order, and baud rate");
-            last_pvt = now;
-            err = configure_nav_pvt(periodic);
-            if (err != ESP_OK) {
-                break;
+    while (!stop_requested || !stop_requested()) {
+        const TickType_t now = xTaskGetTickCount();
+        if (!configured || now - last_pvt >= silence_timeout) {
+            if (configured) {
+                ESP_LOGW(TAG, "No valid UBX-NAV-PVT received. Check GPS power, pin order, and baud rate");
             }
+            const esp_err_t err = persistent_profile ? configure_m10() : configure_nav_pvt(periodic);
+            if (persistent_profile && (err == ESP_ERR_TIMEOUT || err == ESP_ERR_INVALID_RESPONSE)) {
+                ESP_LOGW(TAG, "GPS boot configuration failed (%s), retrying", esp_err_to_name(err));
+                configured = false;
+                vTaskDelay(pdMS_TO_TICKS(1000));
+                continue;
+            }
+            if (err != ESP_OK) {
+                return err;
+            }
+            configured = true;
+            last_pvt = xTaskGetTickCount();
+            parser.state = UBX_SYNC_1;
         }
         if (!periodic && now - last_poll >= poll_interval) {
             last_poll = now;
-            err = ubx_write(0x01, 0x07, NULL, 0);
+            const esp_err_t err = ubx_write(0x01, 0x07, NULL, 0);
             if (err != ESP_OK) {
-                break;
+                return err;
             }
         }
 
@@ -296,13 +466,14 @@ static esp_err_t receive_nav_pvt(bool periodic, bool (*stop_requested)(void),
                     on_sample(&sample);
                     last_report = last_pvt;
                 }
-            } else if (periodic && parser.message_class == 0x05 && parser.message_id == 0x00 &&
-                       parser.length == 2 && parser.payload[0] == 0x06 && parser.payload[1] == 0x8A) {
+            } else if (periodic && parser.message_class == UBX_CLASS_ACK &&
+                       parser.message_id == UBX_ACK_NAK && parser.length == 2 &&
+                       parser.payload[0] == UBX_CLASS_CFG && parser.payload[1] == UBX_CFG_VALSET) {
                 ESP_LOGW(TAG, "GPS rejected the 10 Hz UBX-CFG-VALSET request");
             }
         }
     }
-    return err;
+    return ESP_OK;
 }
 
 /**
@@ -334,7 +505,7 @@ static esp_err_t run_nav_pvt(bool periodic, bool (*stop_requested)(void),
     if (err != ESP_OK) {
         return err;
     }
-    err = uart_driver_install(GPS_UART, 1024, 0, 0, NULL, 0);
+    err = uart_driver_install(GPS_UART, GPS_RX_BUFFER_SIZE, 0, 0, NULL, 0);
     if (err != ESP_OK) {
         return err;
     }

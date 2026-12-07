@@ -17,7 +17,7 @@ GPIO numbers and UART directions are relative to the ESP32-S3. Connector numbers
 | CAN and vehicle power | J2 pins 1 / 2 / 3 / 4 | `MT_12V` / GND / CAN H (`CAN_P`) / CAN L (`CAN_N`). This is the PCB pinout. Verify the vehicle-side harness separately. |
 | Controls | GPIO14 / GPIO21 | FUNC input, active low / STAT output, active high. BOOT pulls GPIO0 low and RESET pulls `CHIP_PU` low. |
 
-The default GPS UART setting is 115200 baud. Match the receiver's current baud rate and select the swapped TX/RX setting in `idf.py menuconfig` if the wiring requires it. For passive CAN capture, leave `TX_EN1` open. Use `TERM1` pins 1–2 only when the board is meant to provide a 120 Ω end termination. [Hardware and connector reference](wiki/Hardware.md)
+The telemetry firmware probes 230400 baud first and moves receivers found at a fallback rate to 230400. The hardware test and bletest use the configured baud rate (default 115200). Select the swapped TX/RX setting in `idf.py menuconfig` if the wiring requires it. For passive CAN capture, leave `TX_EN1` open. Use `TERM1` pins 1–2 only when the board is meant to provide a 120 Ω end termination. [Hardware and connector reference](wiki/Hardware.md)
 
 ## Quick start
 
@@ -30,7 +30,7 @@ idf.py build
 idf.py -p COM5 flash monitor
 ```
 
-Press FUNC to start the IMU stream. Release and press it again to switch to the UBX GPS check. For live lean and pitch, repeat the build and flash steps in `firmware_mt07_telmod`, attach the external antenna, and select **Telemetry module** in the Android app. Set the GPS UART and mounting yaw under `idf.py menuconfig` before building if your setup differs from the defaults. [Build and flash](wiki/Getting-Started.md) · [Mount and calibrate](wiki/03-Hardware-Mounting-and-Calibration.md)
+Press FUNC to start the IMU stream. Release and press it again to switch to the UBX GPS check. For live lean and pitch, repeat the build and flash steps in `firmware_mt07_telmod`, attach the external antenna, and select **Telemetry module** in the Android app. Set the GPS pin order and mounting yaw under `idf.py menuconfig` before building if your setup differs from the defaults. [Build and flash](wiki/Getting-Started.md) · [Mount and calibrate](wiki/03-Hardware-Mounting-and-Calibration.md)
 
 Run these commands from the repository root in a Python environment with a native GCC-compatible C17 compiler on PATH. The script builds the production EKF for the host and runs the nominal and stress scenarios.
 
@@ -54,6 +54,17 @@ Open `firmware_mt07_telmod/build-sim/lean_ekf.png` and `lean_ekf_stress.png` in 
 | [KiCad design](kicad_mt07_telmod/) | Schematics, PCB layout, component libraries and parts lists |
 
 Open the multi-root workspace to browse the projects together. [VS Code workspace](mt07-esp32s3-telmod.code-workspace)
+
+## Shared firmware components
+
+The four ESP-IDF projects resolve shared modules under [`components/`](components/).
+Each app's `main/` declares its dependencies by component name.
+
+| Component | Used by |
+| --- | --- |
+| [`bmi270_imu`](components/bmi270_imu/) and [`gps_ubx`](components/gps_ubx/) | Telemetry firmware, bletest, hwtest |
+| [`ble_telemetry`](components/ble_telemetry/) | Telemetry firmware, bletest |
+| [`can_twai`](components/can_twai/) | Hwtest, GVRET, and bletest CAN capture |
 
 ## Wiki
 

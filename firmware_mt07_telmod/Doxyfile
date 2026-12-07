@@ -4,8 +4,9 @@ PROJECT_NAME           = "MT-07 Telemetry Firmware"
 PROJECT_BRIEF          = "GPS-aided lean estimation and BLE telemetry"
 OUTPUT_DIRECTORY       = doc
 
-INPUT                  = README.md lean_ekf.md main
+INPUT                  = README.md lean_ekf.md main ../components/bmi270_imu ../components/gps_ubx ../components/ble_telemetry
 FILE_PATTERNS          = *.c *.h *.md
+RECURSIVE              = YES
 USE_MDFILE_AS_MAINPAGE = README.md
 FILTER_PATTERNS        = *.md="python tools/doxygen_math.py"
 OPTIMIZE_OUTPUT_FOR_C  = YES

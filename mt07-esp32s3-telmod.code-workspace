@@ -16,6 +16,9 @@
 			"path": "firmware_mt07_telmod"
 		},
 		{
+			"path": "components"
+		},
+		{
 			"path": "android_mt07_telmod"
 		}
 	],
