@@ -1,25 +1,32 @@
 {
 	"folders": [
 		{
-			"path": "hwtest_mt07_telmod"
-		},
-		{
-			"path": "kicad_mt07_telmod"
-		},
-		{
-			"path": "gvret_mt07_telmod"
-		},
-		{
-			"path": "bletest_mt07_telmod"
-		},
-		{
-			"path": "firmware_mt07_telmod"
-		},
-		{
+			"name": "components",
 			"path": "components"
 		},
 		{
+			"name": "hwtest_mt07_telmod",
+			"path": "hwtest_mt07_telmod"
+		},
+		{
+			"name": "gvret_mt07_telmod",
+			"path": "gvret_mt07_telmod"
+		},
+		{
+			"name": "bletest_mt07_telmod",
+			"path": "bletest_mt07_telmod"
+		},
+		{
+			"name": "firmware_mt07_telmod",
+			"path": "firmware_mt07_telmod"
+		},
+		{
+			"name": "android_mt07_telmod",
 			"path": "android_mt07_telmod"
+		},
+		{
+			"name": "kicad_mt07_telmod",
+			"path": "kicad_mt07_telmod"
 		}
 	],
 	"settings": {
