@@ -1,12 +1,12 @@
 {
 	"folders": [
 		{
-			"name": "components",
-			"path": "components"
-		},
-		{
 			"name": "hwtest_mt07_telmod",
 			"path": "hwtest_mt07_telmod"
+		},
+		{
+			"name": "components",
+			"path": "components"
 		},
 		{
 			"name": "gvret_mt07_telmod",
@@ -30,6 +30,13 @@
 		}
 	],
 	"settings": {
+		"cmake.configureOnOpen": false,
+		"cmake.configureOnEdit": false,
+		"cmake.exclude": [
+			"${workspaceFolder:components}",
+			"${workspaceFolder:android_mt07_telmod}",
+			"${workspaceFolder:kicad_mt07_telmod}"
+		],
 		"clangd.path": "C:\\Espressif\\tools\\esp-clangd\\esp-21.1.3_20260408\\esp-clangd\\bin\\clangd.exe",
 		"clangd.arguments": [
 			"--background-index",
