@@ -1,0 +1,14 @@
+{
+    "configurations": [
+        {
+            "name": "ESP-IDF Shared Components",
+            "compileCommands": [
+                "${workspaceFolder}/../bletest_mt07_telmod/build/compile_commands.json",
+                "${workspaceFolder}/../firmware_mt07_telmod/build/compile_commands.json",
+                "${workspaceFolder}/../hwtest_mt07_telmod/build/compile_commands.json",
+                "${workspaceFolder}/../gvret_mt07_telmod/build/compile_commands.json"
+            ]
+        }
+    ],
+    "version": 4
+}
