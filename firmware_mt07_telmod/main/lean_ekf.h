@@ -36,11 +36,13 @@ typedef struct {
     float longitudinal_residual_m_s2; /**< Filtered disagreement along the accelerometer X axis. */
     uint32_t imu_ms; /**< Previous IMU timestamp in device uptime milliseconds. */
     uint32_t quiet_ms; /**< Accumulated quiet time before initialization. */
+    uint32_t gravity_quiet_since_ms; /**< First sample of the current GPS-less quiet window. */
     uint32_t dynamic_hold_until_ms; /**< Uptime deadline for suppressing GPS aiding. */
     uint32_t gps_recovery_elapsed_ms; /**< Time spent in the current GPS variance ramp, capped at its duration. */
     uint32_t gps_recovery_duration_ms; /**< Duration of the selected hold or outage recovery ramp. */
     bool initialized; /**< True if attitude and biases are initialized. */
     bool accel_average_valid; /**< True after the accelerometer average has been seeded. */
+    bool gravity_quiet_tracking; /**< True while all GPS-less gravity checks pass. */
     bool dynamic_hold_active; /**< True when a hold deadline is pending, including at rollover. */
     bool gps_aiding_active; /**< True if GPS aiding was eligible at the last IMU update and has stayed usable. */
 

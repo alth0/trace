@@ -47,10 +47,14 @@
 #define GPS_OUTAGE_RECOVERY_MS 350u
 /** @brief Initial GPS measurement variance multiplier following an outage. */
 #define GPS_OUTAGE_RECOVERY_R_SCALE 16.0f
-/** @brief Gravity measurement variance for steady straight motion, in (m/s²)². */
-#define STRAIGHT_GRAVITY_VARIANCE 0.16f
-/** @brief Maximum roll or body Z angular rate for steady gravity aiding. */
-#define STRAIGHT_RATE_RAD_S 0.06f
+/** @brief Required uninterrupted GPS-less quiet interval before gravity can aid. */
+#define GRAVITY_QUIET_MS 500u
+/** @brief Maximum deviation of the raw acceleration magnitude from gravity. */
+#define GRAVITY_QUIET_BAND_M_S2 0.22f
+/** @brief Minimum GPS-less gravity measurement variance, in (m/s²)². */
+#define GRAVITY_FALLBACK_VARIANCE 5.0f
+/** @brief Minimum correction time constant when the predicted uncertainty grows. */
+#define GRAVITY_CORRECTION_MS 1000.0f
 /** @brief Time constant of the accelerometer average used during vibration. */
 #define ACCEL_AVERAGE_MS 100.0f
 /** @brief Sample-to-average residual where accelerometer smoothing begins, in m/s². */
@@ -138,6 +142,28 @@ static float pitch_variance_scale(lean_ekf_t *filter, float accel_x, float forwa
  */
 static bool recent_gps(const lean_ekf_t *filter, uint32_t now_ms) {
     return filter->gps_valid && now_ms - filter->gps_ms <= GPS_MAX_AGE_MS;
+}
+
+/**
+ * @brief Qualify gravity aiding after uninterrupted stillness or straight motion.
+ * @param[in,out] filter Filter state and quiet-window tracker.
+ * @param now_ms Current IMU timestamp in milliseconds.
+ * @param gps_usable True when GPS acceleration is fresh and valid.
+ * @param gyro Raw body angular rates in rad/s.
+ * @param accel_norm Raw specific-force magnitude in m/s².
+ * @return True when gravity is eligible to correct the estimate.
+ */
+static bool gravity_fallback_ready(lean_ekf_t *filter, uint32_t now_ms, bool gps_usable,
+                                   const float gyro[3], float accel_norm) {
+    const bool settled = !gps_usable && !filter->dynamic_hold_active &&
+                         fabsf(gyro[0]) < 0.03f && fabsf(gyro[1]) < 0.04f &&
+                         fabsf(gyro[2]) < 0.02f &&
+                         fabsf(accel_norm - GRAVITY_M_S2) < GRAVITY_QUIET_BAND_M_S2;
+    if (settled && !filter->gravity_quiet_tracking) {
+        filter->gravity_quiet_since_ms = now_ms;
+    }
+    filter->gravity_quiet_tracking = settled;
+    return settled && now_ms - filter->gravity_quiet_since_ms >= GRAVITY_QUIET_MS;
 }
 
 /**
@@ -265,9 +291,10 @@ static float predict(lean_ekf_t *filter, const float gyro[3], float dt) {
  * @param[in] forward Estimated forward acceleration in m/s².
  * @param[in] right Estimated rightward acceleration in m/s².
  * @param[in] variance Specific force measurement variance in (m/s²)².
+ * @param[in] min_variance_ratio Minimum ratio of measurement to prediction variance.
  */
 static void correct_axis(lean_ekf_t *filter, float measured, unsigned axis,
-                         float forward, float right, float variance) {
+                         float forward, float right, float variance, float min_variance_ratio) {
     const float sr = sinf(filter->state[ROLL]);
     const float cr = cosf(filter->state[ROLL]);
     const float sp = sinf(filter->state[PITCH]);
@@ -286,13 +313,15 @@ static void correct_axis(lean_ekf_t *filter, float measured, unsigned axis,
     };
 
     float ph[STATE_COUNT] = {0};
-    float innovation_variance = variance;
+    float prediction_variance = 0.0f;
     for (unsigned i = 0; i < STATE_COUNT; ++i) {
         for (unsigned j = 0; j < STATE_COUNT; ++j) {
             ph[i] += filter->covariance[i][j] * h[axis][j];
         }
-        innovation_variance += h[axis][i] * ph[i];
+        prediction_variance += h[axis][i] * ph[i];
     }
+    const float innovation_variance = prediction_variance +
+        fmaxf(variance, prediction_variance * min_variance_ratio);
     const float innovation = measured - expected[axis];
     for (unsigned i = 0; i < STATE_COUNT; ++i) {
         const float gain = ph[i] / innovation_variance;
@@ -342,6 +371,7 @@ void lean_ekf_reset_attitude(lean_ekf_t *filter) {
     filter->accel_average_valid = false;
     filter->longitudinal_residual_m_s2 = 0.0f;
     filter->quiet_ms = 0;
+    filter->gravity_quiet_tracking = false;
     filter->dynamic_hold_until_ms = 0;
     filter->dynamic_hold_active = false;
     reset_gps_recovery(filter);
@@ -378,6 +408,8 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
         // After a rapid roll, GPS acceleration can still describe the previous maneuver.
         const bool gps_usable = gps_recent && filter->acceleration_valid;
         const bool gps_aided = !filter->dynamic_hold_active && gps_usable;
+        const bool gravity_aided = gravity_fallback_ready(filter, timestamp_ms, gps_usable,
+                                                          gyro, accel_norm);
         if (!gps_usable || filter->gps_recovery_duration_ms == 0) {
             reset_gps_recovery(filter);
         } else if (!gps_aided && filter->gps_aiding_active) {
@@ -415,20 +447,18 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
             float measured_accel[3];
             accel_for_correction(filter, accel, dt_ms, measured_accel);
             const float measured_norm = norm3(measured_accel);
-            // With GPS unavailable, gravity can help once rolling settles during the hold.
-            const bool gravity_allowed = !filter->dynamic_hold_active ||
-                (!gps_usable && fabsf(roll_rate) < STRAIGHT_RATE_RAD_S);
-            const bool straight_gravity = !gps_aided && gravity_allowed &&
-                                          fabsf(gyro[2]) < STRAIGHT_RATE_RAD_S &&
-                                          fabsf(measured_norm - GRAVITY_M_S2) < 0.40f;
-            if (quiet || straight_gravity || (gps_aided && fabsf(measured_norm - expected_norm) < 2.5f)) {
+            const bool gps_correction = gps_aided && (quiet || fabsf(measured_norm - expected_norm) < 2.5f);
+            if (gps_correction || gravity_aided) {
                 const float measurement_variance = gps_aided ? 4.0f * gps_r_scale :
-                    (straight_gravity ? STRAIGHT_GRAVITY_VARIANCE : 0.36f);
+                    GRAVITY_FALLBACK_VARIANCE;
+                // Bound how much of each innovation is applied after a long outage.
+                const float min_variance_ratio = gravity_aided ? GRAVITY_CORRECTION_MS / dt_ms : 0.0f;
                 // Body X is the pitch-only row of the acceleration Jacobian.
                 correct_axis(filter, measured_accel[0], 0, forward, right,
-                             measurement_variance * r_pitch_scale);
+                             measurement_variance * r_pitch_scale, min_variance_ratio);
                 for (unsigned axis = 1; axis < 3; ++axis) {
-                    correct_axis(filter, measured_accel[axis], axis, forward, right, measurement_variance);
+                    correct_axis(filter, measured_accel[axis], axis, forward, right,
+                                 measurement_variance, min_variance_ratio);
                 }
                 aiding = gps_aided ? LEAN_GPS_AIDED : LEAN_GRAVITY_AIDED;
             }

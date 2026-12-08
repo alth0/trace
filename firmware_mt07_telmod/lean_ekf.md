@@ -183,15 +183,17 @@ bias-corrected Euler roll rate exceeds 0.16 rad/s (about 9°/s) and for
 450 ms after the last such sample. The hold lets differentiated and
 smoothed GPS acceleration catch up after the roll rate drops at the apex.
 On gyro-only samples, prediction advances the attitude and covariance
-while keeping the bias estimates fixed. Quiet samples remain eligible for
-gravity correction with `R = 0.36 (m/s²)²` during the hold.
+while keeping the bias estimates fixed.
 
-Gravity aiding sets forward and right acceleration to zero. With GPS aiding
-unavailable, the filter also applies gravity correction at `R = 0.16 (m/s²)²`
-if the absolute body Z gyro rate is below 0.06 rad/s and the accelerometer
-magnitude is within 0.40 m/s² of gravity. During a hold, this correction
-requires unavailable GPS acceleration and an absolute Euler roll rate
-below 0.06 rad/s.
+Gravity aiding sets forward and right acceleration to zero. After
+initialization it requires 500 ms of consecutive samples with unavailable
+GPS acceleration, an inactive roll hold, absolute raw gyro X/Y/Z rates below
+0.03/0.04/0.02 rad/s respectively, and raw acceleration magnitude within
+0.22 m/s² of gravity. A failed check restarts the window. The measurement
+variance is at least 5.0 (m/s²)². A covariance-dependent floor also limits
+each scalar correction to a fraction of its innovation of at most
+`dt / (1.0 s + dt)`, so uncertainty accumulated during an outage cannot
+cause an abrupt gravity correction when the gate opens.
 
 ## Initialization and reporting
 
@@ -215,7 +217,7 @@ $$
 | ---: | --- |
 | 0 | No estimate is ready. Both angle fields are zero. |
 | 1 | No accelerometer correction was applied at this sample. Gyro propagation can drift over time. |
-| 2 | The estimate used gravity at initialization or for a quiet or steady straight-line correction. |
+| 2 | The estimate used gravity at initialization or after qualifying for GPS-less gravity correction. |
 | 3 | The estimate used GPS-derived forward and gyro-derived lateral acceleration in its accelerometer correction. |
 
 The status describes how the sample was produced. It provides no numerical

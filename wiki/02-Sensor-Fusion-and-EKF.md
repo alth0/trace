@@ -52,14 +52,13 @@ filter->dynamic_hold_active = filter->dynamic_hold_active &&
 
 | Condition | Effect in `lean_ekf_update()` |
 | --- | --- |
-| Absolute Euler roll rate > `DYNAMIC_ROLL_RATE_RAD_S` (0.16 rad/s) | Suppress GPS aiding for `DYNAMIC_HOLD_MS` (450 ms) after the latest threshold crossing. Gravity can still qualify under the rules below. |
+| Absolute Euler roll rate > `DYNAMIC_ROLL_RATE_RAD_S` (0.16 rad/s) | Suppress GPS aiding for `DYNAMIC_HOLD_MS` (450 ms) after the latest threshold crossing. The hold also blocks the GPS-less gravity fallback. |
 | GPS remained usable during a roll hold | Resume with `GPS_HOLD_RECOVERY_R_SCALE` (4×) and smoothstep to 1× over `GPS_HOLD_RECOVERY_MS` (100 ms). |
 | GPS was unavailable or acceleration invalid | Resume with `GPS_OUTAGE_RECOVERY_R_SCALE` (16×) and smoothstep to 1× over `GPS_OUTAGE_RECOVERY_MS` (350 ms). |
 | Raw acceleration magnitude differs from expected by >5 m/s² | Skip correction and exclude the sample from the moving average. |
 | Acceleration passes the raw gate | `accel_for_correction()` blends toward a 100 ms exponential average, starting at a 0.60 m/s² sample-to-average vector residual and using the full average from 1.20 m/s². The gyro prediction uses the unaveraged gyro sample. |
 | GPS-aided correction | Correct when the blended acceleration magnitude differs from expected by <2.5 m/s² or the quiet check passes. Base variance is `4.0f` in (m/s²)², multiplied by the recovery scale. |
-| Straight gravity correction with GPS aiding off | Requires absolute body Z gyro rate <0.06 rad/s and blended magnitude within 0.40 m/s² of 1 g. During a hold, also requires GPS to be unusable and absolute Euler roll rate <0.06 rad/s. Variance is `STRAIGHT_GRAVITY_VARIANCE` (0.16). |
-| Quiet gravity correction with GPS aiding off | A quiet sample can still correct during a hold, subject to the raw magnitude gate. Variance is 0.36 if the straight gravity condition did not qualify. |
+| GPS-less gravity fallback after initialization | Requires 500 ms with GPS acceleration unavailable, the roll hold inactive, raw gyro X/Y/Z magnitudes below 0.03/0.04/0.02 rad/s, and raw acceleration magnitude within 0.22 m/s² of 1 g. Any failed check restarts the timer. Measurement variance is at least 5.0 (m/s²)², with a higher floor when needed to limit each scalar correction after a long outage. |
 
 ## Aiding codes
 
