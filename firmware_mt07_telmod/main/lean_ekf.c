@@ -72,6 +72,12 @@
 /** @brief Maximum variance multiplier for the pitch-sensitive body X measurement. */
 #define PITCH_MAX_R_SCALE 256.0f
 
+#define ROAD_PITCH_AVERAGE_MS 6500.0f
+#define WHEELIE_LIFT_WINDOW_MS 250u
+#define WHEELIE_EXIT_DEBOUNCE_MS 80u
+#define WHEELIE_MIN_DURATION_MS 250u
+#define WHEELIE_R_SCALE 64.0f
+
 /**
  * @brief Indices of the four filter states.
  */
@@ -142,6 +148,62 @@ static float pitch_variance_scale(lean_ekf_t *filter, float accel_x, float forwa
  */
 static bool recent_gps(const lean_ekf_t *filter, uint32_t now_ms) {
     return filter->gps_valid && now_ms - filter->gps_ms <= GPS_MAX_AGE_MS;
+}
+
+static void finish_wheelie(lean_ekf_t *filter) {
+    if (filter->wheelie.wheelie_duration_ms >= WHEELIE_MIN_DURATION_MS) {
+        ++filter->wheelie.wheelie_count;
+        filter->last_wheelie.peak_pitch_deg = filter->wheelie.wheelie_peak_pitch_deg;
+        filter->last_wheelie.duration_ms = filter->wheelie.wheelie_duration_ms;
+        filter->last_wheelie.distance_m = filter->wheelie.wheelie_distance_m;
+    } else {
+        filter->wheelie.wheelie_peak_pitch_deg = filter->last_wheelie.peak_pitch_deg;
+        filter->wheelie.wheelie_duration_ms = filter->last_wheelie.duration_ms;
+        filter->wheelie.wheelie_distance_m = filter->last_wheelie.distance_m;
+    }
+    filter->wheelie.wheelie_active = false;
+    filter->wheelie_exit_ms = 0;
+    filter->wheelie_lift_recent = false;
+}
+
+/** Classify the predicted attitude before accelerometer correction can pull it down. */
+static void update_wheelie(lean_ekf_t *filter, uint32_t now_ms, uint32_t dt_ms,
+                           float gyro_y, float speed_mps) {
+    lean_wheelie_t *wheelie = &filter->wheelie;
+    const float pitch_deg = filter->state[PITCH] / LEAN_DEG_TO_RAD;
+    const float abs_roll_deg = fabsf(filter->state[ROLL]) / LEAN_DEG_TO_RAD;
+    const float relative_pitch = pitch_deg - filter->road_pitch_baseline_deg;
+    wheelie->wheelie_current_pitch_deg = relative_pitch;
+    if (wheelie->wheelie_active) {
+        if (relative_pitch > 5.0f && speed_mps > 2.5f) {
+            filter->wheelie_exit_ms = 0;
+            wheelie->wheelie_duration_ms += dt_ms;
+            wheelie->wheelie_distance_m += speed_mps * (dt_ms * 0.001f);
+            wheelie->wheelie_peak_pitch_deg = fmaxf(wheelie->wheelie_peak_pitch_deg, relative_pitch);
+        } else {
+            filter->wheelie_exit_ms += dt_ms;
+            if (filter->wheelie_exit_ms >= WHEELIE_EXIT_DEBOUNCE_MS) {
+                finish_wheelie(filter);
+            }
+        }
+        return;
+    }
+
+    if (gyro_y > 0.20f) {
+        filter->wheelie_lift_ms = now_ms;
+        filter->wheelie_lift_recent = true;
+    } else if (now_ms - filter->wheelie_lift_ms > WHEELIE_LIFT_WINDOW_MS) {
+        filter->wheelie_lift_recent = false;
+    }
+    if (filter->wheelie_lift_recent && speed_mps > 4.2f &&
+        (relative_pitch > 10.0f || pitch_deg > 14.0f) && abs_roll_deg < 18.0f) {
+        wheelie->wheelie_active = true;
+        wheelie->wheelie_peak_pitch_deg = relative_pitch;
+        wheelie->wheelie_duration_ms = 0;
+        wheelie->wheelie_distance_m = 0.0f;
+    } else if (fabsf(gyro_y) < 0.08f && abs_roll_deg < 12.0f) {
+        filter->road_pitch_baseline_deg += relative_pitch * (dt_ms / (ROAD_PITCH_AVERAGE_MS + dt_ms));
+    }
 }
 
 /**
@@ -362,11 +424,17 @@ static bool initialize(lean_ekf_t *filter, const float accel[3], const float gyr
     filter->covariance[PITCH][PITCH] = 0.04f;
     filter->covariance[BIAS_X][BIAS_X] = 0.0025f;
     filter->covariance[BIAS_Y][BIAS_Y] = 0.0025f;
+    filter->road_pitch_baseline_deg = filter->state[PITCH] / LEAN_DEG_TO_RAD;
+    filter->wheelie.wheelie_current_pitch_deg = 0.0f;
     filter->initialized = true;
     return true;
 }
 
 void lean_ekf_reset_attitude(lean_ekf_t *filter) {
+    if (filter->wheelie.wheelie_active) {
+        finish_wheelie(filter);
+    }
+    filter->wheelie_lift_recent = false;
     filter->initialized = false;
     filter->accel_average_valid = false;
     filter->longitudinal_residual_m_s2 = 0.0f;
@@ -398,6 +466,8 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
         aiding = LEAN_GRAVITY_AIDED;
     } else if (dt_ms != 0) {
         const float roll_rate = predict(filter, gyro, dt_ms * 0.001f);
+        update_wheelie(filter, timestamp_ms, dt_ms, gyro[1],
+                      gps_recent ? filter->speed_m_s : 0.0f);
         if (fabsf(roll_rate) > DYNAMIC_ROLL_RATE_RAD_S) {
             filter->dynamic_hold_until_ms = timestamp_ms + DYNAMIC_HOLD_MS;
             filter->dynamic_hold_active = true;
@@ -449,8 +519,9 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
             const float measured_norm = norm3(measured_accel);
             const bool gps_correction = gps_aided && (quiet || fabsf(measured_norm - expected_norm) < 2.5f);
             if (gps_correction || gravity_aided) {
-                const float measurement_variance = gps_aided ? 4.0f * gps_r_scale :
-                    GRAVITY_FALLBACK_VARIANCE;
+                const float base_variance = gps_aided ? 4.0f * gps_r_scale : GRAVITY_FALLBACK_VARIANCE;
+                const float measurement_variance = base_variance *
+                    (filter->wheelie.wheelie_active ? WHEELIE_R_SCALE : 1.0f);
                 // Bound how much of each innovation is applied after a long outage.
                 const float min_variance_ratio = gravity_aided ? GRAVITY_CORRECTION_MS / dt_ms : 0.0f;
                 // Body X is the pitch-only row of the acceleration Jacobian.
@@ -471,11 +542,14 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
         return false;
     }
 
+    filter->wheelie.wheelie_current_pitch_deg =
+        filter->state[PITCH] / LEAN_DEG_TO_RAD - filter->road_pitch_baseline_deg;
     *estimate = (lean_estimate_t) {
         .timestamp_ms = timestamp_ms,
         .roll_rad = remainderf(filter->state[ROLL], 2.0f * PI_RAD),
         .pitch_rad = filter->state[PITCH],
         .aiding = aiding,
+        .wheelie = filter->wheelie,
     };
     return true;
 }

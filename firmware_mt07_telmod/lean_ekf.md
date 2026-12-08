@@ -195,6 +195,18 @@ each scalar correction to a fraction of its innovation of at most
 `dt / (1.0 s + dt)`, so uncertainty accumulated during an outage cannot
 cause an abrupt gravity correction when the gate opens.
 
+## Wheelie detection
+
+The detector uses predicted pitch above a 6.5 s road-grade estimate, a
+recent nose-up gyro rate, fresh GPS speed, and near-upright roll. It
+freezes the grade baseline during the event and scales accelerometer
+measurement variance by 64 so gyro propagation dominates. A lift counts
+after at least 250 ms above the hold thresholds. Pitch or speed below the
+hold thresholds for 80 ms ends the event. Duration and GPS-speed distance
+cover the qualifying samples, and the last counted event remains visible
+after landing. The estimate describes attitude and motion consistent with
+a wheelie. Physical wheel contact is unobserved.
+
 ## Initialization and reporting
 
 Initialization requires 500 ms of consecutive quiet IMU samples. Quiet

@@ -334,6 +334,80 @@ static void test_pitch_during_longitudinal_step(float step_m_s2, uint32_t gps_la
     assert(fabsf(filter.longitudinal_residual_m_s2) < 0.8f);
 }
 
+static lean_wheelie_t wheelie_sample(lean_ekf_t *filter, uint32_t now, float speed,
+                                    float pitch_deg, float roll_deg, float gyro_y) {
+    filter->gps_ms = now;
+    filter->speed_m_s = speed;
+    filter->state[0] = roll_deg * RAD_PER_DEG;
+    filter->state[1] = pitch_deg * RAD_PER_DEG;
+    const float accel[3] = {0, 0, -3.0f * G};
+    const float gyro[3] = {0, gyro_y, 0};
+    lean_estimate_t estimate;
+    assert(lean_ekf_update(filter, now, accel, gyro, &estimate));
+    return estimate.wheelie;
+}
+
+static void test_wheelie_hysteresis(void) {
+    lean_ekf_t filter = {.initialized = true, .gps_valid = true, .road_pitch_baseline_deg = 10.0f};
+    uint32_t now = 10;
+    assert(!wheelie_sample(&filter, now, 4.2f, 27, 0, 0.3f).wheelie_active);
+    now += 10;
+    assert(!wheelie_sample(&filter, now, 12, 27, 20, 0.3f).wheelie_active);
+    for (unsigned i = 0; i < 26; ++i) {
+        now += 10;
+        assert(!wheelie_sample(&filter, now, 12, 10, 0, 0).wheelie_active);
+    }
+    now += 10;
+    assert(!wheelie_sample(&filter, now, 12, 27, 0, 0).wheelie_active);
+    now += 10;
+    assert(wheelie_sample(&filter, now, 12, 27, 0, 0.3f).wheelie_active);
+    for (unsigned i = 0; i < 30; ++i) {
+        now += 10;
+        assert(wheelie_sample(&filter, now, 12, 18, 0, 0).wheelie_active);
+    }
+    for (unsigned i = 0; i < 7; ++i) {
+        now += 10;
+        assert(wheelie_sample(&filter, now, 12, 10, 0, 0).wheelie_active);
+    }
+    now += 10;
+    const lean_wheelie_t event = wheelie_sample(&filter, now, 12, 10, 0, 0);
+    assert(!event.wheelie_active && event.wheelie_count == 1);
+    assert(event.wheelie_duration_ms == 300 && fabsf(event.wheelie_distance_m - 3.6f) < 0.001f);
+    assert(event.wheelie_peak_pitch_deg > 17.0f);
+
+    now += 10;
+    assert(wheelie_sample(&filter, now, 12, 32, 0, 0.3f).wheelie_active);
+    lean_wheelie_t after_hop = {0};
+    for (unsigned i = 0; i < 8; ++i) {
+        now += 10;
+        after_hop = wheelie_sample(&filter, now, 2.5f, 32, 0, 0);
+    }
+    assert(!after_hop.wheelie_active && after_hop.wheelie_count == 1);
+    assert(after_hop.wheelie_peak_pitch_deg == event.wheelie_peak_pitch_deg);
+    assert(after_hop.wheelie_duration_ms == event.wheelie_duration_ms);
+}
+
+static void test_wheelie_downweights_acceleration(void) {
+    const float pitch = 18.0f * RAD_PER_DEG;
+    float accel[3];
+    gravity_sample(4.0f * RAD_PER_DEG, pitch, accel);
+    const float gyro[3] = {0};
+    lean_ekf_t grounded = {
+        .state = {0, pitch}, .covariance = {{0.04f}, {0, 0.04f}},
+        .initialized = true, .gps_valid = true, .gps_moving = true, .acceleration_valid = true,
+        .speed_m_s = 12.0f, .gps_aiding_active = true,
+        .gps_recovery_duration_ms = 350, .gps_recovery_elapsed_ms = 350,
+    };
+    lean_ekf_t airborne = grounded;
+    airborne.wheelie.wheelie_active = true;
+    lean_estimate_t normal, protected;
+    assert(lean_ekf_update(&grounded, 10, accel, gyro, &normal));
+    assert(lean_ekf_update(&airborne, 10, accel, gyro, &protected));
+    assert(normal.aiding == LEAN_GPS_AIDED && protected.aiding == LEAN_GPS_AIDED);
+    assert(protected.wheelie.wheelie_active);
+    assert(fabsf(protected.roll_rad) < 0.1f * fabsf(normal.roll_rad));
+}
+
 int main(void) {
     test_static_and_gap();
     test_supported_turn(0.5f);
@@ -353,6 +427,8 @@ int main(void) {
     test_pitch_during_longitudinal_step(-7.0f, 120);
     test_pitch_during_longitudinal_step(5.0f, 250);
     test_pitch_during_longitudinal_step(-7.0f, 250);
+    test_wheelie_hysteresis();
+    test_wheelie_downweights_acceleration();
     puts("Lean EKF checks passed");
     return 0;
 }

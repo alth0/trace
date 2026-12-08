@@ -20,6 +20,7 @@ enum {
     BUMP_ID,
     RESET_ID,
     RATE_ID,
+    WHEELIE_ID,
 };
 
 static const COLORREF background = RGB(14, 21, 31);
@@ -67,7 +68,7 @@ typedef struct {
     CRITICAL_SECTION lock;
     HANDLE stop, timer, worker;
     bool legacy_timer;
-    HWND slider[SLIDER_COUNT], button[3], rate;
+    HWND slider[SLIDER_COUNT], button[4], rate;
     int value[SLIDER_COUNT];
     bool dropout;
     UINT dpi;
@@ -135,6 +136,7 @@ static DWORD WINAPI run_engine(LPVOID context) {
         for (unsigned step = 0; step < steps; ++step) {
             history->samples[history->next] = live_sim_step(&engine->sim, &engine->controls);
             engine->controls.bump = false;
+            engine->controls.wheelie = false;
             engine->controls.reset = false;
             history->next = (history->next + 1) % HISTORY_COUNT;
             if (history->count < HISTORY_COUNT) {
@@ -434,8 +436,8 @@ static void draw_frame(HDC dc, int width_px, int height_px) {
         label_right(dc, app.small, PANEL_X + PANEL_WIDTH - 16, y, value, text_color);
     }
     label(dc, app.label, PANEL_X + 16, 429, L"Events", text_color);
-    label(dc, app.small, PANEL_X + 16, 569, L"Zero accel restores cruise control.", muted);
-    label(dc, app.small, PANEL_X + 16, 586, L"Reset needs a quiet initialization window.", muted);
+    label(dc, app.small, PANEL_X + 16, 590, L"Zero accel restores cruise control.", muted);
+    label(dc, app.small, PANEL_X + 16, 606, L"Reset needs a quiet initialization window.", muted);
 
     const int right = width - 20;
     const int middle = (left + right) / 2;
@@ -443,7 +445,18 @@ static void draw_frame(HDC dc, int width_px, int height_px) {
           sample.true_roll_deg, sample.true_pitch_deg, true, truth_color);
     gauge(dc, (RECT){middle + 6, PANEL_TOP, right, PANEL_TOP + 174}, L"EKF estimated roll",
           sample.roll_deg, sample.pitch_deg, sample.valid, estimate_color);
-    plot(dc, (RECT){left, PANEL_TOP + 186, right, height - 19});
+    const int wheelie_y = PANEL_TOP + 186;
+    fill(dc, left, wheelie_y, right, wheelie_y + 36, panel);
+    const lean_wheelie_t *wheelie = &sample.wheelie;
+    const bool active = wheelie->wheelie_active;
+    label(dc, app.label, left + 15, wheelie_y + 9,
+          active ? L"Wheelie active" : L"Wheelie inactive", active ? estimate_color : muted);
+    wchar_t event[116];
+    swprintf(event, 116, L"Count %u    Peak %.1f\u00b0    %.2f s    %.1f m",
+             (unsigned)wheelie->wheelie_count, (double)wheelie->wheelie_peak_pitch_deg,
+             wheelie->wheelie_duration_ms * 0.001, (double)wheelie->wheelie_distance_m);
+    label(dc, app.label, left + 157, wheelie_y + 9, event, text_color);
+    plot(dc, (RECT){left, wheelie_y + 48, right, height - 19});
     RestoreDC(dc, saved);
 }
 
@@ -486,11 +499,13 @@ static bool create_controls(HWND parent) {
     }
     static const wchar_t *const labels[] = {
         L"Start GPS dropout", L"Trigger 2.5 g road bump", L"Reset filter / zero biases",
+        L"Simulate wheelie",
     };
-    for (unsigned i = 0; i < 3; ++i) {
+    static const unsigned ids[] = {GPS_ID, BUMP_ID, RESET_ID, WHEELIE_ID};
+    for (unsigned i = 0; i < 4; ++i) {
         app.button[i] = CreateWindowExW(0, L"BUTTON", labels[i],
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, 0, 0, 0, 0, parent,
-            (HMENU)(INT_PTR)(GPS_ID + i), instance, NULL);
+            (HMENU)(INT_PTR)ids[i], instance, NULL);
         if (!app.button[i]) {
             return false;
         }
@@ -511,8 +526,8 @@ static void layout_controls(int width_px) {
             px(FIRST_SLIDER_Y + SLIDER_SPACING * (int)i + 15),
             px(PANEL_WIDTH - 26), px(22), TRUE);
     }
-    for (unsigned i = 0; i < 3; ++i) {
-        MoveWindow(app.button[i], px(PANEL_X + 16), px(452 + 36 * (int)i),
+    for (unsigned i = 0; i < 4; ++i) {
+        MoveWindow(app.button[i], px(PANEL_X + 16), px(452 + 33 * (int)i),
                    px(PANEL_WIDTH - 32), px(29), TRUE);
     }
     MoveWindow(app.rate, width_px - px(224), px(11), px(204), px(17), TRUE);
@@ -607,9 +622,12 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
                 return 0;
             case BUMP_ID:
             case RESET_ID:
+            case WHEELIE_ID:
                 EnterCriticalSection(&app.lock);
                 if (LOWORD(wparam) == BUMP_ID) {
                     app.engine.controls.bump = true;
+                } else if (LOWORD(wparam) == WHEELIE_ID) {
+                    app.engine.controls.wheelie = true;
                 } else {
                     app.engine.controls.reset = true;
                 }

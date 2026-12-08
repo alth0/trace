@@ -16,6 +16,16 @@ typedef enum {
     LEAN_GPS_AIDED = 3,
 } lean_aiding_t;
 
+/** Wheelie estimate and active or latest event metrics. */
+typedef struct {
+    bool wheelie_active;
+    uint32_t wheelie_count; /**< Completed events at least 250 ms long. */
+    float wheelie_current_pitch_deg; /**< Pitch relative to the learned road baseline. */
+    float wheelie_peak_pitch_deg;
+    uint32_t wheelie_duration_ms;
+    float wheelie_distance_m;
+} lean_wheelie_t;
+
 /**
  * @brief Attitude estimate for one IMU sample.
  */
@@ -24,6 +34,7 @@ typedef struct {
     float roll_rad; /**< Roll in radians. Positive is right lean. */
     float pitch_rad; /**< Pitch in radians. Positive is nose up. */
     lean_aiding_t aiding; /**< Correction used for this estimate. */
+    lean_wheelie_t wheelie;
 } lean_estimate_t;
 
 /**
@@ -57,6 +68,17 @@ typedef struct {
     bool gps_valid; /**< True after a receiver fix passes validation. */
     bool gps_moving; /**< Last accepted velocity indicated movement. */
     bool acceleration_valid; /**< True if the GPS velocity pair yielded usable acceleration. */
+
+    lean_wheelie_t wheelie;
+    struct {
+        float peak_pitch_deg;
+        uint32_t duration_ms;
+        float distance_m;
+    } last_wheelie; /**< Last counted event, retained if a short lift is rejected. */
+    float road_pitch_baseline_deg;
+    uint32_t wheelie_lift_ms; /**< Latest qualifying nose-up rate timestamp. */
+    uint32_t wheelie_exit_ms; /**< Consecutive milliseconds below the hold conditions. */
+    bool wheelie_lift_recent; /**< True after a lift cue that can still qualify for entry. */
 } lean_ekf_t;
 
 /**

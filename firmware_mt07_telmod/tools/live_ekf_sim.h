@@ -18,6 +18,7 @@ typedef struct {
     uint32_t gps_latency_ms;
     bool gps_dropout;
     bool bump;
+    bool wheelie;
     bool reset;
 } live_controls_t;
 
@@ -34,6 +35,7 @@ typedef struct {
     bool gps_aided;
     bool dynamic_hold;
     bool bump;
+    lean_wheelie_t wheelie;
 } live_sample_t;
 
 typedef struct {
@@ -50,6 +52,7 @@ typedef struct {
     float heading, speed_m_s;
     float gyro_bias[2];
     unsigned bump_steps;
+    uint32_t wheelie_elapsed_ms;
     live_fix_t pending[LIVE_GPS_QUEUE_SIZE];
     unsigned pending_count;
 } live_sim_t;

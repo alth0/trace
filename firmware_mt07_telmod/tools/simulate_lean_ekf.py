@@ -199,6 +199,36 @@ def report_stress(rows):
     print(f"  Largest difference attributable to the two bumps: {bump_effect:.3f}°")
 
 
+def verify_wheelie(rows, plot_path):
+    pre_lift = [row for row in rows if float(row["time_s"]) < 20.0]
+    if any(row["active"] != "0" or row["count"] != "0" for row in pre_lift):
+        raise ValueError("False wheelie detection on the uphill approach")
+    active = [row for row in rows if row["active"] == "1"]
+    final = rows[-1]
+    if (not active or final["count"] != "1" or final["active"] != "0"
+            or int(final["duration_ms"]) < 250 or float(final["peak_deg"]) < 10):
+        raise ValueError("Expected one completed wheelie with valid metrics")
+    duration_s = int(final["duration_ms"]) / 1000
+    distance_m = float(final["distance_m"])
+    if not math.isclose(distance_m, 12.0 * duration_s, abs_tol=0.01):
+        raise ValueError("Wheelie distance did not agree with the simulated speed")
+    print(f"Wheelie · zero uphill false triggers; one event, {float(final['peak_deg']):.1f}° peak, "
+          f"{duration_s:.2f} s, {distance_m:.1f} m")
+
+    fig, axis = plt.subplots(figsize=(10.5, 4), layout="constrained")
+    time = values(rows, "time_s")
+    axis.axvspan(float(active[0]["time_s"]), float(active[-1]["time_s"]),
+                 color="#dcefed", label="Wheelie detected")
+    axis.plot(time, values(rows, "grade_deg"), ":", color="#657586", label="Road grade")
+    axis.plot(time, values(rows, "true_pitch_deg"), color="#253c56", label="True pitch")
+    axis.plot(time, values(rows, "pitch_deg"), "--", color="#007c91", label="Estimated pitch")
+    axis.set(title="Wheelie detection on a 10° uphill grade", xlabel="Time (s)", ylabel="Pitch (°)")
+    axis.legend(loc="upper left", frameon=False, ncol=2)
+    axis.grid(alpha=0.2)
+    fig.savefig(plot_path, dpi=160)
+    plt.close(fig)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", default=os.environ.get("CC", "gcc"),
@@ -244,6 +274,8 @@ def main():
     stress = run_scenario(executable, output / "lean_ekf_stress.csv", "--stress")
     plot_stress(stress, output / "lean_ekf_stress.png")
     report_stress(stress)
+    wheelie = run_scenario(executable, output / "lean_ekf_wheelie.csv", "--wheelie")
+    verify_wheelie(wheelie, output / "lean_ekf_wheelie.png")
     print(f"Plot and CSV files: {output}")
 
 

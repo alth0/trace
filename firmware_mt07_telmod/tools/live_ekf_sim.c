@@ -47,9 +47,13 @@ live_sample_t live_sim_step(live_sim_t *sim, const live_controls_t *controls) {
         sim->filter = (lean_ekf_t){0};
         sim->gyro_bias[0] = sim->gyro_bias[1] = 0.0f;
         sim->pending_count = 0;
+        sim->wheelie_elapsed_ms = 0;
     }
     if (controls->bump) {
         sim->bump_steps = 2;
+    }
+    if (controls->wheelie && !sim->wheelie_elapsed_ms) {
+        sim->wheelie_elapsed_ms = LIVE_STEP_MS;
     }
 
     /* A damped roll response with bounded rate and acceleration. */
@@ -67,7 +71,14 @@ live_sample_t live_sim_step(live_sim_t *sim, const live_controls_t *controls) {
     const float previous_speed = sim->speed_m_s;
     sim->speed_m_s = clamp(previous_speed + DT_S * requested_accel, 0.0f, 50.0f);
     const float forward = (sim->speed_m_s - previous_speed) / DT_S;
-    const float pitch_target = 0.75f * LEAN_DEG_TO_RAD * forward;
+    const float wheelie_lift = sim_wheelie_lift_deg(sim->wheelie_elapsed_ms);
+    if (sim->wheelie_elapsed_ms) {
+        sim->wheelie_elapsed_ms += LIVE_STEP_MS;
+        if (sim->wheelie_elapsed_ms >= SIM_WHEELIE_DURATION_MS) {
+            sim->wheelie_elapsed_ms = 0;
+        }
+    }
+    const float pitch_target = LEAN_DEG_TO_RAD * (0.75f * forward + wheelie_lift);
     const float pitch_rate = (pitch_target - sim->pitch) / 0.26f;
     sim->pitch += DT_S * pitch_rate;
 
@@ -122,5 +133,6 @@ live_sample_t live_sim_step(live_sim_t *sim, const live_controls_t *controls) {
         .gps_aided = sim->filter.gps_aiding_active,
         .dynamic_hold = sim->filter.dynamic_hold_active,
         .bump = upward > 0.0f,
+        .wheelie = sim->filter.wheelie,
     };
 }

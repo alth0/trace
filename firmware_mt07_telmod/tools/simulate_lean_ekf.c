@@ -4,6 +4,7 @@
 #include "sim_imu.h"
 #include "lean_mount_calibration.h"
 
+#include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -316,6 +317,47 @@ static int run_stress(void) {
     return ferror(stdout) ? EXIT_FAILURE : EXIT_SUCCESS;
 }
 
+static float wheelie_scenario_speed(float time_s) {
+    return fminf(12.0f, fmaxf(0.0f, 3.0f * (time_s - 1.0f)));
+}
+
+static int run_wheelie(void) {
+    const uint32_t lift_ms = 20000;
+    lean_ekf_t filter = {0};
+    float previous_speed = 0.0f, previous_pitch = 0.0f;
+    puts("time_s,grade_deg,true_pitch_deg,pitch_deg,truth_wheelie,active,count,peak_deg,duration_ms,distance_m");
+    for (uint32_t t = 0; t <= 23000; t += IMU_STEP_MS) {
+        const float seconds = t * 0.001f;
+        const float grade = 10.0f * transition(seconds, 5.0f, 7.0f).value;
+        const bool lifted = t >= lift_ms && t < lift_ms + SIM_WHEELIE_DURATION_MS;
+        const float extra_pitch = lifted ? sim_wheelie_lift_deg(t - lift_ms) : 0.0f;
+        const float pitch = (grade + extra_pitch) * LEAN_DEG_TO_RAD;
+        const float speed = wheelie_scenario_speed(seconds);
+        const float forward = (speed - previous_speed) / (IMU_STEP_MS * 0.001f);
+        const float gyro[3] = {0.0f, (pitch - previous_pitch) / (IMU_STEP_MS * 0.001f), 0.0f};
+        previous_speed = speed;
+        previous_pitch = pitch;
+        float accel[3];
+        // Add an unmodeled force once the wheel is well into the lift.
+        const bool airborne = extra_pitch > 15.0f;
+        sim_body_specific_force(0.0f, pitch, forward + (airborne ? 1.5f : 0.0f),
+                                 0.0f, airborne ? -1.0f : 0.0f, accel);
+        if (t >= 120 && (t - 120) % GPS_STEP_MS == 0) {
+            const uint32_t epoch = t - 120;
+            lean_ekf_gps(&filter, t, epoch, wheelie_scenario_speed(epoch * 0.001f), 0.0f, true);
+        }
+        lean_estimate_t estimate;
+        if (lean_ekf_update(&filter, t, accel, gyro, &estimate)) {
+            const lean_wheelie_t *event = &estimate.wheelie;
+            printf("%.2f,%.5f,%.5f,%.5f,%d,%d,%" PRIu32 ",%.5f,%" PRIu32 ",%.5f\n",
+                   seconds, grade, grade + extra_pitch, estimate.pitch_rad * RAD_TO_DEG,
+                   lifted, event->wheelie_active, event->wheelie_count,
+                   event->wheelie_peak_pitch_deg, event->wheelie_duration_ms, event->wheelie_distance_m);
+        }
+    }
+    return ferror(stdout) ? EXIT_FAILURE : EXIT_SUCCESS;
+}
+
 static bool parse_time(const char *text, float *value) {
     char *end;
     *value = strtof(text, &end);
@@ -326,13 +368,16 @@ int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--stress") == 0) {
         return run_stress();
     }
+    if (argc == 2 && strcmp(argv[1], "--wheelie") == 0) {
+        return run_wheelie();
+    }
     // With no outage arguments, keep GPS active for the whole run.
     float outage_start = DURATION_MS * 0.001f + 1.0f;
     float outage_end = outage_start;
     if (argc != 1 && (argc != 3 || !parse_time(argv[1], &outage_start) ||
         !parse_time(argv[2], &outage_end) || outage_start < 0.0f ||
         outage_end <= outage_start || outage_end > DURATION_MS * 0.001f)) {
-        fprintf(stderr, "Usage: %s [--stress | outage-start-s outage-end-s]\n", argv[0]);
+        fprintf(stderr, "Usage: %s [--stress | --wheelie | outage-start-s outage-end-s]\n", argv[0]);
         return EXIT_FAILURE;
     }
 
