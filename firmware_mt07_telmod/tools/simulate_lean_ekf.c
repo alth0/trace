@@ -1,6 +1,7 @@
 /* Native simulation of nominal and stressed MT-07 trajectories. */
 #include "lean_ekf.h"
 #include "lean_imu_frame.h"
+#include "sim_imu.h"
 #include "lean_mount_calibration.h"
 
 #include <math.h>
@@ -145,24 +146,14 @@ static float advance_stress_path(stress_path_t *path, const stress_profile_t *pr
     return yaw_rate;
 }
 
-static void body_specific_force(float roll, float pitch, float forward, float right,
-                                float upward, float accel[3]) {
-    // Undo pitch and roll on the heading-frame specific force [forward, right, -g - upward].
-    const float down = -GRAVITY - upward;
-    const float tilted_down = sinf(pitch) * forward + cosf(pitch) * down;
-    accel[0] = cosf(pitch) * forward - sinf(pitch) * down;
-    accel[1] = cosf(roll) * right + sinf(roll) * tilted_down;
-    accel[2] = -sinf(roll) * right + cosf(roll) * tilted_down;
-}
-
 static void stress_imu_vectors(const stress_profile_t *profile, float lateral, float yaw_rate,
                                float upward, float time, uint32_t *seed, float accel[3],
                                float clean_accel[3], float gyro[3]) {
     const float roll = profile->roll.value;
     const float pitch = profile->pitch.value;
     const float sr = sinf(roll), cr = cosf(roll), cp = cosf(pitch);
-    body_specific_force(roll, pitch, profile->longitudinal, lateral, upward, accel);
-    body_specific_force(roll, pitch, profile->longitudinal, lateral, 0.0f, clean_accel);
+    sim_body_specific_force(roll, pitch, profile->longitudinal, lateral, upward, accel);
+    sim_body_specific_force(roll, pitch, profile->longitudinal, lateral, 0.0f, clean_accel);
     gyro[0] = profile->roll.rate - yaw_rate * sinf(pitch) + 0.011f + 0.0012f * fmaxf(time - 2.0f, 0.0f);
     gyro[1] = cr * profile->pitch.rate + sr * cp * yaw_rate - 0.008f;
     gyro[2] = -sr * profile->pitch.rate + cr * cp * yaw_rate;
@@ -177,10 +168,6 @@ static void stress_imu_vectors(const stress_profile_t *profile, float lateral, f
     }
 }
 
-static int16_t quantize_imu(float value, float scale) {
-    return (int16_t)lroundf(fminf(INT16_MAX, fmaxf(INT16_MIN, value / scale)));
-}
-
 static raw_imu_t encode_stress_imu(float body_from_sensor[3][3], const float accel[3],
                                   const float gyro[3]) {
     raw_imu_t raw;
@@ -191,8 +178,8 @@ static raw_imu_t encode_stress_imu(float body_from_sensor[3][3], const float acc
             sensor_accel += body_from_sensor[body_axis][axis] * accel[body_axis];
             sensor_gyro += body_from_sensor[body_axis][axis] * gyro[body_axis];
         }
-        raw.accel[axis] = quantize_imu(sensor_accel, LEAN_BMI270_ACCEL_SCALE);
-        raw.gyro[axis] = quantize_imu(sensor_gyro, LEAN_BMI270_GYRO_SCALE);
+        raw.accel[axis] = sim_quantize_imu(sensor_accel, LEAN_BMI270_ACCEL_SCALE);
+        raw.gyro[axis] = sim_quantize_imu(sensor_gyro, LEAN_BMI270_GYRO_SCALE);
     }
     return raw;
 }

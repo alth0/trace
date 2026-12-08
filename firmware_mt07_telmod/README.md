@@ -20,6 +20,15 @@ To recompute from raw IMU and GPS, omit `--device-estimate`, use a native C17 co
 
 Run `python tools/simulate_lean_ekf.py` with Matplotlib and a GCC-compatible C17 compiler. The script generates `build-sim/lean_ekf.png` and `build-sim/lean_ekf_stress.png` with CSVs alongside them. [Simulation and metrics](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/04-Simulation-and-Validation.md) · [EKF equations](lean_ekf.md)
 
+For interactive testing on Windows, build and launch the live simulator from this directory.
+
+```powershell
+python tools/build_live_ekf.py
+.\build-sim\live_ekf.exe
+```
+
+Use `--cc` to select MinGW-w64 GCC by path. The executable runs the production EKF at 100 Hz and draws the last 15 seconds of simulated telemetry. Start upright and stationary so the EKF can initialize. The speed slider sets a cruise target. A nonzero acceleration or brake command overrides cruise and changes speed and pitch until the command returns to zero. A GPS dropout stops fixes so the ordinary EKF age limit takes effect.
+
 ## API reference
 
 Run `doxygen Doxyfile` from this directory and open `doc/html/index.html`. [Documentation maintenance](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/Documentation.md#doxygen-and-api-documentation)
