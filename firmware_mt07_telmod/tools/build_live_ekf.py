@@ -15,6 +15,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cc", default=os.environ.get("CC", "gcc"),
                         help="MinGW-w64 GCC executable (default: CC or gcc)")
+    parser.add_argument("--output", type=Path, default=PROJECT / "build-sim" / "live_ekf.exe",
+                        help="Output executable path")
     args = parser.parse_args()
     if os.name != "nt":
         parser.error("this build script targets Windows")
@@ -24,9 +26,9 @@ def main():
     compiler = Path(compiler).resolve()
     env = os.environ.copy()
     env["PATH"] = str(compiler.parent) + os.pathsep + env["PATH"]
-    output = PROJECT / "build-sim" / "live_ekf.exe"
-    output.parent.mkdir(exist_ok=True)
+    output = args.output.resolve()
     try:
+        output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=output.parent) as temp:
             binary = Path(temp) / output.name
             subprocess.run(

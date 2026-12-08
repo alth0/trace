@@ -168,6 +168,16 @@ ramp over 350 ms, including when it occurs during a roll hold. A GPS-aided
 correction requires the quiet check or a measured magnitude within 2.5 m/s²
 of the predicted magnitude `sqrt(forward² + right² + g²)`.
 
+Throttle and braking can change body X specific force before the
+GPS-derived forward acceleration catches up. The filter compares the raw
+X sample with the X force predicted from pitch and forward acceleration.
+It averages the signed difference with a 40 ms time constant to reduce the
+effect of vibration. An absolute mismatch above 0.8 m/s² raises the body X
+measurement variance quadratically, up to 256 times its base value at
+2.4 m/s². The other axes keep their base measurement variance. As the
+mismatch falls, the X multiplier returns to 1 so the accelerometer can
+again correct pitch and the Y gyro bias at full weight.
+
 The filter suppresses GPS-aided correction whenever the absolute
 bias-corrected Euler roll rate exceeds 0.16 rad/s (about 9°/s) and for
 450 ms after the last such sample. The hold lets differentiated and

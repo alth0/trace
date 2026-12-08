@@ -286,6 +286,36 @@ static void test_accelerometer_vibration_and_impulse(void) {
     assert(fabsf(estimate.roll_rad) < 2.0f * RAD_PER_DEG);
 }
 
+static void test_pitch_during_longitudinal_step(float step_m_s2, uint32_t gps_latency_ms) {
+    const uint32_t step_ms = 2500;
+    lean_ekf_t filter = {.initialized = true, .gps_moving = true};
+    lean_estimate_t estimate;
+    float pitch = 0.0f;
+    for (uint32_t t = 10; t <= step_ms + 2000; t += 10) {
+        if (t >= gps_latency_ms && (t - gps_latency_ms) % 100 == 0) {
+            const uint32_t epoch = t - gps_latency_ms;
+            const float elapsed_s = epoch > step_ms ? (epoch - step_ms) * 0.001f : 0.0f;
+            lean_ekf_gps(&filter, t, epoch, 22.0f + step_m_s2 * elapsed_s, 0.0f, true);
+        }
+        const float forward = t > step_ms ? step_m_s2 : 0.0f;
+        const float pitch_rate = (0.75f * RAD_PER_DEG * forward - pitch) / 0.26f;
+        pitch += 0.01f * pitch_rate;
+        const float accel[3] = {
+            cosf(pitch) * forward + G * sinf(pitch),
+            0.0f,
+            sinf(pitch) * forward - G * cosf(pitch),
+        };
+        const float gyro[3] = {0.0f, pitch_rate, 0.0f};
+        assert(lean_ekf_update(&filter, t, accel, gyro, &estimate));
+        if (t > step_ms && t <= step_ms + 300) {
+            assert(fabsf(estimate.pitch_rad - pitch) < 0.4f * RAD_PER_DEG);
+        }
+    }
+    assert(estimate.aiding == LEAN_GPS_AIDED);
+    assert(fabsf(estimate.pitch_rad - pitch) < 0.75f * RAD_PER_DEG);
+    assert(fabsf(filter.longitudinal_residual_m_s2) < 0.8f);
+}
+
 int main(void) {
     test_static_and_gap();
     test_supported_turn(0.5f);
@@ -299,6 +329,10 @@ int main(void) {
     test_gps_velocity_spike();
     test_gps_launch_speed_gate();
     test_accelerometer_vibration_and_impulse();
+    test_pitch_during_longitudinal_step(5.0f, 120);
+    test_pitch_during_longitudinal_step(-7.0f, 120);
+    test_pitch_during_longitudinal_step(5.0f, 250);
+    test_pitch_during_longitudinal_step(-7.0f, 250);
     puts("Lean EKF checks passed");
     return 0;
 }

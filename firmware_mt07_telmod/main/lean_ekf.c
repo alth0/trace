@@ -59,6 +59,14 @@
 #define ACCEL_SMOOTHING_FULL_M_S2 1.20f
 /** @brief Raw magnitude error above which an impulse is excluded from the average, in m/s². */
 #define ACCEL_IMPULSE_ERROR_M_S2 5.0f
+/** @brief Time constant of the signed longitudinal force mismatch, in ms. */
+#define PITCH_RESIDUAL_AVERAGE_MS 40.0f
+/** @brief Longitudinal mismatch below which pitch uses its base variance. */
+#define PITCH_RESIDUAL_START_M_S2 0.8f
+/** @brief Longitudinal mismatch at which pitch uses its maximum variance. */
+#define PITCH_RESIDUAL_FULL_M_S2 2.4f
+/** @brief Maximum variance multiplier for the pitch-sensitive body X measurement. */
+#define PITCH_MAX_R_SCALE 256.0f
 
 /**
  * @brief Indices of the four filter states.
@@ -99,6 +107,27 @@ static void accel_for_correction(lean_ekf_t *filter, const float accel[3], uint3
     for (unsigned axis = 0; axis < 3; ++axis) {
         measured[axis] = accel[axis] - blend * residual[axis];
     }
+}
+
+/**
+ * @brief Downweight the pitch measurement while GPS acceleration trails the IMU.
+ * @param[in,out] filter Predicted attitude and filtered longitudinal residual.
+ * @param accel_x Raw longitudinal specific force, in m/s².
+ * @param forward GPS-derived forward acceleration, or zero for gravity aiding.
+ * @param dt_ms Time since the previous IMU sample, in milliseconds.
+ * @return Variance multiplier for the body X correction.
+ */
+static float pitch_variance_scale(lean_ekf_t *filter, float accel_x, float forward,
+                                  uint32_t dt_ms) {
+    const float pitch = filter->state[PITCH];
+    const float expected_x = cosf(pitch) * forward + sinf(pitch) * GRAVITY_M_S2;
+    const float residual = accel_x - expected_x;
+    const float weight = dt_ms / (PITCH_RESIDUAL_AVERAGE_MS + dt_ms);
+    filter->longitudinal_residual_m_s2 += weight * (residual - filter->longitudinal_residual_m_s2);
+    const float fraction = (fabsf(filter->longitudinal_residual_m_s2) - PITCH_RESIDUAL_START_M_S2) /
+                           (PITCH_RESIDUAL_FULL_M_S2 - PITCH_RESIDUAL_START_M_S2);
+    const float blend = fminf(1.0f, fmaxf(0.0f, fraction));
+    return 1.0f + (PITCH_MAX_R_SCALE - 1.0f) * blend * blend;
 }
 
 /**
@@ -311,6 +340,7 @@ static bool initialize(lean_ekf_t *filter, const float accel[3], const float gyr
 void lean_ekf_reset_attitude(lean_ekf_t *filter) {
     filter->initialized = false;
     filter->accel_average_valid = false;
+    filter->longitudinal_residual_m_s2 = 0.0f;
     filter->quiet_ms = 0;
     filter->dynamic_hold_until_ms = 0;
     filter->dynamic_hold_active = false;
@@ -381,6 +411,7 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
         const float expected_norm = sqrtf(forward * forward + right * right +
                                           GRAVITY_M_S2 * GRAVITY_M_S2);
         if (fabsf(accel_norm - expected_norm) <= ACCEL_IMPULSE_ERROR_M_S2) {
+            const float r_pitch_scale = pitch_variance_scale(filter, accel[0], forward, dt_ms);
             float measured_accel[3];
             accel_for_correction(filter, accel, dt_ms, measured_accel);
             const float measured_norm = norm3(measured_accel);
@@ -393,7 +424,10 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
             if (quiet || straight_gravity || (gps_aided && fabsf(measured_norm - expected_norm) < 2.5f)) {
                 const float measurement_variance = gps_aided ? 4.0f * gps_r_scale :
                     (straight_gravity ? STRAIGHT_GRAVITY_VARIANCE : 0.36f);
-                for (unsigned axis = 0; axis < 3; ++axis) {
+                // Body X is the pitch-only row of the acceleration Jacobian.
+                correct_axis(filter, measured_accel[0], 0, forward, right,
+                             measurement_variance * r_pitch_scale);
+                for (unsigned axis = 1; axis < 3; ++axis) {
                     correct_axis(filter, measured_accel[axis], axis, forward, right, measurement_variance);
                 }
                 aiding = gps_aided ? LEAN_GPS_AIDED : LEAN_GRAVITY_AIDED;

@@ -33,6 +33,7 @@ typedef struct {
     float state[4]; /**< Roll, pitch, and X/Y gyro biases. */
     float covariance[4][4]; /**< State covariance in the same order as state. */
     float accel_average[3]; /**< Smoothed body specific force for use under vibration, in m/s². */
+    float longitudinal_residual_m_s2; /**< Filtered disagreement along the accelerometer X axis. */
     uint32_t imu_ms; /**< Previous IMU timestamp in device uptime milliseconds. */
     uint32_t quiet_ms; /**< Accumulated quiet time before initialization. */
     uint32_t dynamic_hold_until_ms; /**< Uptime deadline for suppressing GPS aiding. */
