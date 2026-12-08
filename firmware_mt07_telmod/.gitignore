@@ -2,6 +2,7 @@
 /managed_components/
 /sdkconfig
 /sdkconfig.old
+/tools/__pycache__/
 
 # Generated Doxygen HTML
 /doc/
