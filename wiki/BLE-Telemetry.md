@@ -29,7 +29,7 @@ All multi-byte fields are little-endian. The fixed-size telemetry packets below 
 
 | UUID ending | Layout | Fields after uptime |
 | --- | --- | --- |
-| `0002` | `<I6h` | Raw accel X/Y/Z and gyro X/Y/Z. Scale accel by `4/32768` for g and gyro by `1000/32768` for °/s. Raw counts use sensor axes. |
+| `0002` | `<I6h` | Raw accel X/Y/Z and gyro X/Y/Z. Scale accel by `8/32768` for g and gyro by `1000/32768` for °/s. Raw counts use sensor axes and the configured ±8 g accelerometer range. |
 | `0003` | `<IiiiHBB` | Latitude, longitude (10⁻⁷ degrees), altitude (mm MSL), ground speed (cm/s, clamped to uint16), fix type (bits 0–3) with validity (bit 7), satellites used. |
 | `0004` | `<IhhB` | Roll and pitch (signed centidegrees), aiding code. Positive is right lean and nose-up pitch. |
 | `0005` | `<IIiiI` | GPS time of week (ms, bits 0–30) with position validity (bit 31), north/east velocity (mm/s), receiver speed accuracy (mm/s). |

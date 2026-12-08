@@ -14,6 +14,8 @@ python firmware_mt07_telmod/tools/replay_lean_ekf.py ride.mt07 --mount 0 0 0 --o
 
 Pass `--cc` to select the host compiler. Use the same command with `ride.csv` or the nRF Connect text log as input. The Python wrapper orders records by device uptime across a rollover, puts GPS before IMU when timestamps tie and feeds the native program. The native replay uses the same frame transform, GPS speed-accuracy check and EKF as the firmware. [Python input and report wrapper](../firmware_mt07_telmod/tools/replay_lean_ekf.py) · [Native replay](../firmware_mt07_telmod/tools/replay_lean_ekf.c)
 
+Live BLE decoding and raw replay use the current ±8 g scale. The wire payload and file format carry raw counts without a range field. For a capture from older firmware that used a 4 g full-scale, add `--accel-range 4` when recomputing the EKF. Use the updated Android app with firmware built at the new range.
+
 To extract the roll and pitch already computed on `MT07-LEAN`, select `--device-estimate` on a capture that contains lean records. This path does not require the C compiler.
 
 ```sh

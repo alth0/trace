@@ -463,7 +463,7 @@ public final class MainActivity extends Activity {
         } else if (now - state.imuReceived() > 2_000) {
             imuValues.setText("IMU stream paused");
         } else {
-            double g = 4.0 / 32768.0;
+            double g = 8.0 / 32768.0;
             double dps = 1000.0 / 32768.0;
             imuValues.setText(String.format(Locale.ROOT,
                     "Accel (g) · X / Y / Z%n%+.3f  %+.3f  %+.3f%n%n"

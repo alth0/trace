@@ -19,7 +19,7 @@ $$
 
 The rotations act right to left. At zero mounting angles the sensor axes
 must already point forward, right, and down. The accelerometer scale is
-`4 g / 32768` per count, with `g = 9.80665 m/s²`. The gyroscope scale is
+`8 g / 32768` per count, with `g = 9.80665 m/s²`. The gyroscope scale is
 `1000 °/s / 32768` per count. The EKF uses radians, radians per second,
 meters, and seconds. Specific force on an upright stationary
 motorcycle reads approximately `[0, 0, -g]` in body coordinates.

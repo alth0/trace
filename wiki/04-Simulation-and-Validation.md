@@ -11,7 +11,7 @@ python -m pip install matplotlib
 python firmware_mt07_telmod/tools/simulate_lean_ekf.py
 ```
 
-The Python driver compiles `main/lean_ekf.c`, `main/lean_mount_calibration.c` and `tools/simulate_lean_ekf.c` with `-std=c17 -O2 -Wall -Wextra -Werror -I main` and links `-lm`. It runs the executable three times and plots its CSV output. The C executable with no arguments runs continuous GPS. Two numeric arguments select an outage window in seconds. `--stress` selects the stress case in the C executable. [Python driver](../firmware_mt07_telmod/tools/simulate_lean_ekf.py) · [C scenario generator](../firmware_mt07_telmod/tools/simulate_lean_ekf.c)
+The Python driver compiles `main/lean_ekf.c`, `main/lean_mount_calibration.c` and `tools/simulate_lean_ekf.c` with `-std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include` and links `-lm`. It runs the executable three times and plots its CSV output. The C executable with no arguments runs continuous GPS. Two numeric arguments select an outage window in seconds. `--stress` selects the stress case in the C executable. [Python driver](../firmware_mt07_telmod/tools/simulate_lean_ekf.py) · [C scenario generator](../firmware_mt07_telmod/tools/simulate_lean_ekf.c)
 
 All outputs are in `firmware_mt07_telmod/build-sim/`. Copy baseline CSVs to another directory before rerunning. The following example compares two runs using the same outage window.
 
@@ -62,9 +62,9 @@ These numbers are reproducible simulator outputs. Road accuracy requires synchro
 From `firmware_mt07_telmod`, compile the focused C tests with the same host compiler. The example uses a POSIX-style shell. On Windows, use an `.exe` suffix for the output and run it using the shell's local executable syntax.
 
 ```sh
-gcc -std=c17 -O2 -Wall -Wextra -Werror -I main main/lean_ekf.c tests/test_lean_ekf.c -lm -o test_lean_ekf
+gcc -std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include main/lean_ekf.c tests/test_lean_ekf.c -lm -o test_lean_ekf
 ./test_lean_ekf
-gcc -std=c17 -O2 -Wall -Wextra -Werror -I main main/lean_ekf.c main/lean_mount_calibration.c tests/test_lean_mount_calibration.c -lm -o test_lean_mount_calibration
+gcc -std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include main/lean_ekf.c main/lean_mount_calibration.c tests/test_lean_mount_calibration.c -lm -o test_lean_mount_calibration
 ./test_lean_mount_calibration
 ```
 

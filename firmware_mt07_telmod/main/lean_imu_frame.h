@@ -7,12 +7,14 @@
 #include <math.h>
 #include <stdint.h>
 
+#include "bmi270_scale.h"
+
 /** Radians per degree for the mounting angles and gyro conversion. */
 #define LEAN_DEG_TO_RAD 0.0174532925199433f
 /** Standard gravity in m/s². */
 #define LEAN_GRAVITY_M_S2 9.80665f
-/** BMI270 accelerometer conversion from ±4 g raw counts to m/s². */
-#define LEAN_BMI270_ACCEL_SCALE (4.0f * LEAN_GRAVITY_M_S2 / 32768.0f)
+/** BMI270 accelerometer conversion from raw counts to m/s². */
+#define LEAN_BMI270_ACCEL_SCALE (BMI270_ACCEL_G_PER_COUNT * LEAN_GRAVITY_M_S2)
 /** BMI270 gyroscope conversion from ±1000 °/s raw counts to rad/s. */
 #define LEAN_BMI270_GYRO_SCALE (1000.0f * LEAN_DEG_TO_RAD / 32768.0f)
 

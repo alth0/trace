@@ -16,6 +16,7 @@
 #include "bmi2.h"
 #include "bmi270.h"
 #include "bmi270_imu.h"
+#include "bmi270_scale.h"
 
 /** Logging tag for BMI270-related messages. */
 static const char *TAG = "BMI270";
@@ -257,7 +258,7 @@ static esp_err_t initialize_imu(struct bmi2_dev *imu) {
  * @param sample Motion sample to print.
  */
 static void print_sample(const bmi270_sample_t *sample) {
-    const float accel_scale = 4.0f / 32768.0f;
+    const float accel_scale = BMI270_ACCEL_G_PER_COUNT;
     const float gyro_scale = 1000.0f / 32768.0f;
     printf("%" PRIu32 ",%.3f,%.3f,%.3f,%.2f,%.2f,%.2f\n", sample->timestamp_ms,
            sample->accel[0] * accel_scale, sample->accel[1] * accel_scale,
@@ -302,7 +303,7 @@ static esp_err_t stream_samples(bool (*stop_requested)(void),
     }
 
     sensor_config[0].cfg.acc.odr = BMI2_ACC_ODR_100HZ;
-    sensor_config[0].cfg.acc.range = BMI2_ACC_RANGE_4G;
+    sensor_config[0].cfg.acc.range = BMI2_ACC_RANGE_8G;
     sensor_config[0].cfg.acc.bwp = BMI2_ACC_NORMAL_AVG4;
     sensor_config[0].cfg.acc.filter_perf = BMI2_PERF_OPT_MODE;
     sensor_config[1].cfg.gyr.odr = BMI2_GYR_ODR_100HZ;

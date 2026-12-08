@@ -6,7 +6,7 @@
 
 #include "esp_err.h"
 
-/** Raw motion sample using the configured ±4 g and ±1000 °/s ranges. */
+/** Raw motion sample using the configured ±8 g and ±1000 °/s ranges. */
 typedef struct {
     uint32_t timestamp_ms; /**< Device uptime in milliseconds. */
     int16_t accel[3];      /**< Signed accelerometer counts in X, Y, Z order. */
@@ -42,7 +42,7 @@ esp_err_t bmi270_test_connection(void);
  * @brief Configure the BMI270 and stream motion samples as CSV on stdout.
  *
  * Call @ref bmi270_test_connection() first to set up SPI. The accelerometer
- * and gyroscope are configured for 100 Hz, with ranges of ±4 g and ±1000 °/s.
+ * and gyroscope are configured for 100 Hz, with ranges of ±8 g and ±1000 °/s.
  * Keep the assembly still during the volatile retrim at initialization.
  * A row is printed when both sensors report fresh data.
  *

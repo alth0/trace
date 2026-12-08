@@ -17,7 +17,7 @@ internal static class BletestPackets
         double sr = Math.Sin(sample.Roll);
         double cr = Math.Cos(sample.Roll);
         double gravity = SimulatedRide.Gravity;
-        double accelScale = 32768 / (4 * gravity);
+        double accelScale = 32768 / (8 * gravity);
         double gyroScale = 32768 * 180 / (1000 * Math.PI);
         WriteCounts(bytes.AsSpan(4), sample.ForwardAcceleration * accelScale);
         WriteCounts(bytes.AsSpan(6), (cr * sample.RightAcceleration - sr * gravity) * accelScale);

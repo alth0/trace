@@ -5,7 +5,7 @@
 #include <assert.h>
 #include <stdio.h>
 
-static const int16_t tilted_accel[3] = {286, -428, -8176};
+static const int16_t tilted_accel[3] = {143, -214, -4088};
 static const int16_t steady_gyro[3] = {20, -14, 0};
 
 static void check_quiet_window(void) {
@@ -43,7 +43,7 @@ static void check_quiet_window(void) {
 static void check_interrupted_window(void) {
     lean_mount_calibration_t calibration = {0};
     float offsets[2];
-    const int16_t rotated_accel[3] = {286, 0, -8176};
+    const int16_t rotated_accel[3] = {143, 0, -4088};
     const int16_t moving_gyro[3] = {200, 0, 0};
 
     lean_mount_calibration_start(&calibration, 0);

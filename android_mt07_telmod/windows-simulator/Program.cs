@@ -43,7 +43,7 @@ static void CheckPackets()
 {
     var ride = new SimulatedRide();
     Sample idle = ride.At(0, true);
-    Check(Convert.ToHexString(BletestPackets.EncodeImu(idle)) == "000000000000000000E01500F1FF0000",
+    Check(Convert.ToHexString(BletestPackets.EncodeImu(idle)) == "000000000000000000F01500F1FF0000",
         "stationary IMU wire format");
     Check(BletestPackets.EncodePosition(idle).AsSpan(18).SequenceEqual(new byte[] { 0x83, 12 }),
         "GPS fix metadata");

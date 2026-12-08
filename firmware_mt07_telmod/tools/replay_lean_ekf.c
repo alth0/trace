@@ -7,10 +7,22 @@
 #include <stdlib.h>
 
 int main(int argc, char **argv) {
-    if (argc != 4) {
-        fputs("Expected three IMU mounting angles in degrees.\n", stderr);
+    if (argc != 4 && argc != 5) {
+        fputs("Expected three mounting angles in degrees and an optional accelerometer range in g.\n",
+              stderr);
         return EXIT_FAILURE;
     }
+
+    float accel_range_g = BMI270_ACCEL_RANGE_G;
+    if (argc == 5) {
+        char *end;
+        accel_range_g = strtof(argv[4], &end);
+        if (end == argv[4] || *end != '\0' || !isfinite(accel_range_g) || accel_range_g <= 0.0f) {
+            fputs("Accelerometer range must be a positive finite number.\n", stderr);
+            return EXIT_FAILURE;
+        }
+    }
+    const float accel_ratio = accel_range_g / BMI270_ACCEL_RANGE_G;
 
     float mount[3][3];
     lean_mount_rotation(mount, strtof(argv[1], NULL), strtof(argv[2], NULL),
@@ -44,6 +56,9 @@ int main(int argc, char **argv) {
             }
             float accel[3], gyro[3];
             lean_imu_to_body(mount, raw_accel, raw_gyro, accel, gyro);
+            for (unsigned axis = 0; axis < 3; ++axis) {
+                accel[axis] *= accel_ratio;
+            }
             lean_estimate_t estimate;
             const double seconds = timestamp / 1000.0;
             if (lean_ekf_update(&filter, timestamp, accel, gyro, &estimate)) {

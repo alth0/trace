@@ -11,7 +11,7 @@ Flash `hwtest_mt07_telmod` for initial bench bring-up. Connect via USB-C and wat
 
 ## Live IMU plot
 
-The BMI270 is configured for 100 Hz with ranges of ±4 g and ±1000 °/s. The driver prints a row when both sensors report fresh data. CSV columns are `t_ms,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps`.
+The BMI270 is configured for 100 Hz with ranges of ±8 g and ±1000 °/s. The driver prints a row when both sensors report fresh data. CSV columns are `t_ms,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps`.
 
 Close the serial monitor and run this from `hwtest_mt07_telmod`. Use the board's native serial port in place of `COM5`.
 

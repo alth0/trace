@@ -227,6 +227,7 @@ def main():
     try:
         subprocess.run(
             [args.cc, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror", "-I", "main",
+             "-I", "../components/bmi270_imu/include",
              "main/lean_ekf.c", "main/lean_mount_calibration.c",
              "tools/simulate_lean_ekf.c", "-lm", "-o", str(executable)],
             cwd=PROJECT, check=True,

@@ -231,11 +231,15 @@ def finite_angle(value):
 
 def replay(args):
     events, markers = read_events(args.log)
+    command_args = [*map(str, args.mount)]
+    if args.accel_range is not None:
+        command_args.append(str(args.accel_range))
     with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
         temp_dir = Path(temp)
         exe = (temp_dir / ("replay.exe" if os.name == "nt" else "replay")).resolve()
         subprocess.run([args.cc, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror",
-                        "-I", "main", "main/lean_ekf.c", "tools/replay_lean_ekf.c",
+                        "-I", "main", "-I", "../components/bmi270_imu/include",
+                        "main/lean_ekf.c", "tools/replay_lean_ekf.c",
                         "-lm", "-o", str(exe)], cwd=PROJECT, check=True)
         with tempfile.TemporaryFile(mode="w+t", newline="") as inputs:
             writer = csv.writer(inputs, lineterminator="\n")
@@ -243,7 +247,7 @@ def replay(args):
             inputs.seek(0)
             result = temp_dir / "output.csv"
             with result.open("wb") as stream:
-                subprocess.run([str(exe), *map(str, args.mount)], stdin=inputs,
+                subprocess.run([str(exe), *command_args], stdin=inputs,
                                stdout=stream, check=True)
         result.replace(args.output)
     imu_count = sum(kind == "I" for _, kind, _ in events)
@@ -258,6 +262,8 @@ def main():
                         help="Native GCC-compatible compiler executable")
     parser.add_argument("--mount", type=finite_angle, nargs=3, default=(0, 0, 0),
                         metavar=("ROLL", "PITCH", "YAW"), help="IMU mounting angles in degrees")
+    parser.add_argument("--accel-range", type=float, metavar="G",
+                        help="Accelerometer full-scale of the recording in g (default: current firmware range)")
     input_mode = parser.add_mutually_exclusive_group()
     input_mode.add_argument("--plot-only", action="store_true", help="Plot an existing replay CSV")
     input_mode.add_argument("--device-estimate", action="store_true",

@@ -11,7 +11,7 @@ GPIO numbers and UART directions are relative to the ESP32-S3. Connector numbers
 | Interface | ESP32-S3 pins or connector | Signal or wiring |
 | --- | --- | --- |
 | USB-C | J1, GPIO19 / GPIO20 | Native USB Serial/JTAG, D− / D+. Use a data cable for flashing. |
-| BMI270 SPI2 | GPIO10 / 11 / 12 / 13 | CS / MOSI / SCK / MISO. The IMU is on the PCB. |
+| BMI270 SPI2 | GPIO10 / 11 / 12 / 13 | CS / MOSI / SCK / MISO. The onboard IMU runs at 100 Hz with ±8 g accelerometer and ±1000 °/s gyro ranges. |
 | GPS UART1 | GPIO17 TX / GPIO18 RX | GPS1 pin 3 → receiver RX, receiver TX → GPS1 pin 2. GPS1 pin 1 is GND and pin 4 is the board's `VCC_5V` rail. |
 | CAN controller | GPIO4 TX / GPIO5 RX | On-board connection to SN65HVD230. Connect the bus at J2. |
 | CAN and vehicle power | J2 pins 1 / 2 / 3 / 4 | `MT_12V` / GND / CAN H (`CAN_P`) / CAN L (`CAN_N`). This is the PCB pinout. Verify the vehicle-side harness separately. |
