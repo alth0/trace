@@ -7,6 +7,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -18,7 +19,7 @@ from lean_replay_report import write_report
 
 PROJECT = Path(__file__).resolve().parents[1]
 NOTIFICATION = re.compile(
-    r"Notification received from 4d740700-92b6-4ceb-91e2-9214783b(0002|0005),"
+    r"Notification received from 4d740700-92b6-4ceb-91e2-9214783b(000[2-6]),"
     r"\s*value:\s*\(0x\)\s*([0-9a-f]{2}(?:[- ]+[0-9a-f]{2})*)",
     re.IGNORECASE,
 )
@@ -84,22 +85,30 @@ def capture_records(log):
             yield from csv_records(stream) if log.suffix.lower() == ".csv" else nrf_records(stream)
 
 
-def nrf_records(stream):
+def nrf_packet_records(stream, kinds=MT07_LAYOUTS):
     for line_number, line in enumerate(stream, 1):
         match = NOTIFICATION.search(line)
         if not match:
             continue
         suffix, hex_payload = match.groups()
+        kind = int(suffix, 16)
+        if kind not in kinds:
+            continue
         payload = bytes.fromhex(hex_payload.replace("-", " "))
-        layout = IMU if suffix == "0002" else GPS
+        layout = MT07_LAYOUTS[kind]
         if len(payload) != layout.size:
             raise ValueError(f"line {line_number} has {len(payload)} bytes for {suffix}, "
                              f"expected {layout.size}")
         timestamp, *fields = layout.unpack(payload)
-        kind = "I" if layout is IMU else "G"
-        if kind == "G":
-            fields = gps_fields(fields)
         yield line_number, timestamp, kind, fields, 0
+
+
+def nrf_records(stream):
+    for line, timestamp, kind, fields, _ in nrf_packet_records(stream, (2, 5)):
+        if kind == 2:
+            yield line, timestamp, "I", fields, 0
+        else:
+            yield line, timestamp, "G", gps_fields(fields), 0
 
 
 def bounded_int(value, name, limits):
@@ -229,18 +238,25 @@ def finite_angle(value):
     return angle
 
 
-def replay(args):
-    events, markers = read_events(args.log)
-    command_args = [*map(str, args.mount)]
-    if args.accel_range is not None:
-        command_args.append(str(args.accel_range))
-    with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
+def run_native_replay(events, markers, output, cc, mount, accel_range=None, *, wheelies=False):
+    command_args = [*map(str, mount)]
+    if accel_range is not None:
+        command_args.append(str(accel_range))
+    if wheelies:
+        command_args.append("--wheelies")
+    compiler = shutil.which(cc)
+    if compiler is None:
+        raise FileNotFoundError(f"Native compiler not found: {cc}")
+    env = dict(os.environ)
+    env["PATH"] = str(Path(compiler).resolve().parent) + os.pathsep + env["PATH"]
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         temp_dir = Path(temp)
         exe = (temp_dir / ("replay.exe" if os.name == "nt" else "replay")).resolve()
-        subprocess.run([args.cc, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror",
+        subprocess.run([compiler, "-std=c17", "-O2", "-Wall", "-Wextra", "-Werror",
                         "-I", "main", "-I", "../components/bmi270_imu/include",
                         "main/lean_ekf.c", "tools/replay_lean_ekf.c",
-                        "-lm", "-o", str(exe)], cwd=PROJECT, check=True)
+                        "-lm", "-o", str(exe)], cwd=PROJECT, env=env, check=True,
+                       capture_output=True, timeout=60)
         with tempfile.TemporaryFile(mode="w+t", newline="") as inputs:
             writer = csv.writer(inputs, lineterminator="\n")
             writer.writerows(replay_records(events, markers))
@@ -248,8 +264,13 @@ def replay(args):
             result = temp_dir / "output.csv"
             with result.open("wb") as stream:
                 subprocess.run([str(exe), *command_args], stdin=inputs,
-                               stdout=stream, check=True)
-        result.replace(args.output)
+                               stdout=stream, env=env, check=True, stderr=subprocess.PIPE, timeout=60)
+        result.replace(output)
+
+
+def replay(args):
+    events, markers = read_events(args.log)
+    run_native_replay(events, markers, args.output, args.cc, args.mount, args.accel_range)
     imu_count = sum(kind == "I" for _, kind, _ in events)
     print(f"Replayed {imu_count} IMU and {len(events) - imu_count} GPS samples into {args.output}")
 
@@ -287,8 +308,9 @@ def main():
             replay(args)
         if not args.no_plot:
             write_report(csv_path, report_path)
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"Replay failed: {error}\n")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        detail = getattr(error, "stderr", None)
+        parser.exit(1, f"Replay failed: {detail.decode(errors='replace').strip() if detail else error}\n")
     if not args.no_plot:
         print(f"Interactive report: {report_path.resolve()}")
         if not args.no_browser and sys.stdout.isatty():

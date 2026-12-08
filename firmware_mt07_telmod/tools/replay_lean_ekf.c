@@ -5,8 +5,11 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 int main(int argc, char **argv) {
+    const bool wheelies = argc > 1 && strcmp(argv[argc - 1], "--wheelies") == 0;
+    argc -= wheelies;
     if (argc != 4 && argc != 5) {
         fputs("Expected three mounting angles in degrees and an optional accelerometer range in g.\n",
               stderr);
@@ -29,7 +32,9 @@ int main(int argc, char **argv) {
                         strtof(argv[3], NULL));
     lean_ekf_t filter = {0};
     char row[128];
-    puts("time_s,roll_deg,pitch_deg,aiding,marked");
+    puts(wheelies ? "time_s,roll_deg,pitch_deg,aiding,marked,wheelie_active,wheelie_count,"
+                    "wheelie_peak_pitch_deg,wheelie_duration_ms,wheelie_distance_m" :
+                    "time_s,roll_deg,pitch_deg,aiding,marked");
     while (fgets(row, sizeof(row), stdin)) {
         uint32_t timestamp;
         if (row[0] == 'G') {
@@ -62,11 +67,18 @@ int main(int argc, char **argv) {
             lean_estimate_t estimate;
             const double seconds = timestamp / 1000.0;
             if (lean_ekf_update(&filter, timestamp, accel, gyro, &estimate)) {
-                printf("%.3f,%.6f,%.6f,%d,%u\n", seconds, estimate.roll_rad / LEAN_DEG_TO_RAD,
+                printf("%.3f,%.6f,%.6f,%d,%u", seconds, estimate.roll_rad / LEAN_DEG_TO_RAD,
                        estimate.pitch_rad / LEAN_DEG_TO_RAD, (int)estimate.aiding, marked);
+                if (wheelies) {
+                    const lean_wheelie_t *event = &estimate.wheelie;
+                    printf(",%d,%" PRIu32 ",%.6f,%" PRIu32 ",%.6f", event->wheelie_active,
+                           event->wheelie_count, event->wheelie_peak_pitch_deg,
+                           event->wheelie_duration_ms, event->wheelie_distance_m);
+                }
             } else {
-                printf("%.3f,,,0,%u\n", seconds, marked);
+                printf("%.3f,,,0,%u%s", seconds, marked, wheelies ? ",,,,," : "");
             }
+            putchar('\n');
         }
     }
 

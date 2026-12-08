@@ -18,6 +18,14 @@ To recompute from raw IMU and GPS, omit `--device-estimate`, use a native C17 co
 
 ## EKF simulation
 
+Run `python tools/replay_dashboard.py` for the local playback cockpit. Open an
+MT07 capture, a telemetry or replay CSV, or an nRF Connect log. The built-in
+sample includes corners, braking and a wheelie. Raw IMU and GPS captures can
+be re-run with **EKF replay** to overlay recorded and recomputed attitude.
+Use `--cc "C:\cygwin64\bin\x86_64-w64-mingw32-gcc.exe"` on Windows if GCC
+is outside PATH. Start raw recordings at rest so the production EKF can
+initialize. [Dashboard controls and build options](tools/replay_dashboard_web/README.md)
+
 Run `python tools/simulate_lean_ekf.py` with Matplotlib and a GCC-compatible C17 compiler. The script generates `build-sim/lean_ekf.png` and `build-sim/lean_ekf_stress.png` with CSVs alongside them. [Simulation and metrics](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/04-Simulation-and-Validation.md) · [EKF equations](lean_ekf.md)
 
 For interactive testing on Windows, build and launch the live simulator from this directory.
