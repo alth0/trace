@@ -13,6 +13,7 @@
 #include "esp_log.h"
 #include "esp_rom_sys.h"
 #include "driver/spi_master.h"
+#include "sdkconfig.h"
 #include "bmi2.h"
 #include "bmi270.h"
 #include "bmi270_imu.h"
@@ -27,18 +28,9 @@ static spi_device_handle_t imu_spi;
 /** True after the BMI270 SPI device has been registered. */
 static bool imu_spi_ready;
 
-/** @name BMI270 SPI pins and register constants
- * Pin assignments and maximum transfer size used by the SPI callbacks.
- * @{
- */
-/** GPIO number connected to BMI270 MOSI. */
-#define PIN_NUM_MOSI              11
-/** GPIO number connected to BMI270 SCK. */
-#define PIN_NUM_CLK               12
-/** GPIO number connected to BMI270 MISO. */
-#define PIN_NUM_MISO              13
-/** GPIO number connected to BMI270 chip select. */
-#define PIN_NUM_CS                10
+/* ESP-IDF numbers the SPI2 and SPI3 host enums from one. */
+#define BMI270_SPI_HOST (CONFIG_MT07_BOARD_IMU_SPI_HOST == 3 ? SPI3_HOST : SPI2_HOST)
+
 /** Address of the BMI270 chip-ID register. */
 #define BMI270_REG_CHIP_ID        0x00
 /** Expected value of the BMI270 chip-ID register. */
@@ -47,35 +39,38 @@ static bool imu_spi_ready;
 #define BMI270_SPI_BURST_SIZE     32
 /** SPI transaction buffer size, including address and dummy bytes. */
 #define BMI270_SPI_MAX_TRANSFER   (BMI270_SPI_BURST_SIZE + 2)
-/** @} */
 
 /* A dummy SPI transaction selects SPI mode before the chip-ID read. */
 esp_err_t bmi270_test_connection(void) {
+    if (CONFIG_MT07_PIN_IMU_MOSI < 0 || CONFIG_MT07_PIN_IMU_MISO < 0 ||
+        CONFIG_MT07_PIN_IMU_SCK < 0 || CONFIG_MT07_PIN_IMU_CS < 0) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
     ESP_LOGI(TAG, "--- Initializing SPI for BMI270 ---");
 
     spi_bus_config_t buscfg = {
-        .miso_io_num = PIN_NUM_MISO,
-        .mosi_io_num = PIN_NUM_MOSI,
-        .sclk_io_num = PIN_NUM_CLK,
+        .miso_io_num = CONFIG_MT07_PIN_IMU_MISO,
+        .mosi_io_num = CONFIG_MT07_PIN_IMU_MOSI,
+        .sclk_io_num = CONFIG_MT07_PIN_IMU_SCK,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
         .max_transfer_sz = BMI270_SPI_MAX_TRANSFER,
     };
 
     spi_device_interface_config_t devcfg = {
-        .clock_speed_hz = 1 * 1000 * 1000, // 1 MHz safe test speed
+        .clock_speed_hz = CONFIG_MT07_IMU_SPI_CLOCK_HZ,
         .mode = 0,                         // SPI Mode 0 (or 3)
-        .spics_io_num = PIN_NUM_CS,
+        .spics_io_num = CONFIG_MT07_PIN_IMU_CS,
         .queue_size = 1,
     };
 
-    esp_err_t ret = spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);
+    esp_err_t ret = spi_bus_initialize(BMI270_SPI_HOST, &buscfg, SPI_DMA_CH_AUTO);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "SPI bus initialization failed: %s", esp_err_to_name(ret));
         return ret;
     }
 
-    ret = spi_bus_add_device(SPI2_HOST, &devcfg, &imu_spi);
+    ret = spi_bus_add_device(BMI270_SPI_HOST, &devcfg, &imu_spi);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "BMI270 SPI device initialization failed: %s", esp_err_to_name(ret));
         return ret;
@@ -230,6 +225,7 @@ static esp_err_t initialize_imu(struct bmi2_dev *imu) {
         return ESP_FAIL;
     }
 
+#ifdef CONFIG_MT07_IMU_VOLATILE_CRT
     ESP_LOGI(TAG, "Keep the IMU still for BMI270 gyro retrim");
     const uint8_t previous_aps = imu->aps_status;
     int8_t result = bmi2_set_adv_power_save(BMI2_DISABLE, imu);
@@ -251,6 +247,9 @@ static esp_err_t initialize_imu(struct bmi2_dev *imu) {
     ESP_LOGW(TAG, "BMI270 gyro retrim failed (code %d). Reloading stored sensor trim", result);
     imu->read_write_len = BMI270_SPI_BURST_SIZE;
     return check_bmi270_result(bmi270_init(imu), "initialization after retrim");
+#else
+    return ESP_OK;
+#endif
 }
 
 /**
@@ -259,7 +258,7 @@ static esp_err_t initialize_imu(struct bmi2_dev *imu) {
  */
 static void print_sample(const bmi270_sample_t *sample) {
     const float accel_scale = BMI270_ACCEL_G_PER_COUNT;
-    const float gyro_scale = 1000.0f / 32768.0f;
+    const float gyro_scale = BMI270_GYRO_DPS_PER_COUNT;
     printf("%" PRIu32 ",%.3f,%.3f,%.3f,%.2f,%.2f,%.2f\n", sample->timestamp_ms,
            sample->accel[0] * accel_scale, sample->accel[1] * accel_scale,
            sample->accel[2] * accel_scale, sample->gyro[0] * gyro_scale,
@@ -302,13 +301,29 @@ static esp_err_t stream_samples(bool (*stop_requested)(void),
         return ESP_FAIL;
     }
 
-    sensor_config[0].cfg.acc.odr = BMI2_ACC_ODR_100HZ;
-    sensor_config[0].cfg.acc.range = BMI2_ACC_RANGE_8G;
-    sensor_config[0].cfg.acc.bwp = BMI2_ACC_NORMAL_AVG4;
+    // Both sensors use the same ODR codes starting at 25 Hz.
+    static const uint16_t odr_hz[] = {25, 50, 100, 200, 400, 800};
+    uint8_t odr = BMI2_ACC_ODR_25HZ;
+    for (size_t i = 0; i < sizeof(odr_hz) / sizeof(odr_hz[0]); ++i) {
+        if (odr_hz[i] == CONFIG_MT07_IMU_ODR_HZ) {
+            odr += i;
+            break;
+        }
+    }
+    const uint8_t accel_range = BMI270_ACCEL_RANGE_G == 2 ? BMI2_ACC_RANGE_2G :
+        BMI270_ACCEL_RANGE_G == 4 ? BMI2_ACC_RANGE_4G :
+        BMI270_ACCEL_RANGE_G == 8 ? BMI2_ACC_RANGE_8G : BMI2_ACC_RANGE_16G;
+    const uint8_t gyro_range = BMI270_GYRO_RANGE_DPS == 125 ? BMI2_GYR_RANGE_125 :
+        BMI270_GYRO_RANGE_DPS == 250 ? BMI2_GYR_RANGE_250 :
+        BMI270_GYRO_RANGE_DPS == 500 ? BMI2_GYR_RANGE_500 :
+        BMI270_GYRO_RANGE_DPS == 1000 ? BMI2_GYR_RANGE_1000 : BMI2_GYR_RANGE_2000;
+    sensor_config[0].cfg.acc.odr = odr;
+    sensor_config[0].cfg.acc.range = accel_range;
+    sensor_config[0].cfg.acc.bwp = CONFIG_MT07_IMU_ACCEL_FILTER_REG;
     sensor_config[0].cfg.acc.filter_perf = BMI2_PERF_OPT_MODE;
-    sensor_config[1].cfg.gyr.odr = BMI2_GYR_ODR_100HZ;
-    sensor_config[1].cfg.gyr.range = BMI2_GYR_RANGE_1000;
-    sensor_config[1].cfg.gyr.bwp = BMI2_GYR_OSR4_MODE;
+    sensor_config[1].cfg.gyr.odr = odr;
+    sensor_config[1].cfg.gyr.range = gyro_range;
+    sensor_config[1].cfg.gyr.bwp = CONFIG_MT07_IMU_GYRO_FILTER_REG;
     sensor_config[1].cfg.gyr.noise_perf = BMI2_PERF_OPT_MODE;
     sensor_config[1].cfg.gyr.filter_perf = BMI2_PERF_OPT_MODE;
 
@@ -323,16 +338,27 @@ static esp_err_t stream_samples(bool (*stop_requested)(void),
         return ESP_FAIL;
     }
 
-    ESP_LOGI(TAG, "BMI270 motion streaming started at 100 Hz");
+    ESP_LOGI(TAG, "BMI270 ODR %d Hz, +/- %d g and +/- %d dps",
+             CONFIG_MT07_IMU_ODR_HZ, BMI270_ACCEL_RANGE_G, BMI270_GYRO_RANGE_DPS);
     if (print_csv_header) {
         printf("t_ms,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps\n");
         fflush(stdout);
     }
 
     struct bmi2_sens_data sensor_data = {0};
+    const TickType_t requested_period = configTICK_RATE_HZ / CONFIG_MT07_IMU_ODR_HZ;
+    const TickType_t period = requested_period ? requested_period : 1;
+    TickType_t next_poll = xTaskGetTickCount();
+#ifdef CONFIG_MT07_DIAG_IMU_VERBOSE
+    uint32_t reads = 0, errors = 0;
+    uint32_t last_report_ms = esp_log_timestamp();
+#endif
     while (!stop_requested || !stop_requested()) {
         int8_t result = bmi2_get_sensor_data(&sensor_data, &imu);
         if (result != BMI2_OK) {
+#ifdef CONFIG_MT07_DIAG_IMU_VERBOSE
+            ++errors;
+#endif
             ESP_LOGE(TAG, "BMI270 data read failed (code %d)", result);
         } else if ((sensor_data.status & BMI2_DRDY_ACC) &&
                    (sensor_data.status & BMI2_DRDY_GYR)) {
@@ -341,9 +367,25 @@ static esp_err_t stream_samples(bool (*stop_requested)(void),
                 .accel = {sensor_data.acc.x, sensor_data.acc.y, sensor_data.acc.z},
                 .gyro = {sensor_data.gyr.x, sensor_data.gyr.y, sensor_data.gyr.z},
             };
+#ifdef CONFIG_MT07_DIAG_IMU_VERBOSE
+            ++reads;
+#endif
             on_sample(&sample);
         }
-        vTaskDelay(pdMS_TO_TICKS(10));
+#ifdef CONFIG_MT07_DIAG_IMU_VERBOSE
+        const uint32_t now_ms = esp_log_timestamp();
+        if (now_ms - last_report_ms >= CONFIG_MT07_DIAG_STATS_INTERVAL_MS) {
+            ESP_LOGI(TAG, "IMU over %" PRIu32 " ms: %" PRIu32 " samples, %" PRIu32 " read errors",
+                     now_ms - last_report_ms, reads, errors);
+            last_report_ms = now_ms;
+            reads = errors = 0;
+        }
+#endif
+        if (xTaskDelayUntil(&next_poll, period) == pdFALSE) {
+            // Avoid a burst of catch-up polls when a consumer stalls.
+            vTaskDelay(1);
+            next_poll = xTaskGetTickCount();
+        }
     }
 
     check_bmi270_result(bmi2_sensor_disable(sensors, 2, &imu), "sensor disable");

@@ -19,28 +19,28 @@
 /** Logging tag for the GPS test. */
 static const char *TAG = "GPS_UBX";
 
-/** Dedicated GPS UART. The debug console uses a separate interface. */
-#define GPS_UART UART_NUM_1
-/** RX capacity for a full NAV-SAT and NAV-PVT burst with scheduling headroom. */
-#define GPS_RX_BUFFER_SIZE 4096
+#define GPS_UART CONFIG_MT07_BOARD_GPS_UART_PORT
 
-#ifdef CONFIG_HWTEST_GPS_UART_PINS_SWAPPED
-/** ESP32-S3 output pin connected to the receiver RX. */
-#define GPS_TX_PIN GPIO_NUM_18
-/** ESP32-S3 input pin connected to the receiver TX. */
-#define GPS_RX_PIN GPIO_NUM_17
-#else
-/** ESP32-S3 output pin connected to the receiver RX. */
-#define GPS_TX_PIN GPIO_NUM_17
-/** ESP32-S3 input pin connected to the receiver TX. */
-#define GPS_RX_PIN GPIO_NUM_18
+/* The hardware test polls and never applies the streaming settings. */
+#ifndef CONFIG_MT07_GPS_NAV_SAT_DIVISOR
+#define CONFIG_MT07_GPS_NAV_SAT_DIVISOR 0
 #endif
+#ifndef CONFIG_MT07_GPS_POLL_INTERVAL_MS
+#define CONFIG_MT07_GPS_POLL_INTERVAL_MS 1000
+#endif
+#ifndef CONFIG_MT07_GPS_UBX_NMEA_OUTPUT
+#define CONFIG_MT07_GPS_UBX_NMEA_OUTPUT 0
+#endif
+
+#define GPS_MEASUREMENT_MS (1000 / CONFIG_MT07_GPS_UPDATE_RATE_HZ)
+#define UBX_U16_BYTES(value) ((value) & 0xFF), (((value) >> 8) & 0xFF)
+#define UBX_U32_BYTES(value) UBX_U16_BYTES(value), UBX_U16_BYTES((value) >> 16)
 
 /** Size of a u-blox M10 UBX-NAV-PVT payload in bytes. */
 #define NAV_PVT_SIZE 92
 /** NAV-SAT has an eight-byte header and twelve bytes per satellite (U1 count). */
 #define UBX_MAX_PAYLOAD (8 + 12 * UINT8_MAX)
-/** Size of the seven-key VALSET payload. */
+/** Largest transmitted VALSET payload, including its four-byte header. */
 #define UBX_MAX_TX_PAYLOAD 41
 
 enum {
@@ -186,18 +186,19 @@ static esp_err_t ubx_write(uint8_t message_class, uint8_t message_id,
 }
 
 /**
- * @brief Enable UBX output and configure periodic NAV-PVT when streaming.
- * @param periodic True to output one NAV-PVT message per 100 ms navigation epoch.
+ * @brief Configure receiver output in RAM for streaming or just enable UBX for polling.
+ * @param periodic Request periodic UBX navigation messages.
  * @return Result of writing the RAM-only UBX-CFG-VALSET frame.
  */
 static esp_err_t configure_nav_pvt(bool periodic) {
     const uint8_t valset[] = {
         0, UBX_LAYER_RAM, 0, 0,         // Version 0, RAM layer, reserved.
         0x01, 0x00, 0x74, 0x10, 1,      // CFG-UART1OUTPROT-UBX enabled.
-        0x02, 0x00, 0x74, 0x10, 0,      // CFG-UART1OUTPROT-NMEA disabled.
-        0x01, 0x00, 0x21, 0x30, 100, 0, // CFG-RATE-MEAS, 100 ms.
+        0x02, 0x00, 0x74, 0x10, CONFIG_MT07_GPS_UBX_NMEA_OUTPUT, // CFG-UART1OUTPROT-NMEA.
+        0x01, 0x00, 0x21, 0x30, UBX_U16_BYTES(GPS_MEASUREMENT_MS), // CFG-RATE-MEAS.
         0x02, 0x00, 0x21, 0x30, 1, 0,   // CFG-RATE-NAV, one solution per measurement.
         0x07, 0x00, 0x91, 0x20, 1,      // CFG-MSGOUT-UBX_NAV_PVT_UART1, every solution.
+        0x16, 0x00, 0x91, 0x20, CONFIG_MT07_GPS_NAV_SAT_DIVISOR, // CFG-MSGOUT-UBX_NAV_SAT_UART1.
     };
     // The polled test only needs the four-byte header and the UBX output key.
     const uint8_t length = periodic ? sizeof(valset) : 9;
@@ -285,17 +286,20 @@ static esp_err_t probe_uart_baud(uint32_t baud) {
 }
 
 /**
- * @brief Find the receiver and move it to 230400 baud if it is at a fallback rate.
- * @return ESP_OK after verifying communication at 230400, or the relevant error.
+ * @brief Find the receiver and move it to the configured baud if it is at a fallback rate.
+ * @return ESP_OK after verifying communication at the chosen baud, or the relevant error.
  */
 static esp_err_t connect_m10(void) {
-    const uint32_t baud_rates[] = {230400, 38400, 115200, 9600};
+    const uint32_t baud_rates[] = {CONFIG_MT07_GPS_UART_BAUD, 230400, 38400, 115200, 9600};
     const uint8_t baud_valset[] = {
         0, UBX_LAYERS_RAM_BBR, 0, 0,
-        0x01, 0x00, 0x52, 0x40, 0x00, 0x84, 0x03, 0x00, // CFG-UART1-BAUDRATE, 230400.
+        0x01, 0x00, 0x52, 0x40, UBX_U32_BYTES(CONFIG_MT07_GPS_UART_BAUD), // CFG-UART1-BAUDRATE.
     };
 
     for (size_t i = 0; i < sizeof(baud_rates) / sizeof(baud_rates[0]); ++i) {
+        if (i != 0 && baud_rates[i] == baud_rates[0]) {
+            continue;
+        }
         esp_err_t err = probe_uart_baud(baud_rates[i]);
         if (err == ESP_ERR_TIMEOUT || err == ESP_ERR_INVALID_RESPONSE) {
             continue;
@@ -304,7 +308,8 @@ static esp_err_t connect_m10(void) {
             return err;
         }
 
-        ESP_LOGI(TAG, "Found GPS at %lu baud, switching to 230400", (unsigned long)baud_rates[i]);
+        ESP_LOGI(TAG, "Found GPS at %lu baud, switching to %d",
+                 (unsigned long)baud_rates[i], CONFIG_MT07_GPS_UART_BAUD);
         err = ubx_write(UBX_CLASS_CFG, UBX_CFG_VALSET, baud_valset, sizeof(baud_valset));
         if (err == ESP_OK) {
             err = uart_wait_tx_done(GPS_UART, pdMS_TO_TICKS(100));
@@ -320,19 +325,24 @@ static esp_err_t connect_m10(void) {
 }
 
 /**
- * @brief Apply the automotive profile with 10 Hz NAV-PVT and 2 Hz NAV-SAT in RAM and BBR.
+ * @brief Apply the selected navigation model and message rates in RAM and BBR.
  * @return ESP_OK after a matching VALSET ACK, or an error after bounded retries.
  */
 static esp_err_t configure_m10(void) {
     const uint8_t valset[] = {
         0, UBX_LAYERS_RAM_BBR, 0, 0,
-        0x01, 0x00, 0x21, 0x30, 100, 0, // CFG-RATE-MEAS, 100 ms.
+        0x01, 0x00, 0x21, 0x30, UBX_U16_BYTES(GPS_MEASUREMENT_MS), // CFG-RATE-MEAS.
         0x02, 0x00, 0x21, 0x30, 1, 0,   // CFG-RATE-NAV, one solution per measurement.
-        0x21, 0x00, 0x11, 0x20, 4,      // CFG-NAVSPG-DYNMODEL, Automotive.
-        0x07, 0x00, 0x91, 0x20, 1,      // CFG-MSGOUT-UBX_NAV_PVT_UART1, every solution (10 Hz).
-        0x16, 0x00, 0x91, 0x20, 5,      // CFG-MSGOUT-UBX_NAV_SAT_UART1, every fifth solution (2 Hz).
+        // CFG-NAVSPG-DYNMODEL (4 Automotive, 0 Portable).
+#ifdef CONFIG_MT07_GPS_DYNAMIC_MODEL_PORTABLE
+        0x21, 0x00, 0x11, 0x20, 0,
+#else
+        0x21, 0x00, 0x11, 0x20, 4,
+#endif
+        0x07, 0x00, 0x91, 0x20, 1,      // CFG-MSGOUT-UBX_NAV_PVT_UART1, every solution.
+        0x16, 0x00, 0x91, 0x20, CONFIG_MT07_GPS_NAV_SAT_DIVISOR, // CFG-MSGOUT-UBX_NAV_SAT_UART1.
         0x01, 0x00, 0x74, 0x10, 1,      // CFG-UART1OUTPROT-UBX enabled.
-        0x02, 0x00, 0x74, 0x10, 0,      // CFG-UART1OUTPROT-NMEA disabled.
+        0x02, 0x00, 0x74, 0x10, CONFIG_MT07_GPS_UBX_NMEA_OUTPUT, // CFG-UART1OUTPROT-NMEA.
     };
     esp_err_t err = connect_m10();
     if (err != ESP_OK) {
@@ -349,7 +359,9 @@ static esp_err_t configure_m10(void) {
         }
     }
     if (err == ESP_OK) {
-        ESP_LOGI(TAG, "GPS confirmed 230400 baud, Automotive model, NAV-PVT at 10 Hz and NAV-SAT at 2 Hz");
+        ESP_LOGI(TAG, "GPS confirmed %d baud, NAV-PVT at %d Hz, NAV-SAT divisor %d (0 = off)",
+                 CONFIG_MT07_GPS_UART_BAUD, CONFIG_MT07_GPS_UPDATE_RATE_HZ,
+                 CONFIG_MT07_GPS_NAV_SAT_DIVISOR);
     }
     return err;
 }
@@ -361,6 +373,11 @@ static esp_err_t configure_m10(void) {
  */
 static gps_sample_t decode_nav_pvt(const uint8_t *pvt) {
     const uint8_t fix_type = pvt[20];
+    bool position_valid = (pvt[21] & 1) && !(pvt[78] & 1) &&
+                          fix_type >= CONFIG_MT07_GPS_MIN_FIX_TYPE && fix_type <= 4;
+#if CONFIG_MT07_GPS_MIN_SATELLITES > 0
+    position_valid = position_valid && pvt[23] >= CONFIG_MT07_GPS_MIN_SATELLITES;
+#endif
     return (gps_sample_t) {
         .timestamp_ms = esp_log_timestamp(),
         .epoch_ms = ubx_le32(&pvt[0]),
@@ -373,8 +390,7 @@ static gps_sample_t decode_nav_pvt(const uint8_t *pvt) {
         .speed_mm_s = (int32_t)ubx_le32(&pvt[60]),
         .fix_type = fix_type,
         .satellites = pvt[23],
-        .position_valid = (pvt[21] & 1) && !(pvt[78] & 1) &&
-                          fix_type >= 2 && fix_type <= 4,
+        .position_valid = position_valid,
     };
 }
 
@@ -398,18 +414,21 @@ static void print_nav_pvt(const gps_sample_t *sample) {
 
 /**
  * @brief Receive checksum-valid NAV-PVT messages until the test stops.
- * @param periodic True for receiver-driven 10 Hz output. False for 1 Hz polling.
+ * @param periodic True for receiver-driven output. False for polling.
  * @param stop_requested Optional callback that returns true to stop.
  * @param on_sample Callback for each reported navigation sample.
  * @return ESP_OK when stopped, or ESP_FAIL on a UART read or write error.
  */
 static esp_err_t receive_nav_pvt(bool periodic, bool (*stop_requested)(void),
                                  void (*on_sample)(const gps_sample_t *)) {
-    const TickType_t poll_interval = pdMS_TO_TICKS(1000);
-    const TickType_t silence_timeout = pdMS_TO_TICKS(5000);
+    const TickType_t poll_interval = pdMS_TO_TICKS(CONFIG_MT07_GPS_POLL_INTERVAL_MS);
+    const TickType_t silence_timeout = pdMS_TO_TICKS(CONFIG_MT07_GPS_RECONFIGURE_TIMEOUT_MS);
     TickType_t last_pvt = xTaskGetTickCount();
     TickType_t last_poll = last_pvt - poll_interval;
     TickType_t last_report = last_poll;
+#ifdef CONFIG_MT07_DIAG_GPS_VERBOSE
+    uint32_t last_stats_ms = 0;
+#endif
     ubx_parser_t parser = {0};
     uint8_t bytes[128];
 #ifdef CONFIG_MT07_GPS_PERSISTENT_PROFILE
@@ -463,13 +482,21 @@ static esp_err_t receive_nav_pvt(bool periodic, bool (*stop_requested)(void),
                 last_pvt = xTaskGetTickCount();
                 if (periodic || last_pvt - last_report >= poll_interval) {
                     const gps_sample_t sample = decode_nav_pvt(parser.payload);
+#ifdef CONFIG_MT07_DIAG_GPS_VERBOSE
+                    if (periodic && sample.timestamp_ms - last_stats_ms >= CONFIG_MT07_DIAG_STATS_INTERVAL_MS) {
+                        last_stats_ms = sample.timestamp_ms;
+                        ESP_LOGI(TAG, "NAV-PVT fix=%u satellites=%u valid=%d speed error=%lu mm/s",
+                                 sample.fix_type, sample.satellites, sample.position_valid,
+                                 (unsigned long)sample.speed_accuracy_mm_s);
+                    }
+#endif
                     on_sample(&sample);
                     last_report = last_pvt;
                 }
             } else if (periodic && parser.message_class == UBX_CLASS_ACK &&
                        parser.message_id == UBX_ACK_NAK && parser.length == 2 &&
                        parser.payload[0] == UBX_CLASS_CFG && parser.payload[1] == UBX_CFG_VALSET) {
-                ESP_LOGW(TAG, "GPS rejected the 10 Hz UBX-CFG-VALSET request");
+                ESP_LOGW(TAG, "GPS rejected the UBX-CFG-VALSET request");
             }
         }
     }
@@ -485,12 +512,21 @@ static esp_err_t receive_nav_pvt(bool periodic, bool (*stop_requested)(void),
  */
 static esp_err_t run_nav_pvt(bool periodic, bool (*stop_requested)(void),
                              void (*on_sample)(const gps_sample_t *)) {
-    if (periodic && CONFIG_HWTEST_GPS_UART_BAUD < 10000) {
-        ESP_LOGE(TAG, "10 Hz UBX-NAV-PVT needs 10000 bits per second. Increase the GPS baud rate");
+    if (CONFIG_MT07_PIN_GPS_TX < 0 || CONFIG_MT07_PIN_GPS_RX < 0) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+#if CONFIG_ESP_CONSOLE_UART
+    if (GPS_UART == CONFIG_ESP_CONSOLE_UART_NUM) {
+        ESP_LOGE(TAG, "GNSS UART conflicts with the ESP-IDF console");
+        return ESP_ERR_INVALID_STATE;
+    }
+#endif
+    if (periodic && CONFIG_MT07_GPS_UART_BAUD < (NAV_PVT_SIZE + 8) * 10 * CONFIG_MT07_GPS_UPDATE_RATE_HZ) {
+        ESP_LOGE(TAG, "GPS baud is too low for the requested NAV-PVT rate");
         return ESP_ERR_NOT_SUPPORTED;
     }
     const uart_config_t config = {
-        .baud_rate = CONFIG_HWTEST_GPS_UART_BAUD,
+        .baud_rate = CONFIG_MT07_GPS_UART_BAUD,
         .data_bits = UART_DATA_8_BITS,
         .parity = UART_PARITY_DISABLE,
         .stop_bits = UART_STOP_BITS_1,
@@ -501,17 +537,17 @@ static esp_err_t run_nav_pvt(bool periodic, bool (*stop_requested)(void),
     if (err != ESP_OK) {
         return err;
     }
-    err = uart_set_pin(GPS_UART, GPS_TX_PIN, GPS_RX_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+    err = uart_set_pin(GPS_UART, CONFIG_MT07_PIN_GPS_TX, CONFIG_MT07_PIN_GPS_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     if (err != ESP_OK) {
         return err;
     }
-    err = uart_driver_install(GPS_UART, GPS_RX_BUFFER_SIZE, 0, 0, NULL, 0);
+    err = uart_driver_install(GPS_UART, CONFIG_MT07_GPS_UART_RX_BUFFER_BYTES, 0, 0, NULL, 0);
     if (err != ESP_OK) {
         return err;
     }
 
-    ESP_LOGI(TAG, "FOXEER M10Q-250 GPS test on UART1, TX GPIO%d, RX GPIO%d, %d baud",
-             GPS_TX_PIN, GPS_RX_PIN, CONFIG_HWTEST_GPS_UART_BAUD);
+    ESP_LOGI(TAG, "FOXEER M10Q-250 GPS on UART%d, TX GPIO%d, RX GPIO%d, %d baud",
+             GPS_UART, CONFIG_MT07_PIN_GPS_TX, CONFIG_MT07_PIN_GPS_RX, CONFIG_MT07_GPS_UART_BAUD);
     err = receive_nav_pvt(periodic, stop_requested, on_sample);
     const esp_err_t cleanup = uart_driver_delete(GPS_UART);
     if (cleanup != ESP_OK) {

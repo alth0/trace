@@ -15,8 +15,8 @@
 #define LEAN_GRAVITY_M_S2 9.80665f
 /** BMI270 accelerometer conversion from raw counts to m/s². */
 #define LEAN_BMI270_ACCEL_SCALE (BMI270_ACCEL_G_PER_COUNT * LEAN_GRAVITY_M_S2)
-/** BMI270 gyroscope conversion from ±1000 °/s raw counts to rad/s. */
-#define LEAN_BMI270_GYRO_SCALE (1000.0f * LEAN_DEG_TO_RAD / 32768.0f)
+/** BMI270 gyroscope conversion from raw counts to rad/s. */
+#define LEAN_BMI270_GYRO_SCALE (BMI270_GYRO_DPS_PER_COUNT * LEAN_DEG_TO_RAD)
 
 /**
  * @brief Derive tilt angles from a stationary specific-force vector.

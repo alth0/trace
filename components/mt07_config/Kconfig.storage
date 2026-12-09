@@ -1,0 +1,13 @@
+menu "Storage & Telemetry Logging"
+    depends on MT07_PROJECT_ATTITUDE
+
+config MT07_STORAGE_MOUNT_NVS_NAMESPACE
+    string "Mount calibration NVS namespace"
+    default "lean_mount"
+    help
+        Namespace in the default ESP-IDF NVS partition, 1 to 15 bytes.
+        Changing it selects a new area for stored mounting tare.
+
+comment "Ride recordings are written by the Android companion app"
+
+endmenu

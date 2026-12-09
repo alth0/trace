@@ -4,7 +4,7 @@ The BLE sensor test advertises as **MT07-BLE**. The telemetry firmware advertise
 
 ## Connect to the BLE test
 
-1. Flash `bletest_mt07_telmod` and attach the external antenna. Sampling starts at boot. In **MT-07 hardware tests**, set UART1 to the receiver's current baud rate and select the pin order. The driver rejects periodic GPS mode below 10000 baud. Use 19200 baud or higher for headroom. [Build and flash](Getting-Started.md#build-and-flash) · [Pinout](Hardware.md#firmware-pin-assignments)
+1. Flash `bletest_mt07_telmod` and attach the external antenna. Sampling starts at boot. Under **GNSS / GPS Receiver**, set the receiver's UART baud rate. Set the host UART and pins under **Board & Pinout Mapping**. At the default 10 Hz, NAV-PVT alone requires 10000 baud. Use a higher baud for other messages. [Menuconfig](Menuconfig.md) [Build and flash](Getting-Started.md#build-and-flash) · [Pinout](Hardware.md#firmware-pin-assignments)
 2. Connect to **MT07-BLE** in nRF Connect and subscribe to `783b0002` and `783b0003` for raw IMU and GPS position. Subscribe to `783b0005` as well for replay input. The first checksum-valid PVT packet can arrive before a position fix.
 3. For file recording, disconnect nRF Connect and use **bletest → Connect** in the Android app. [Android recording](Android-and-Windows.md#record-from-the-board)
 
@@ -39,7 +39,7 @@ Invalid GPS position packets zero the position, altitude and speed fields. Fix t
 
 ### CAN notification
 
-In bletest, `CONFIG_MT07_BLETEST_CAN` defaults to enabled. Subscribe to `783b0007` to enable listen-only TWAI capture on bus 0. Unsubscribing stops it. The bitrate is `CONFIG_MT07_BLETEST_CAN_BITRATE`, default 500,000 bit/s.
+In bletest, `CONFIG_MT07_BLE_CAN_CAPTURE` defaults to enabled. Subscribe to `783b0007` to enable listen-only TWAI capture on bus 0. Unsubscribing stops it. The default is 500 kbit/s. Select another bitrate or Normal mode under **CAN / TWAI Bus Interface**.
 
 A packet begins with the four-byte unsigned board drop count since subscription, followed by up to ten Classic CAN data frames. Each record is `<QIB8s`, with 64-bit device uptime in µs, ID with the extended-frame flag in bit 31, DLC and eight padded data bytes. The capture needs ATT MTU ≥28 to fit one frame including ATT overhead. Check the app's drop count on a busy bus. [CAN capture](../bletest_mt07_telmod/main/can_capture.c) · [CAN jumper settings](Hardware.md#can-jumpers)
 

@@ -7,6 +7,7 @@
 #include "telemetry_payload.h"
 
 #include "esp_log.h"
+#include "esp_bt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -18,17 +19,12 @@
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 
-#ifdef CONFIG_MT07_LEAN_FUSION
-#define DEVICE_NAME "MT07-LEAN"
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
 #define LEAN_PACKET_SIZE 9
 #define CALIBRATION_PACKET_SIZE 11
 #define CALIBRATION_START 1
-#else
-/** Device name shown in the BLE scanner. */
-#define DEVICE_NAME "MT07-BLE"
 #endif
-/** IMU publication period in microseconds (60 Hz rounded to the nearest µs). */
-#define PUBLISH_INTERVAL_US 16667
+#define PUBLISH_INTERVAL_US ((1000000u + CONFIG_MT07_BLE_NOTIFY_HZ / 2) / CONFIG_MT07_BLE_NOTIFY_HZ)
 
 /** Logging tag for the BLE service. */
 static const char *TAG = "BLE_TEST";
@@ -43,11 +39,12 @@ static const char *TAG = "BLE_TEST";
 
 /** UUID of the telemetry service. */
 static const ble_uuid128_t service_uuid = TELEMETRY_UUID(0x01);
-/** UUID of the IMU characteristic. */
+#ifdef CONFIG_MT07_BLE_RAW_IMU
 static const ble_uuid128_t imu_uuid = TELEMETRY_UUID(0x02);
+#endif
 /** UUID of the GPS characteristic. */
 static const ble_uuid128_t gps_uuid = TELEMETRY_UUID(0x03);
-#ifdef CONFIG_MT07_LEAN_FUSION
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
 static const ble_uuid128_t lean_uuid = TELEMETRY_UUID(0x04);
 static const ble_uuid128_t calibration_uuid = TELEMETRY_UUID(0x06);
 static QueueHandle_t lean_queue;
@@ -56,7 +53,7 @@ static QueueHandle_t calibration_requests;
 #endif
 /** UUID of the GPS input for offline EKF replay. */
 static const ble_uuid128_t gps_replay_uuid = TELEMETRY_UUID(0x05);
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
 /** Notification-only CAN batches for the bletest recorder. */
 static const ble_uuid128_t can_uuid = TELEMETRY_UUID(0x07);
 /** GATT value handle for CAN batches. */
@@ -67,8 +64,10 @@ static struct ble_npl_event can_publish_event;
 static ble_telemetry_can_hooks_t can_capture;
 #endif
 
+#ifdef CONFIG_MT07_BLE_RAW_IMU
 /** Single-item queue for the newest IMU sample. */
 static QueueHandle_t imu_queue;
+#endif
 /** Single-item queue for the newest GPS sample. */
 static QueueHandle_t gps_queue;
 /** Timer for publishing the newest samples on the host task. */
@@ -87,11 +86,13 @@ typedef struct {
 } characteristic_value_t;
 
 // These values are only accessed on the NimBLE host's event queue.
+#ifdef CONFIG_MT07_BLE_RAW_IMU
 /** Most recently published IMU characteristic value. */
 static characteristic_value_t imu_value = {.length = IMU_PACKET_SIZE};
+#endif
 /** Most recently published GPS characteristic value. */
 static characteristic_value_t gps_value = {.length = GPS_PACKET_SIZE};
-#ifdef CONFIG_MT07_LEAN_FUSION
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
 static characteristic_value_t lean_value = {.length = LEAN_PACKET_SIZE};
 static characteristic_value_t calibration_value = {.length = CALIBRATION_PACKET_SIZE};
 #endif
@@ -121,7 +122,7 @@ static int read_telemetry(uint16_t connection, uint16_t attribute,
            0 : BLE_ATT_ERR_INSUFFICIENT_RES;
 }
 
-#ifdef CONFIG_MT07_LEAN_FUSION
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
 /** Accept a one-byte start request and hand it off to the IMU task. */
 static int access_calibration(uint16_t connection, uint16_t attribute,
                               struct ble_gatt_access_ctxt *context, void *arg) {
@@ -146,7 +147,7 @@ static int access_calibration(uint16_t connection, uint16_t attribute,
 }
 #endif
 
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
 /**
  * @brief Reject direct access to the notification-only CAN value.
  * @param connection Connection handle supplied by NimBLE.
@@ -171,6 +172,7 @@ static const struct ble_gatt_svc_def services[] = {
         .type = BLE_GATT_SVC_TYPE_PRIMARY,
         .uuid = &service_uuid.u,
         .characteristics = (const struct ble_gatt_chr_def[]) {
+#ifdef CONFIG_MT07_BLE_RAW_IMU
             {
                 .uuid = &imu_uuid.u,
                 .access_cb = read_telemetry,
@@ -178,6 +180,7 @@ static const struct ble_gatt_svc_def services[] = {
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &imu_value.handle,
             },
+#endif
             {
                 .uuid = &gps_uuid.u,
                 .access_cb = read_telemetry,
@@ -185,7 +188,7 @@ static const struct ble_gatt_svc_def services[] = {
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &gps_value.handle,
             },
-#ifdef CONFIG_MT07_LEAN_FUSION
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
             {
                 .uuid = &lean_uuid.u,
                 .access_cb = read_telemetry,
@@ -208,7 +211,7 @@ static const struct ble_gatt_svc_def services[] = {
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &gps_replay_value.handle,
             },
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
             {
                 .uuid = &can_uuid.u,
                 .access_cb = access_can,
@@ -222,7 +225,7 @@ static const struct ble_gatt_svc_def services[] = {
     {0},
 };
 
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
 /**
  * @brief Publish CAN frames after the sensor notification event.
  * @param event Unused NimBLE host event.
@@ -242,13 +245,24 @@ static void publish_samples(struct ble_npl_event *event) {
     if (!ble_hs_synced()) {
         return;
     }
+#ifdef CONFIG_MT07_BLE_RAW_IMU
     bmi270_sample_t imu;
     if (xQueueReceive(imu_queue, &imu, 0) == pdTRUE) {
         telemetry_encode_imu(imu_value.bytes, &imu);
         imu_value.available = true;
         ble_gatts_chr_updated(imu_value.handle);
     }
+#endif
 
+#ifdef CONFIG_MT07_DIAG_BLE_VERBOSE
+    static uint32_t last_report_ms;
+    const uint32_t now_ms = esp_log_timestamp();
+    if (now_ms - last_report_ms >= CONFIG_MT07_DIAG_STATS_INTERVAL_MS) {
+        last_report_ms = now_ms;
+        ESP_LOGI(TAG, "BLE scheduler %d Hz, GPS published=%d",
+                 CONFIG_MT07_BLE_NOTIFY_HZ, gps_value.available);
+    }
+#endif
     gps_sample_t gps;
     if (xQueueReceive(gps_queue, &gps, 0) == pdTRUE) {
         telemetry_encode_gps(gps_value.bytes, &gps);
@@ -258,7 +272,7 @@ static void publish_samples(struct ble_npl_event *event) {
         gps_replay_value.available = true;
         ble_gatts_chr_updated(gps_replay_value.handle);
     }
-#ifdef CONFIG_MT07_LEAN_FUSION
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
     ble_lean_sample_t lean;
     if (xQueueReceive(lean_queue, &lean, 0) == pdTRUE) {
         put_le32(lean_value.bytes, lean.timestamp_ms);
@@ -279,7 +293,7 @@ static void publish_samples(struct ble_npl_event *event) {
         ble_gatts_chr_updated(calibration_value.handle);
     }
 #endif
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
     ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &can_publish_event);
 #endif
 }
@@ -303,26 +317,30 @@ static void advertise(void) {
         .num_uuids128 = 1,
         .uuids128_is_complete = 1,
     };
+#ifdef CONFIG_MT07_BLE_PROFILE_STREET
     struct ble_hs_adv_fields response = {
-        .name = (const uint8_t *)DEVICE_NAME,
-        .name_len = sizeof(DEVICE_NAME) - 1,
+        .name = (const uint8_t *)CONFIG_MT07_BLE_DEVICE_NAME,
+        .name_len = sizeof(CONFIG_MT07_BLE_DEVICE_NAME) - 1,
         .name_is_complete = 1,
     };
+#endif
     const struct ble_gap_adv_params params = {
         .conn_mode = BLE_GAP_CONN_MODE_UND,
         .disc_mode = BLE_GAP_DISC_MODE_GEN,
     };
     int result = ble_gap_adv_set_fields(&fields);
+#ifdef CONFIG_MT07_BLE_PROFILE_STREET
     if (result == 0) {
         result = ble_gap_adv_rsp_set_fields(&response);
     }
+#endif
     if (result == 0) {
         result = ble_gap_adv_start(address_type, NULL, BLE_HS_FOREVER, &params, on_gap_event, NULL);
     }
     if (result != 0) {
         ESP_LOGE(TAG, "Advertising failed (%d)", result);
     } else {
-        ESP_LOGI(TAG, "Advertising as %s", DEVICE_NAME);
+        ESP_LOGI(TAG, "Advertising as %s", CONFIG_MT07_BLE_DEVICE_NAME);
     }
 }
 
@@ -352,7 +370,7 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
         }
         break;
     case BLE_GAP_EVENT_DISCONNECT:
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
         can_capture.subscribe(event->disconnect.conn.conn_handle, false);
 #endif
         advertise();
@@ -360,7 +378,7 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
     case BLE_GAP_EVENT_ADV_COMPLETE:
         advertise();
         break;
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
     case BLE_GAP_EVENT_SUBSCRIBE:
         if (event->subscribe.attr_handle == can_value_handle) {
             can_capture.subscribe(event->subscribe.conn_handle, event->subscribe.cur_notify);
@@ -393,7 +411,7 @@ static void on_host_sync(void) {
  */
 static void on_host_reset(int reason) {
     esp_timer_stop(publish_timer);
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
     can_capture.stop();
 #endif
     ESP_LOGW(TAG, "NimBLE host reset (%d)", reason);
@@ -410,14 +428,18 @@ static void run_host(void *arg) {
 }
 
 void ble_telemetry_submit_imu(const bmi270_sample_t *sample) {
+#ifdef CONFIG_MT07_BLE_RAW_IMU
     xQueueOverwrite(imu_queue, sample);
+#else
+    (void)sample;
+#endif
 }
 
 void ble_telemetry_submit_gps(const gps_sample_t *sample) {
     xQueueOverwrite(gps_queue, sample);
 }
 
-#ifdef CONFIG_MT07_LEAN_FUSION
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
 void ble_telemetry_submit_lean(const ble_lean_sample_t *sample) {
     xQueueOverwrite(lean_queue, sample);
 }
@@ -433,7 +455,7 @@ void ble_telemetry_submit_calibration(const ble_calibration_status_t *status) {
 #endif
 
 esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
     if (!can_hooks || !can_hooks->init || !can_hooks->subscribe ||
         !can_hooks->stop || !can_hooks->publish) {
         return ESP_ERR_INVALID_ARG;
@@ -443,12 +465,17 @@ esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
     (void)can_hooks;
 #endif
 
+#ifdef CONFIG_MT07_BLE_RAW_IMU
     imu_queue = xQueueCreate(1, sizeof(bmi270_sample_t));
-    gps_queue = xQueueCreate(1, sizeof(gps_sample_t));
-    if (!imu_queue || !gps_queue) {
+    if (!imu_queue) {
         return ESP_ERR_NO_MEM;
     }
-#ifdef CONFIG_MT07_LEAN_FUSION
+#endif
+    gps_queue = xQueueCreate(1, sizeof(gps_sample_t));
+    if (!gps_queue) {
+        return ESP_ERR_NO_MEM;
+    }
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
     lean_queue = xQueueCreate(1, sizeof(ble_lean_sample_t));
     calibration_status_queue = xQueueCreate(1, sizeof(ble_calibration_status_t));
     calibration_requests = xQueueCreate(1, sizeof(uint8_t));
@@ -461,23 +488,40 @@ esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
     if (err != ESP_OK) {
         return err;
     }
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
     err = can_capture.init();
     if (err != ESP_OK) {
         return err;
     }
 #endif
+#ifndef CONFIG_MT07_BLE_TX_POWER_CONTROLLER
+#if defined(CONFIG_MT07_BLE_TX_POWER_LOW)
+    const esp_power_level_t power = ESP_PWR_LVL_N12;
+#elif defined(CONFIG_MT07_BLE_TX_POWER_MEDIUM)
+    const esp_power_level_t power = ESP_PWR_LVL_N0;
+#else
+    const esp_power_level_t power = ESP_PWR_LVL_P9;
+#endif
+    err = esp_ble_tx_power_set_enhanced(ESP_BLE_ENHANCED_PWR_TYPE_DEFAULT, 0, power);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Could not set BLE transmit power (%s)", esp_err_to_name(err));
+    }
+#endif
     ble_svc_gap_init();
     ble_svc_gatt_init();
 
-    if (ble_svc_gap_device_name_set(DEVICE_NAME) != 0 ||
+    if (sizeof(CONFIG_MT07_BLE_DEVICE_NAME) < 2 || sizeof(CONFIG_MT07_BLE_DEVICE_NAME) > 30) {
+        ESP_LOGE(TAG, "BLE device name must be 1 to 29 bytes");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (ble_svc_gap_device_name_set(CONFIG_MT07_BLE_DEVICE_NAME) != 0 ||
         ble_gatts_count_cfg(services) != 0 || ble_gatts_add_svcs(services) != 0) {
         ESP_LOGE(TAG, "Could not register the BLE telemetry service");
         return ESP_FAIL;
     }
 
     ble_npl_event_init(&publish_event, publish_samples, NULL);
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
     ble_npl_event_init(&can_publish_event, publish_can, NULL);
 #endif
     const esp_timer_create_args_t timer_config = {

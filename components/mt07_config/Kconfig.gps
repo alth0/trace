@@ -1,0 +1,173 @@
+menu "GNSS / GPS Receiver"
+    depends on MT07_PROJECT_SENSORS
+
+config MT07_GPS_PERSISTENT_PROFILE
+    bool "Probe and persist the M10 profile (RAM + BBR)"
+    depends on !(MT07_PROJECT_KIND = "hwtest")
+    default y if MT07_PROJECT_ATTITUDE
+    default n
+    help
+        For streaming, probe at the selected baud and common fallback rates,
+        switch to the chosen baud and require a UBX configuration ACK. When
+        disabled, apply streaming settings in RAM at the selected baud.
+        Hardware test polls the existing receiver and does not persist
+        settings.
+
+config MT07_GPS_UART_BAUD
+    int "GPS UART baud rate (bit/s)"
+    range 4800 921600
+    default 230400 if MT07_GPS_PERSISTENT_PROFILE
+    default 115200
+    help
+        Host UART line rate. With the persistent M10 profile, this is also
+        the receiver baud to apply.
+
+config MT07_GPS_UART_RX_BUFFER_BYTES
+    int "GPS UART RX buffer (bytes)"
+    range 2048 16384
+    default 4096
+    help
+        UART software receive ring in bytes. Larger buffers can absorb
+        bursts of NAV-SAT and NAV-PVT traffic.
+
+choice MT07_GPS_UPDATE_RATE
+    prompt "Streaming navigation rate"
+    default MT07_GPS_UPDATE_RATE_10
+    depends on !(MT07_PROJECT_KIND = "hwtest")
+    help
+        Set an exact integral-millisecond measurement period. The hardware
+        test polls instead.
+
+config MT07_GPS_UPDATE_RATE_1
+    bool "1 Hz"
+    help
+        Request one NAV-PVT solution every 1000 ms.
+
+config MT07_GPS_UPDATE_RATE_2
+    bool "2 Hz"
+    help
+        Request one NAV-PVT solution every 500 ms.
+
+config MT07_GPS_UPDATE_RATE_4
+    bool "4 Hz"
+    help
+        Request one NAV-PVT solution every 250 ms.
+
+config MT07_GPS_UPDATE_RATE_5
+    bool "5 Hz"
+    help
+        Request one NAV-PVT solution every 200 ms.
+
+config MT07_GPS_UPDATE_RATE_8
+    bool "8 Hz"
+    help
+        Request one NAV-PVT solution every 125 ms.
+
+config MT07_GPS_UPDATE_RATE_10
+    bool "10 Hz"
+    help
+        Request one NAV-PVT solution every 100 ms.
+
+endchoice
+
+config MT07_GPS_UPDATE_RATE_HZ
+    int
+    default 1 if MT07_GPS_UPDATE_RATE_1
+    default 2 if MT07_GPS_UPDATE_RATE_2
+    default 4 if MT07_GPS_UPDATE_RATE_4
+    default 5 if MT07_GPS_UPDATE_RATE_5
+    default 8 if MT07_GPS_UPDATE_RATE_8
+    default 10
+    help
+        Numeric setting selected by streaming navigation rate.
+
+config MT07_GPS_POLL_INTERVAL_MS
+    int "Hardware-test GPS poll period (ms)"
+    depends on MT07_PROJECT_KIND = "hwtest"
+    range 200 10000
+    default 1000
+    help
+        Send a UBX-NAV-PVT poll at this interval in milliseconds.
+
+config MT07_GPS_NAV_SAT_DIVISOR
+    int "NAV-SAT interval (navigation solutions)"
+    depends on !(MT07_PROJECT_KIND = "hwtest")
+    range 0 255
+    default 5 if MT07_GPS_PERSISTENT_PROFILE
+    default 0
+    help
+        Emit one satellite-status frame per N solutions. 0 disables NAV-SAT.
+        At 10 Hz, 5 produces 2 Hz.
+
+config MT07_GPS_UBX_NMEA_OUTPUT
+    bool "Keep NMEA output alongside UBX"
+    depends on !(MT07_PROJECT_KIND = "hwtest")
+    default n
+    help
+        Enable NMEA on receiver UART1 in streaming mode. UBX stays enabled
+        for NAV-PVT. NMEA also uses UART bandwidth.
+
+choice MT07_GPS_DYNAMIC_MODEL
+    prompt "M10 dynamic platform model"
+    default MT07_GPS_DYNAMIC_MODEL_AUTOMOTIVE
+    depends on MT07_GPS_PERSISTENT_PROFILE && !(MT07_PROJECT_KIND = "hwtest")
+    help
+        Select the receiver navigation dynamics used by the persistent M10
+        profile.
+
+config MT07_GPS_DYNAMIC_MODEL_AUTOMOTIVE
+    bool "Automotive"
+    help
+        Set u-blox dynamic model 4 for road vehicles.
+
+config MT07_GPS_DYNAMIC_MODEL_PORTABLE
+    bool "Portable"
+    help
+        Set u-blox dynamic model 0 for general-purpose use.
+
+endchoice
+
+config MT07_GPS_MIN_FIX_TYPE
+    int "Minimum UBX fix type"
+    range 2 3
+    default 2
+    help
+        2 allows 2D and 3D fixes. 3 requires 3D. A valid receiver fix flag
+        is also required.
+
+config MT07_GPS_MIN_SATELLITES
+    int "Minimum satellites for valid position"
+    range 0 64
+    default 0
+    help
+        Required satellites used by NAV-PVT. 0 applies no additional
+        satellite-count gate.
+
+config MT07_GPS_MAX_SPEED_ERROR_MM_S
+    int "EKF maximum GPS speed uncertainty (mm/s)"
+    depends on MT07_PROJECT_ATTITUDE
+    range 1 10000
+    default 500
+    help
+        Reject GPS velocity if NAV-PVT sAcc exceeds this value in mm/s.
+
+config MT07_GPS_DROPOUT_TIMEOUT_MS
+    int "EKF GPS dropout timeout (ms)"
+    depends on MT07_PROJECT_ATTITUDE
+    range 100 10000
+    default 1500 if MT07_GPS_UPDATE_RATE_HZ = 1
+    default 750 if MT07_GPS_UPDATE_RATE_HZ = 2
+    default 500
+    help
+        Maximum receive age in milliseconds before GPS aiding expires.
+        Choose a value above the navigation period.
+
+config MT07_GPS_RECONFIGURE_TIMEOUT_MS
+    int "GNSS silence before reconfiguration (ms)"
+    range 1000 30000
+    default 5000
+    help
+        Retry receiver setup after this many milliseconds without a NAV-PVT
+        frame. Keep above the hardware test's poll interval.
+
+endmenu

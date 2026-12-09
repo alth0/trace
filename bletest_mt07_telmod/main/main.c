@@ -5,7 +5,7 @@
 
 #include "ble_telemetry.h"
 
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
 #include "can_capture.h"
 #endif
 
@@ -46,7 +46,7 @@ static void run_gps(void *arg) {
 /** @brief Initialize NVS and NimBLE before starting the sensor tasks. */
 void app_main(void) {
     ESP_ERROR_CHECK(nvs_flash_init());
-#ifdef CONFIG_MT07_BLETEST_CAN
+#ifdef CONFIG_MT07_BLE_CAN_CAPTURE
     const ble_telemetry_can_hooks_t can_hooks = {
         .init = can_capture_init,
         .subscribe = can_capture_subscribe,

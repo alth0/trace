@@ -1,5 +1,5 @@
 set(sources "main.c")
-if(CONFIG_MT07_BLETEST_CAN)
+if(CONFIG_MT07_BLE_CAN_CAPTURE)
     list(APPEND sources "can_capture.c")
 endif()
 idf_component_register(SRCS ${sources}

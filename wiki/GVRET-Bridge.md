@@ -4,7 +4,7 @@
 
 ## Configure and flash
 
-Use an ESP-IDF 6.1.1 terminal in `gvret_mt07_telmod`. Set the target on a fresh configuration, then select **MT-07 GVRET bridge** in menuconfig.
+Use an ESP-IDF 6.1.1 terminal in `gvret_mt07_telmod`. Set the target on a fresh configuration, then open **MT07 Telemetry Hardware & Firmware Configuration** in menuconfig.
 
 ```sh
 idf.py set-target esp32s3
@@ -15,12 +15,12 @@ idf.py -p COM5 flash
 
 | Setting | Default and use |
 | --- | --- |
-| **GVRET transport** | **Native USB serial**. Select **Wi-Fi access point and TCP** for a network connection. |
-| **CAN operating mode** | **Listen-only capture**. Use **Active CAN for bench use** only on an isolated bench bus with `TX_EN1` bridged. |
-| **CAN bitrate in bits per second** | 500,000 bit/s. Match the bus. |
+| **GVRET transport** | **Native USB Serial/JTAG**. Select **Wi-Fi access point and TCP** for a network connection. |
+| **TWAI operating mode** | **Listen-only**. Use **Normal (active bench bus)** only on an isolated bench bus with `TX_EN1` bridged. |
+| **Classic CAN bitrate** | 500 kbps. Match the bus. |
 | Wi-Fi AP settings | SSID `MT07-GVRET`, channel 6. Set an 8–63 byte WPA2 passphrase before building. An empty passphrase prevents the AP from starting. |
 
-[Kconfig](../gvret_mt07_telmod/main/Kconfig.projbuild) · [Safety and liability](../README.md#safety-and-liability)
+[Menuconfig](Menuconfig.md) · [Safety and liability](../README.md#safety-and-liability)
 
 ## Connect SavvyCAN
 

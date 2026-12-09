@@ -11,7 +11,7 @@ The filter estimates two angles and two body-frame gyroscope biases. Roll is pos
 
 ## Prediction
 
-`lean_ekf_update()` calls `initialize()` after 500 ms of consecutive quiet samples. Quiet means the GPS moving latch is clear, the acceleration norm is within 0.5 m/s² of standard gravity and the gyro norm is below 0.08 rad/s. Initialization takes tilt from the current gravity vector and seeds X/Y bias from the current gyro sample.
+With stock [menuconfig settings](Menuconfig.md), `lean_ekf_update()` calls `initialize()` after 500 ms of consecutive quiet samples. Quiet means the GPS moving latch is clear, the acceleration norm is within 0.5 m/s² of standard gravity and the gyro norm is below 0.08 rad/s. Initialization takes tilt from the current gravity vector and seeds X/Y bias from the current gyro sample.
 
 `predict()` integrates coupled 3D Euler roll and pitch rates. Subtracting bias from gyro X/Y and accounting for gyro Z prevents body-axis rotations in a banked turn from being mistaken for pure roll or pitch. The linearized process covariance adds `{0.0012f, 0.0012f, 0.00002f, 0.00002f} * dt` to the diagonal per step, where `dt` is in seconds. The bias state values stay constant during prediction and can change on an accelerometer correction through state cross-covariance. An IMU gap above 100 ms, non-finite attitude or absolute pitch above 75° invalidates the attitude and requires quiet initialization again.
 

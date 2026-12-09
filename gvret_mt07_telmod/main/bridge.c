@@ -10,6 +10,7 @@
 #include "transport.h"
 #include "esp_err.h"
 #include "esp_timer.h"
+#include "esp_log.h"
 #include "esp_twai.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -129,7 +130,7 @@ static bool receive_can(twai_node_handle_t node, const twai_rx_done_event_data_t
     return task_woken == pdTRUE;
 }
 
-#ifdef CONFIG_GVRET_ACTIVE_CAN
+#ifdef CONFIG_MT07_CAN_MODE_NORMAL
 /**
  * @brief Submit one host frame to TWAI in active CAN mode.
  *
@@ -177,7 +178,7 @@ static void handle_command(const gvret_parser_t *parser)
 
     switch (parser->command) {
     case GVRET_FRAME:
-#ifdef CONFIG_GVRET_ACTIVE_CAN
+#ifdef CONFIG_MT07_CAN_MODE_NORMAL
         transmit_can(parser->payload);
 #endif
         return;
@@ -186,12 +187,12 @@ static void handle_command(const gvret_parser_t *parser)
         length = 6;
         break;
     case GVRET_GET_BUS:
-#ifdef CONFIG_GVRET_ACTIVE_CAN
+#ifdef CONFIG_MT07_CAN_MODE_NORMAL
         reply[2] = 0x01;
 #else
         reply[2] = 0x11;
 #endif
-        put_le32(&reply[3], CONFIG_GVRET_CAN_BITRATE);
+        put_le32(&reply[3], (CONFIG_MT07_CAN_BITRATE_KBPS * 1000));
         length = 12;
         break;
     case GVRET_DEVICE_INFO:
@@ -241,7 +242,7 @@ static size_t command_payload_size(uint8_t command)
 /**
  * @brief Advance the parser by one byte from USB or TCP.
  *
- * A gap longer than 250 ms clears an incomplete command. Capture streaming
+ * A gap longer than the configured frame timeout clears an incomplete command. Capture streaming
  * remains enabled until the transport requests a session reset.
  *
  * @param[in,out] parser State for the current host connection.
@@ -250,7 +251,7 @@ static size_t command_payload_size(uint8_t command)
 static void parse_byte(gvret_parser_t *parser, uint8_t byte)
 {
     const int64_t now = esp_timer_get_time();
-    if (now - parser->last_byte_us > 250000) {
+    if (now - parser->last_byte_us > CONFIG_MT07_CAN_FRAME_TIMEOUT_MS * INT64_C(1000)) {
         parser->have_prefix = false;
         parser->expected = 0;
     }
@@ -295,17 +296,21 @@ static void parse_byte(gvret_parser_t *parser, uint8_t byte)
  */
 void app_main(void)
 {
+    if (CONFIG_MT07_PIN_CAN_TX < 0 || CONFIG_MT07_PIN_CAN_RX < 0) {
+        ESP_LOGI("GVRET", "CAN disabled by board pin configuration");
+        return;
+    }
     gvret_transport_init();
 
-    QueueHandle_t samples = xQueueCreate(128, sizeof(can_sample_t));
+    QueueHandle_t samples = xQueueCreate(CONFIG_MT07_CAN_RX_QUEUE_DEPTH, sizeof(can_sample_t));
     ESP_ERROR_CHECK(samples ? ESP_OK : ESP_ERR_NO_MEM);
 
     const twai_onchip_node_config_t can = {
-        .bit_timing = {.bitrate = CONFIG_GVRET_CAN_BITRATE},
+        .bit_timing = {.bitrate = (CONFIG_MT07_CAN_BITRATE_KBPS * 1000)},
         .tx_queue_depth = 1,
         .fail_retry_cnt = 0,
         .flags = {
-#ifndef CONFIG_GVRET_ACTIVE_CAN
+#ifdef CONFIG_MT07_CAN_MODE_LISTEN_ONLY
             .enable_listen_only = true,
 #endif
             .no_receive_rtr = true,
@@ -319,7 +324,17 @@ void app_main(void)
     gvret_parser_t parser = {0};
     uint8_t input[128];
     uint8_t output[CAN_BATCH_SIZE * (12 + CAN_PAYLOAD_SIZE)];
+#ifdef CONFIG_MT07_DIAG_CAN_VERBOSE
+    uint32_t last_report_ms = 0;
+#endif
     while (true) {
+#ifdef CONFIG_MT07_DIAG_CAN_VERBOSE
+        const uint32_t now_ms = esp_log_timestamp();
+        if (now_ms - last_report_ms >= CONFIG_MT07_DIAG_STATS_INTERVAL_MS) {
+            last_report_ms = now_ms;
+            ESP_LOGI("GVRET", "CAN buffered: %u frames", (unsigned)uxQueueMessagesWaiting(samples));
+        }
+#endif
         int count = gvret_transport_read(input, sizeof(input));
         if (count < 0) {
             if (parser.have_prefix || parser.expected || parser.streaming) {

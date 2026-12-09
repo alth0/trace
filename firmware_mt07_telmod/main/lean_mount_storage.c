@@ -7,9 +7,10 @@
 #include <stdbool.h>
 
 #include "nvs.h"
+#include "sdkconfig.h"
 
 /** NVS namespace for mounting calibration. */
-static const char mount_namespace[] = "lean_mount";
+static const char mount_namespace[] = CONFIG_MT07_STORAGE_MOUNT_NVS_NAMESPACE;
 /** Versioned key for the roll/pitch pair. */
 static const char tilt_key[] = "tilt_v1";
 

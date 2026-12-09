@@ -5,7 +5,7 @@
 ## Set up the board
 
 1. Follow [Build and flash](Getting-Started.md#build-and-flash) in `firmware_mt07_telmod`.
-2. Attach the external antenna and match the GPS UART pin order. The firmware detects common receiver baud rates and switches to 230400 baud. Set the IMU mounting yaw in **MT-07 IMU mounting**. The first boot uses the configured roll and pitch when there is no saved tare. [Hardware reference](Hardware.md)
+2. Attach the external antenna and match the GPS UART pin order. The firmware detects common receiver baud rates and switches to 230400 baud. Set the IMU mounting yaw in **IMU & Sensor Acquisition**. The first boot uses the configured roll and pitch when there is no saved tare. [Hardware reference](Hardware.md) · [Menuconfig](Menuconfig.md)
 3. Keep the motorcycle upright and still through sensor startup and EKF initialization. Connect in the Android **Telemetry module** context or subscribe using nRF Connect. [Android workflow](Android-and-Windows.md#record-from-the-board) · [GATT characteristics](BLE-Telemetry.md#gatt-characteristics)
 
 ## Calibrate the mounting with FUNC

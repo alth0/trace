@@ -9,6 +9,7 @@
 **Workflows**
 
 - [Getting started](Getting-Started.md)
+- [Menuconfig](Menuconfig.md)
 - [Hardware reference](Hardware.md)
 - [Hardware test](Hardware-Test.md)
 - [Telemetry firmware](Telemetry-Firmware.md)

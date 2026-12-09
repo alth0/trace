@@ -6,7 +6,7 @@ This repository contains an ESP32-S3 motorcycle telemetry module for the 2025 Ya
 
 The PCB uses an ESP32-S3-WROOM-1U with an external antenna connector. The four ESP-IDF projects are configured for 16 MB flash and no PSRAM. The board powers the IMU from a dedicated 3.3 V rail and uses an SN65HVD230 for Classic CAN. [KiCad schematic](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_sch) · [PCB layout](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb)
 
-GPIO numbers and UART directions are relative to the ESP32-S3. Connector numbers refer to the PCB connectors.
+The table lists the stock wiring. GPIO numbers and UART directions are relative to the ESP32-S3. Connector numbers refer to the PCB connectors.
 
 | Interface | ESP32-S3 pins or connector | Signal or wiring |
 | --- | --- | --- |
@@ -58,13 +58,14 @@ Open the multi-root workspace to browse the projects together. [VS Code workspac
 ## Shared firmware components
 
 The four ESP-IDF projects resolve shared modules under [`components/`](components/).
-Each app's `main/` declares its dependencies by component name.
+Each app's `main/` declares its dependencies by component name. Configure board and application settings through the [shared MT07 menu](wiki/Menuconfig.md).
 
 | Component | Used by |
 | --- | --- |
 | [`bmi270_imu`](components/bmi270_imu/) and [`gps_ubx`](components/gps_ubx/) | Telemetry firmware, bletest, hwtest |
 | [`ble_telemetry`](components/ble_telemetry/) | Telemetry firmware, bletest |
 | [`can_twai`](components/can_twai/) | Hwtest, GVRET, and bletest CAN capture |
+| [`mt07_config`](components/mt07_config/) | Shared menu for all four ESP-IDF projects and FUNC/STAT setup |
 
 ## Wiki
 
@@ -77,7 +78,7 @@ Start with the four engineering guides. These links open the versioned Wiki sour
 
 | Task | Wiki pages |
 | --- | --- |
-| Start or browse | [Home](wiki/Home.md) · [Getting started](wiki/Getting-Started.md) |
+| Start or browse | [Home](wiki/Home.md) · [Getting started](wiki/Getting-Started.md) · [Menuconfig](wiki/Menuconfig.md) |
 | Wire or bring up the board | [Hardware reference](wiki/Hardware.md) · [Hardware test](wiki/Hardware-Test.md) |
 | Capture CAN | [GVRET bridge](wiki/GVRET-Bridge.md) · [GVRET protocol](wiki/GVRET-Protocol.md) |
 | Stream or record | [BLE packet reference](wiki/BLE-Telemetry.md) · [Android and Windows](wiki/Android-and-Windows.md) |

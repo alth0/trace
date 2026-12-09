@@ -41,7 +41,7 @@ void ble_telemetry_submit_imu(const bmi270_sample_t *sample);
  */
 void ble_telemetry_submit_gps(const gps_sample_t *sample);
 
-#ifdef CONFIG_MT07_LEAN_FUSION
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
 /** Lean measurement exposed by the telemetry firmware. */
 typedef struct {
     uint32_t timestamp_ms; /**< Device uptime at the IMU sample. */

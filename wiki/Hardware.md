@@ -34,7 +34,7 @@ Directions are relative to the ESP32-S3.
 | STAT, active high | 21 |
 | BOOT, active low | 0 |
 
-RESET pulls `CHIP_PU` low. The three sensor applications share UART1 pin selection and use 8N1. The swapped setting selects GPIO18 TX and GPIO17 RX. The telemetry firmware probes and configures 230400 baud. In hwtest and bletest, set the ESP32 UART to the receiver's current baud rate under **MT-07 hardware tests** (default 115200). Select 230400 there if the receiver retained the telemetry profile. [GPS Kconfig](../components/gps_ubx/Kconfig.projbuild) · [GPS bench check](Hardware-Test.md#gps-test)
+RESET pulls `CHIP_PU` low. The three sensor applications default to UART1 and use 8N1. Set the UART controller and GPIOs under **Board & Pinout Mapping**. The swapped setting selects GPIO18 TX and GPIO17 RX. The telemetry firmware probes and configures 230400 baud. In hwtest and bletest, set the ESP32 UART to the receiver's current baud rate under **GNSS / GPS Receiver** (default 115200). Select 230400 there if the receiver retained the telemetry profile. [Menuconfig](Menuconfig.md) · [GPS bench check](Hardware-Test.md#gps-test)
 
 ## CAN jumpers
 

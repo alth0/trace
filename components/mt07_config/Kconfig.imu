@@ -1,0 +1,324 @@
+menu "IMU & Sensor Acquisition"
+    depends on MT07_PROJECT_SENSORS
+
+choice MT07_IMU_ODR
+    prompt "Accelerometer and gyro ODR"
+    default MT07_IMU_ODR_100
+    help
+        Set the hardware output data rate of both sensors. The task polls
+        data-ready at the requested cadence, limited by the FreeRTOS tick
+        rate.
+
+config MT07_IMU_ODR_25
+    bool "25 Hz"
+    help
+        Run both BMI270 sensors at 25 Hz.
+
+config MT07_IMU_ODR_50
+    bool "50 Hz"
+    help
+        Run both BMI270 sensors at 50 Hz.
+
+config MT07_IMU_ODR_100
+    bool "100 Hz"
+    help
+        Run both BMI270 sensors at 100 Hz.
+
+config MT07_IMU_ODR_200
+    bool "200 Hz"
+    depends on FREERTOS_HZ >= 200
+    help
+        Run both BMI270 sensors at 200 Hz.
+
+config MT07_IMU_ODR_400
+    bool "400 Hz"
+    depends on FREERTOS_HZ >= 400
+    help
+        Run both BMI270 sensors at 400 Hz.
+
+config MT07_IMU_ODR_800
+    bool "800 Hz"
+    depends on FREERTOS_HZ >= 800
+    help
+        Run both BMI270 sensors at 800 Hz.
+
+endchoice
+
+config MT07_IMU_ODR_HZ
+    int
+    default 25 if MT07_IMU_ODR_25
+    default 50 if MT07_IMU_ODR_50
+    default 200 if MT07_IMU_ODR_200
+    default 400 if MT07_IMU_ODR_400
+    default 800 if MT07_IMU_ODR_800
+    default 100
+    help
+        Numeric setting selected by accelerometer and gyro odr.
+
+choice MT07_IMU_ACCEL_RANGE
+    prompt "Accelerometer full scale"
+    default MT07_IMU_ACCEL_RANGE_8
+    help
+        Lower ranges improve resolution. Allow enough headroom to avoid
+        clipping. Record the selected ranges with raw BLE captures.
+
+config MT07_IMU_ACCEL_RANGE_2
+    bool "+/-2 g"
+    help
+        Use the 2 g range and its matching raw count scale.
+
+config MT07_IMU_ACCEL_RANGE_4
+    bool "+/-4 g"
+    help
+        Use the 4 g range and its matching raw count scale.
+
+config MT07_IMU_ACCEL_RANGE_8
+    bool "+/-8 g"
+    help
+        Use the 8 g range and its matching raw count scale.
+
+config MT07_IMU_ACCEL_RANGE_16
+    bool "+/-16 g"
+    help
+        Use the 16 g range and its matching raw count scale.
+
+endchoice
+
+config MT07_IMU_ACCEL_RANGE_G
+    int
+    default 2 if MT07_IMU_ACCEL_RANGE_2
+    default 4 if MT07_IMU_ACCEL_RANGE_4
+    default 16 if MT07_IMU_ACCEL_RANGE_16
+    default 8
+    help
+        Numeric setting selected by accelerometer full scale.
+
+choice MT07_IMU_GYRO_RANGE
+    prompt "Gyro full scale"
+    default MT07_IMU_GYRO_RANGE_1000
+    help
+        Lower ranges improve resolution. Allow enough headroom to avoid
+        clipping. Record the selected ranges with raw BLE captures.
+
+config MT07_IMU_GYRO_RANGE_125
+    bool "+/-125 degrees/s"
+    help
+        Use the 125 degrees/s range and its matching raw count scale.
+
+config MT07_IMU_GYRO_RANGE_250
+    bool "+/-250 degrees/s"
+    help
+        Use the 250 degrees/s range and its matching raw count scale.
+
+config MT07_IMU_GYRO_RANGE_500
+    bool "+/-500 degrees/s"
+    help
+        Use the 500 degrees/s range and its matching raw count scale.
+
+config MT07_IMU_GYRO_RANGE_1000
+    bool "+/-1000 degrees/s"
+    help
+        Use the 1000 degrees/s range and its matching raw count scale.
+
+config MT07_IMU_GYRO_RANGE_2000
+    bool "+/-2000 degrees/s"
+    help
+        Use the 2000 degrees/s range and its matching raw count scale.
+
+endchoice
+
+config MT07_IMU_GYRO_RANGE_DPS
+    int
+    default 125 if MT07_IMU_GYRO_RANGE_125
+    default 250 if MT07_IMU_GYRO_RANGE_250
+    default 500 if MT07_IMU_GYRO_RANGE_500
+    default 2000 if MT07_IMU_GYRO_RANGE_2000
+    default 1000
+    help
+        Numeric setting selected by gyro full scale.
+
+choice MT07_IMU_ACCEL_FILTER
+    prompt "Accelerometer digital filter"
+    default MT07_IMU_ACCEL_FILTER_2
+    help
+        Select the Bosch filtered-performance bandwidth setting.
+
+config MT07_IMU_ACCEL_FILTER_0
+    bool "OSR4"
+    help
+        Use oversampling ratio 4 for the narrowest bandwidth.
+
+config MT07_IMU_ACCEL_FILTER_1
+    bool "OSR2"
+    help
+        Use oversampling ratio 2 for intermediate bandwidth.
+
+config MT07_IMU_ACCEL_FILTER_2
+    bool "Normal"
+    help
+        Use the widest bandwidth and lowest filtering delay.
+
+endchoice
+
+config MT07_IMU_ACCEL_FILTER_REG
+    int
+    default 0 if MT07_IMU_ACCEL_FILTER_0
+    default 1 if MT07_IMU_ACCEL_FILTER_1
+    default 2
+    help
+        Numeric setting selected by accelerometer digital filter.
+
+choice MT07_IMU_GYRO_FILTER
+    prompt "Gyro digital filter"
+    default MT07_IMU_GYRO_FILTER_0
+    help
+        Select the Bosch filtered-performance bandwidth setting.
+
+config MT07_IMU_GYRO_FILTER_0
+    bool "OSR4"
+    help
+        Use oversampling ratio 4 for the narrowest bandwidth.
+
+config MT07_IMU_GYRO_FILTER_1
+    bool "OSR2"
+    help
+        Use oversampling ratio 2 for intermediate bandwidth.
+
+config MT07_IMU_GYRO_FILTER_2
+    bool "Normal"
+    help
+        Use the widest bandwidth and lowest filtering delay.
+
+endchoice
+
+config MT07_IMU_GYRO_FILTER_REG
+    int
+    default 1 if MT07_IMU_GYRO_FILTER_1
+    default 2 if MT07_IMU_GYRO_FILTER_2
+    default 0
+    help
+        Numeric setting selected by gyro digital filter.
+
+config MT07_IMU_SPI_CLOCK_HZ
+    int "BMI270 SPI clock (Hz)"
+    range 100000 10000000
+    default 1000000
+    help
+        SPI SCK frequency in hertz. Use a lower frequency if a long harness
+        fails the chip ID check.
+
+config MT07_IMU_VOLATILE_CRT
+    bool "Run volatile gyro component retrim"
+    default y
+    help
+        Run Bosch CRT at sensor start. Hold the board still until
+        completion. Trim stays in sensor RAM.
+
+config MT07_IMU_MOUNT_ROLL_DEG
+    int "Mount roll (deg)"
+    depends on MT07_PROJECT_ATTITUDE
+    range -180 180
+    default 0
+    help
+        Sensor-to-motorcycle X rotation in degrees. Rotation order is Rz Ry
+        Rx. Saved NVS tilt overrides this fallback.
+
+config MT07_IMU_MOUNT_PITCH_DEG
+    int "Mount pitch (deg)"
+    depends on MT07_PROJECT_ATTITUDE
+    range -180 180
+    default 0
+    help
+        Sensor-to-motorcycle Y rotation in degrees. Rotation order is Rz Ry
+        Rx. Saved NVS tilt overrides this fallback.
+
+config MT07_IMU_MOUNT_YAW_DEG
+    int "Mount yaw (deg)"
+    depends on MT07_PROJECT_ATTITUDE
+    range -180 180
+    default 0
+    help
+        Sensor-to-motorcycle Z rotation in degrees. Rotation order is Rz Ry
+        Rx. Yaw is applied even with saved tilt.
+
+config MT07_IMU_STARTUP_BIAS_MS
+    int "Startup bias quiet window (ms)"
+    depends on MT07_PROJECT_ATTITUDE
+    range 1 10000
+    default 500
+    help
+        Minimum quiet time in milliseconds before the EKF initializes
+        attitude and seeds its gyro bias.
+
+config MT07_IMU_STARTUP_ACCEL_BAND_MM_S2
+    int "Startup 1 g band (mm/s^2)"
+    depends on MT07_PROJECT_ATTITUDE
+    range 1 2500
+    default 500
+    help
+        Maximum absolute acceleration error from 1 g during initial
+        attitude/bias seeding. Divide by 1000 for m/s^2.
+
+config MT07_IMU_STARTUP_MAX_GYRO_MRAD_S
+    int "Startup gyro limit (mrad/s)"
+    depends on MT07_PROJECT_ATTITUDE
+    range 1 500
+    default 80
+    help
+        Maximum gyro-vector magnitude for startup. Divide by 1000 for rad/s.
+
+config MT07_IMU_TARE_SETTLE_MS
+    int "Tare settling time (ms)"
+    depends on MT07_PROJECT_ATTITUDE
+    range 0 5000
+    default 250
+    help
+        Wait this many milliseconds after a tare request before accepting
+        IMU samples.
+
+config MT07_IMU_TARE_DURATION_MS
+    int "Tare sample duration (ms)"
+    depends on MT07_PROJECT_ATTITUDE
+    range 100 20000
+    default 2000
+    help
+        Collect stationary measurements for this many milliseconds when
+        measuring mount tilt.
+
+config MT07_IMU_TARE_MAX_GAP_MS
+    int "Tare maximum sample gap (ms)"
+    depends on MT07_PROJECT_ATTITUDE
+    range 10 2000
+    default 100
+    help
+        Reject a mounting tare if successive IMU samples are separated by
+        more than this interval.
+
+config MT07_IMU_TARE_ACCEL_BAND_MM_S2
+    int "Tare 1 g band (mm/s^2)"
+    depends on MT07_PROJECT_ATTITUDE
+    range 1 3000
+    default 500
+    help
+        Reject tare when acceleration-vector magnitude differs from 1 g by
+        this much. Divide by 1000 for m/s^2.
+
+config MT07_IMU_TARE_MAX_GYRO_MRAD_S
+    int "Tare gyro limit (mrad/s)"
+    depends on MT07_PROJECT_ATTITUDE
+    range 1 500
+    default 80
+    help
+        Reject tare when gyro-vector magnitude exceeds this threshold.
+        Divide by 1000 for rad/s.
+
+config MT07_IMU_TARE_MAX_ACCEL_CHANGE_MM_S2
+    int "Tare acceleration stability (mm/s^2)"
+    depends on MT07_PROJECT_ATTITUDE
+    range 1 3000
+    default 350
+    help
+        Reject tare when acceleration changes by this much since the start
+        of sampling. Divide by 1000 for m/s^2.
+
+endmenu

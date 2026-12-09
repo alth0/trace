@@ -1,0 +1,371 @@
+menu "Lean & Attitude EKF + Wheelie Detection"
+    depends on MT07_PROJECT_ATTITUDE
+
+config MT07_EKF_Q_ANGLE_MICRO
+    int "Angle process noise Q (1e-6 rad^2/s)"
+    range 1 1000000
+    default 1200
+    help
+        Multiply by 1e-6 for angle process noise in rad^2 per second. Higher
+        values allow faster angle corrections.
+
+config MT07_EKF_Q_BIAS_MICRO
+    int "Gyro bias process noise Q (1e-6 (rad/s)^2/s)"
+    range 1 1000000
+    default 20
+    help
+        Multiply by 1e-6 for gyro bias process noise in (rad/s)^2 per
+        second. Lower values resist learning bias during motion.
+
+config MT07_EKF_R_GPS_TEN_THOUSANDTHS
+    int "GPS-aided accel variance R (1e-4 (m/s^2)^2)"
+    range 1 10000000
+    default 40000
+    help
+        Multiply by 1e-4 for variance in (m/s^2)^2. Higher values trust
+        accelerometer corrections less.
+
+config MT07_EKF_R_GRAVITY_TEN_THOUSANDTHS
+    int "Gravity-aided accel variance R (1e-4 (m/s^2)^2)"
+    range 1 10000000
+    default 50000
+    help
+        Multiply by 1e-4 for variance in (m/s^2)^2 when GPS acceleration is
+        unavailable.
+
+config MT07_EKF_DYNAMIC_ROLL_RATE_MRAD_S
+    int "Dynamic hold threshold (mrad/s)"
+    range 1 3000
+    default 160
+    help
+        Roll rate above this threshold inhibits GPS corrections. Divide by
+        1000 for rad/s.
+
+config MT07_EKF_DYNAMIC_HOLD_MS
+    int "Dynamic hold time (ms)"
+    range 0 5000
+    default 450
+    help
+        Keep GPS corrections inhibited for this many milliseconds after a
+        rapid roll.
+
+config MT07_EKF_HOLD_RAMP_MS
+    int "GPS ramp after a roll hold (ms)"
+    range 1 5000
+    default 100
+    help
+        Time to restore normal measurement weight after rapid roll.
+
+config MT07_EKF_HOLD_R_MULTIPLIER
+    int "GPS variance multiplier after a roll hold"
+    range 1 1024
+    default 4
+    help
+        Multiply R by this factor at the start of the post-hold recovery
+        ramp.
+
+config MT07_EKF_OUTAGE_RAMP_MS
+    int "GPS ramp after an outage (ms)"
+    range 1 5000
+    default 350
+    help
+        Time to restore normal measurement weight when valid GPS returns.
+
+config MT07_EKF_OUTAGE_R_MULTIPLIER
+    int "GPS variance multiplier after outage"
+    range 1 1024
+    default 16
+    help
+        Multiply R by this factor at the start of the outage recovery ramp.
+
+config MT07_EKF_GPS_MIN_SPEED_MM_S
+    int "GPS aiding minimum speed (mm/s)"
+    range 100 30000
+    default 4000
+    help
+        Ignore GPS-derived acceleration below this speed. Divide by 1000 for
+        m/s.
+
+config MT07_EKF_GPS_MOVING_SPEED_MM_S
+    int "GPS moving threshold (mm/s)"
+    range 1 10000
+    default 600
+    help
+        Above this speed, block stationary initialization and mounting tare.
+
+config MT07_EKF_GPS_VELOCITY_TOLERANCE_MM_S
+    int "GPS velocity spike tolerance (mm/s)"
+    range 1 10000
+    default 500
+    help
+        Base allowable change of velocity when rejecting a one-epoch GPS
+        spike.
+
+config MT07_EKF_GPS_JERK_ALLOWANCE_M_S3
+    int "GPS jerk allowance (m/s^3)"
+    range 1 1000
+    default 60
+    help
+        Additional velocity-change allowance proportional to the squared GPS
+        sample interval.
+
+config MT07_EKF_GPS_MAX_ACCEL_M_S2
+    int "GPS horizontal acceleration limit (m/s^2)"
+    range 1 100
+    default 18
+    help
+        Reject GPS velocity differences implying acceleration above this
+        limit.
+
+config MT07_EKF_GPS_ACCEL_FILTER_MS
+    int "GPS longitudinal filter time constant (ms)"
+    range 0 5000
+    default 150
+    help
+        Smooth the GPS forward acceleration. 0 disables this smoothing.
+
+config MT07_EKF_GRAVITY_FALLBACK_QUIET_MS
+    int "GPS-less quiet time (ms)"
+    range 1 10000
+    default 500
+    help
+        Require all three gyro gates and near-1 g continuously before
+        gravity aiding.
+
+config MT07_EKF_GRAVITY_FALLBACK_MAX_ACCEL_DIFF_MM_S2
+    int "GPS-less 1 g error (mm/s^2)"
+    range 1 3000
+    default 220
+    help
+        Maximum magnitude error from 1 g. Divide by 1000 for m/s^2. The
+        default is about 22 mg.
+
+config MT07_EKF_GRAVITY_FALLBACK_MAX_ROLL_MRAD_S
+    int "GPS-less maximum X rate (mrad/s)"
+    range 1 2000
+    default 30
+    help
+        Suspend gravity aiding above this body roll gyro rate. Divide by
+        1000 for rad/s.
+
+config MT07_EKF_GRAVITY_FALLBACK_MAX_PITCH_MRAD_S
+    int "GPS-less maximum Y rate (mrad/s)"
+    range 1 2000
+    default 40
+    help
+        Suspend gravity aiding above this body pitch gyro rate. Divide by
+        1000 for rad/s.
+
+config MT07_EKF_GRAVITY_FALLBACK_MAX_YAW_MRAD_S
+    int "GPS-less maximum Z rate (mrad/s)"
+    range 1 2000
+    default 20
+    help
+        Suspend gravity aiding above this body yaw gyro rate. Divide by 1000
+        for rad/s.
+
+config MT07_EKF_GRAVITY_CORRECTION_MS
+    int "GPS-less correction time constant (ms)"
+    range 1 10000
+    default 1000
+    help
+        Limit the fraction of each gravity innovation applied using this
+        time constant.
+
+config MT07_EKF_MAX_IMU_GAP_MS
+    int "EKF maximum IMU sample gap (ms)"
+    range 10 1000
+    default 100
+    help
+        Reset attitude if the time between IMU samples exceeds this limit.
+
+config MT07_EKF_ACCEL_AVERAGE_MS
+    int "Vibration smoothing time constant (ms)"
+    range 1 5000
+    default 100
+    help
+        Low-pass time constant for accelerometer input under vibration.
+
+config MT07_EKF_ACCEL_SMOOTHING_START_MM_S2
+    int "Vibration smoothing onset (mm/s^2)"
+    range 1 10000
+    default 600
+    help
+        Begin blending toward smoothed acceleration above this disagreement.
+
+config MT07_EKF_ACCEL_SMOOTHING_WIDTH_MM_S2
+    int "Vibration smoothing transition width (mm/s^2)"
+    range 1 10000
+    default 600
+    help
+        Additional disagreement above onset before the smoothed signal is
+        fully used.
+
+config MT07_EKF_ACCEL_IMPULSE_ERROR_MM_S2
+    int "Acceleration impulse rejection (mm/s^2)"
+    range 1 30000
+    default 5000
+    help
+        Skip corrections if measured and expected specific-force magnitudes
+        differ by more than this threshold.
+
+config MT07_EKF_ACCEL_GPS_ERROR_MM_S2
+    int "GPS-aided acceleration magnitude error (mm/s^2)"
+    range 1 30000
+    default 2500
+    help
+        Reject a GPS-aided correction if smoothed specific-force magnitude
+        disagrees with the model.
+
+config MT07_EKF_PITCH_RESIDUAL_AVERAGE_MS
+    int "Pitch lag residual filter (ms)"
+    range 1 1000
+    default 40
+    help
+        Smooth forward force mismatch before increasing pitch measurement
+        variance.
+
+config MT07_EKF_PITCH_RESIDUAL_START_MM_S2
+    int "Pitch lag variance onset (mm/s^2)"
+    range 1 10000
+    default 800
+    help
+        Longitudinal mismatch at which the pitch variance starts increasing.
+
+config MT07_EKF_PITCH_RESIDUAL_WIDTH_MM_S2
+    int "Pitch lag variance transition width (mm/s^2)"
+    range 1 15000
+    default 1600
+    help
+        Additional longitudinal mismatch required to reach full pitch
+        variance.
+
+config MT07_EKF_PITCH_MAX_R_MULTIPLIER
+    int "Maximum pitch lag variance multiplier"
+    range 1 4096
+    default 256
+    help
+        Upper factor applied to pitch R when accelerometer and GPS forward
+        acceleration disagree.
+
+config MT07_EKF_INITIAL_ANGLE_VARIANCE_MICRO
+    int "Initial angle variance (1e-6 rad^2)"
+    range 1 1000000
+    default 40000
+    help
+        Multiply by 1e-6 for the initial roll and pitch covariance.
+
+config MT07_EKF_INITIAL_BIAS_VARIANCE_MICRO
+    int "Initial gyro bias variance (1e-6 (rad/s)^2)"
+    range 1 1000000
+    default 2500
+    help
+        Multiply by 1e-6 for the initial X and Y gyro bias covariance.
+
+config MT07_WHEELIE_ENTRY_PITCH_DEG
+    int "Wheelie entry pitch above road grade (deg)"
+    range 1 60
+    default 10
+    help
+        Minimum nose-up angle above the learned grade; a recent dynamic lift
+        and speed are also required.
+
+config MT07_WHEELIE_ENTRY_ABSOLUTE_PITCH_DEG
+    int "Alternative absolute entry pitch (deg)"
+    range 1 75
+    default 14
+    help
+        Absolute nose-up angle that can qualify for entry with the other
+        lift conditions.
+
+config MT07_WHEELIE_ENTRY_RATE_MRAD_S
+    int "Wheelie nose-up rate (mrad/s)"
+    range 1 3000
+    default 200
+    help
+        Minimum positive Y gyro rate to register a lift. Divide by 1000 for
+        rad/s.
+
+config MT07_WHEELIE_ENTRY_SPEED_MM_S
+    int "Wheelie entry speed (mm/s)"
+    range 1 50000
+    default 4200
+    help
+        Minimum GPS speed for entry. 4200 mm/s is approximately 15 km/h.
+
+config MT07_WHEELIE_ENTRY_MAX_ROLL_DEG
+    int "Wheelie maximum entry roll (deg)"
+    range 1 75
+    default 18
+    help
+        Reject wheelie entry if the absolute lean exceeds this angle.
+
+config MT07_WHEELIE_LIFT_WINDOW_MS
+    int "Wheelie lift cue window (ms)"
+    range 1 5000
+    default 250
+    help
+        Maximum age of a qualifying nose-up rate cue.
+
+config MT07_WHEELIE_EXIT_PITCH_DEG
+    int "Wheelie hold pitch above grade (deg)"
+    range 0 60
+    default 5
+    help
+        Measurements below this relative angle begin the exit debounce. Keep
+        below entry pitch.
+
+config MT07_WHEELIE_EXIT_SPEED_MM_S
+    int "Wheelie hold speed (mm/s)"
+    range 0 50000
+    default 2500
+    help
+        Measurements below this GPS speed begin the exit debounce. Keep
+        below entry speed.
+
+config MT07_WHEELIE_EXIT_DEBOUNCE_MS
+    int "Wheelie exit debounce (ms)"
+    range 1 3000
+    default 80
+    help
+        Time below one or both hold thresholds before finalizing a wheelie.
+
+config MT07_WHEELIE_MIN_DURATION_MS
+    int "Minimum counted wheelie duration (ms)"
+    range 1 5000
+    default 250
+    help
+        Shorter events do not increment the count or replace the last event
+        metrics.
+
+config MT07_WHEELIE_GRADE_FILTER_MS
+    int "Road grade time constant (ms)"
+    range 100 60000
+    default 6500
+    help
+        Low-pass time constant for the road pitch baseline.
+
+config MT07_WHEELIE_GRADE_MAX_RATE_MRAD_S
+    int "Maximum Y rate for grade learning (mrad/s)"
+    range 1 1000
+    default 80
+    help
+        Pause baseline learning during faster pitch motion. Divide by 1000
+        for rad/s.
+
+config MT07_WHEELIE_GRADE_MAX_ROLL_DEG
+    int "Maximum lean for grade learning (deg)"
+    range 1 50
+    default 12
+    help
+        Pause baseline learning when absolute roll exceeds this angle.
+
+config MT07_WHEELIE_R_MULTIPLIER
+    int "Active wheelie variance multiplier"
+    range 10 4096
+    default 64
+    help
+        Increase accelerometer measurement variance while a wheelie is
+        active.
+
+endmenu

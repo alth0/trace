@@ -46,7 +46,8 @@ Each ESP-IDF project builds a separate image. Its top-level CMake file registers
 | `bmi270_imu` | SPI wiring, Bosch BMI270 dependency, CRT and raw motion sampling. [Component](../components/bmi270_imu) |
 | `gps_ubx` | UART pin selection, UBX boot and receive logic, and shared GPS Kconfig options. [Component](../components/gps_ubx) |
 | `ble_telemetry` | NimBLE service and packet encoders. Bletest supplies callbacks for its optional CAN characteristic. [Component](../components/ble_telemetry) |
-| `can_twai` | Board GPIO assignments and TWAI node creation. Each app sets the mode, bitrate and queues and handles its own traffic. [Component](../components/can_twai) |
+| `can_twai` | Board GPIO assignments and TWAI node creation. Each app handles its own traffic. [Component](../components/can_twai) |
+| `mt07_config` | Shared project menu, ESP32-S3 board mapping, and FUNC/STAT helpers. [Menuconfig](Menuconfig.md) |
 
 | Image or host | Data path |
 | --- | --- |

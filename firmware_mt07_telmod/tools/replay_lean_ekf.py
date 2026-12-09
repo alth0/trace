@@ -238,10 +238,13 @@ def finite_angle(value):
     return angle
 
 
-def run_native_replay(events, markers, output, cc, mount, accel_range=None, *, wheelies=False):
+def run_native_replay(events, markers, output, cc, mount, accel_range=None, *,
+                      gyro_range=None, wheelies=False):
     command_args = [*map(str, mount)]
     if accel_range is not None:
         command_args.append(str(accel_range))
+    if gyro_range is not None:
+        command_args.extend(["--gyro-range", str(gyro_range)])
     if wheelies:
         command_args.append("--wheelies")
     compiler = shutil.which(cc)
@@ -270,7 +273,8 @@ def run_native_replay(events, markers, output, cc, mount, accel_range=None, *, w
 
 def replay(args):
     events, markers = read_events(args.log)
-    run_native_replay(events, markers, args.output, args.cc, args.mount, args.accel_range)
+    run_native_replay(events, markers, args.output, args.cc, args.mount, args.accel_range,
+                      gyro_range=args.gyro_range)
     imu_count = sum(kind == "I" for _, kind, _ in events)
     print(f"Replayed {imu_count} IMU and {len(events) - imu_count} GPS samples into {args.output}")
 
@@ -284,7 +288,9 @@ def main():
     parser.add_argument("--mount", type=finite_angle, nargs=3, default=(0, 0, 0),
                         metavar=("ROLL", "PITCH", "YAW"), help="IMU mounting angles in degrees")
     parser.add_argument("--accel-range", type=float, metavar="G",
-                        help="Accelerometer full-scale of the recording in g (default: current firmware range)")
+                        help="Accelerometer full scale in g (default: 8)")
+    parser.add_argument("--gyro-range", type=int, choices=(125, 250, 500, 1000, 2000),
+                        help="Gyroscope full scale in degrees/s (default: 1000)")
     input_mode = parser.add_mutually_exclusive_group()
     input_mode.add_argument("--plot-only", action="store_true", help="Plot an existing replay CSV")
     input_mode.add_argument("--device-estimate", action="store_true",

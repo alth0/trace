@@ -3,20 +3,21 @@
  * @brief Validate stationary BMI270 samples and calculate mounting tilt.
  */
 #include "lean_mount_calibration.h"
+#include "lean_config.h"
 #include "lean_imu_frame.h"
 
 /** Time for the bike to settle after releasing FUNC. */
-#define SETTLE_MS 250u
+#define SETTLE_MS CONFIG_MT07_IMU_TARE_SETTLE_MS
 /** Required span of stationary IMU data. */
-#define CALIBRATION_MS 2000u
+#define CALIBRATION_MS CONFIG_MT07_IMU_TARE_DURATION_MS
 /** Largest allowed gap between accepted samples. */
-#define MAX_SAMPLE_GAP_MS 100u
+#define MAX_SAMPLE_GAP_MS CONFIG_MT07_IMU_TARE_MAX_GAP_MS
 /** Quiet acceleration magnitude tolerance in m/s². */
-#define ACCEL_NORM_TOLERANCE 0.5f
+#define ACCEL_NORM_TOLERANCE (CONFIG_MT07_IMU_TARE_ACCEL_BAND_MM_S2 * 0.001f)
 /** Quiet gyro magnitude limit in rad/s. */
-#define GYRO_NORM_LIMIT 0.08f
+#define GYRO_NORM_LIMIT (CONFIG_MT07_IMU_TARE_MAX_GYRO_MRAD_S * 0.001f)
 /** Maximum specific-force deviation from the first accepted sample in m/s². */
-#define ACCEL_STABILITY_LIMIT 0.35f
+#define ACCEL_STABILITY_LIMIT (CONFIG_MT07_IMU_TARE_MAX_ACCEL_CHANGE_MM_S2 * 0.001f)
 
 /**
  * @brief Compute the length of a sensor vector.

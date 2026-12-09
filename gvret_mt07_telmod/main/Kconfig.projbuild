@@ -1,56 +1,7 @@
-menu "MT-07 GVRET bridge"
-
-choice GVRET_TRANSPORT
-    prompt "GVRET transport"
-    default GVRET_USB
-
-config GVRET_USB
-    bool "Native USB serial"
-
-config GVRET_WIFI
-    bool "Wi-Fi access point and TCP"
-
-endchoice
-
-if GVRET_WIFI
-
-config GVRET_WIFI_SSID
-    string "Wi-Fi access point name"
-    default "MT07-GVRET"
-
-config GVRET_WIFI_PASSWORD
-    string "Wi-Fi access point password"
-    default ""
+config MT07_PROJECT_KIND
+    string
+    default "gvret"
     help
-        Set a WPA2 passphrase of 8 to 63 characters before flashing.
-        An empty or invalid passphrase prevents the access point from starting.
+        Application role used to select the relevant shared MT07 menus.
 
-config GVRET_WIFI_CHANNEL
-    int "Wi-Fi channel"
-    range 1 11
-    default 6
-
-endif
-
-choice GVRET_CAN_MODE
-    prompt "CAN operating mode"
-    default GVRET_LISTEN_ONLY
-
-config GVRET_LISTEN_ONLY
-    bool "Listen-only capture"
-    help
-        Capture frames without transmitting or acknowledging them.
-
-config GVRET_ACTIVE_CAN
-    bool "Active CAN for bench use"
-    help
-        Enable CAN acknowledgments and accept GVRET transmit requests on bus 0.
-
-endchoice
-
-config GVRET_CAN_BITRATE
-    int "CAN bitrate in bits per second"
-    range 10000 1000000
-    default 500000
-
-endmenu
+rsource "../../components/mt07_config/Kconfig.mt07"

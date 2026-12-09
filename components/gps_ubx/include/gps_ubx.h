@@ -27,10 +27,11 @@ typedef struct {
 } gps_sample_t;
 
 /**
- * @brief Configure 10 Hz GPS output and deliver validated UBX-NAV-PVT samples.
+ * @brief Configure GPS streaming and deliver validated UBX-NAV-PVT samples.
  *
- * The telemetry firmware probes UART1 and configures a 230400-baud
- * profile with NAV-PVT at 10 Hz and NAV-SAT at 2 Hz in RAM and BBR. The BLE
+ * The telemetry firmware probes the configured UART and applies a receiver profile
+ * in RAM and BBR by default. Stock telemetry uses 230400 baud, NAV-PVT at
+ * 10 Hz and NAV-SAT at 2 Hz. The BLE
  * sensor test uses its configured baud rate and enables NAV-PVT in RAM.
  * @param stop_requested Optional callback that returns true to stop.
  * @param on_sample Callback for each reported navigation sample.

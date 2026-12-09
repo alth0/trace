@@ -1,5 +1,6 @@
 /* Feed timestamp-ordered sensor records to the production lean EKF. */
 #include "lean_ekf.h"
+#include "lean_config.h"
 #include "lean_imu_frame.h"
 
 #include <inttypes.h>
@@ -7,25 +8,35 @@
 #include <stdlib.h>
 #include <string.h>
 
+static bool positive_range(const char *text, float *value) {
+    char *end;
+    *value = strtof(text, &end);
+    return end != text && *end == '\0' && isfinite(*value) && *value > 0.0f;
+}
+
 int main(int argc, char **argv) {
     const bool wheelies = argc > 1 && strcmp(argv[argc - 1], "--wheelies") == 0;
     argc -= wheelies;
+    float gyro_range_dps = BMI270_GYRO_RANGE_DPS;
+    if (argc >= 6 && strcmp(argv[argc - 2], "--gyro-range") == 0) {
+        if (!positive_range(argv[argc - 1], &gyro_range_dps)) {
+            fputs("Gyro range must be a positive finite number.\n", stderr);
+            return EXIT_FAILURE;
+        }
+        argc -= 2;
+    }
     if (argc != 4 && argc != 5) {
-        fputs("Expected three mounting angles in degrees and an optional accelerometer range in g.\n",
-              stderr);
+        fputs("Expected three mounting angles and optional accelerometer and gyro ranges.\n", stderr);
         return EXIT_FAILURE;
     }
 
     float accel_range_g = BMI270_ACCEL_RANGE_G;
-    if (argc == 5) {
-        char *end;
-        accel_range_g = strtof(argv[4], &end);
-        if (end == argv[4] || *end != '\0' || !isfinite(accel_range_g) || accel_range_g <= 0.0f) {
-            fputs("Accelerometer range must be a positive finite number.\n", stderr);
-            return EXIT_FAILURE;
-        }
+    if (argc == 5 && !positive_range(argv[4], &accel_range_g)) {
+        fputs("Accelerometer range must be a positive finite number.\n", stderr);
+        return EXIT_FAILURE;
     }
     const float accel_ratio = accel_range_g / BMI270_ACCEL_RANGE_G;
+    const float gyro_ratio = gyro_range_dps / BMI270_GYRO_RANGE_DPS;
 
     float mount[3][3];
     lean_mount_rotation(mount, strtof(argv[1], NULL), strtof(argv[2], NULL),
@@ -48,7 +59,7 @@ int main(int argc, char **argv) {
                 return EXIT_FAILURE;
             }
             lean_ekf_gps(&filter, timestamp, epoch, north * 0.001f, east * 0.001f,
-                         position_valid && accuracy <= 500);
+                         position_valid && accuracy <= CONFIG_MT07_GPS_MAX_SPEED_ERROR_MM_S);
         } else {
             int16_t raw_accel[3], raw_gyro[3];
             unsigned marked;
@@ -63,6 +74,7 @@ int main(int argc, char **argv) {
             lean_imu_to_body(mount, raw_accel, raw_gyro, accel, gyro);
             for (unsigned axis = 0; axis < 3; ++axis) {
                 accel[axis] *= accel_ratio;
+                gyro[axis] *= gyro_ratio;
             }
             lean_estimate_t estimate;
             const double seconds = timestamp / 1000.0;

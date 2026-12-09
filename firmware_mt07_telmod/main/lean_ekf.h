@@ -19,7 +19,7 @@ typedef enum {
 /** Wheelie estimate and active or latest event metrics. */
 typedef struct {
     bool wheelie_active;
-    uint32_t wheelie_count; /**< Completed events at least 250 ms long. */
+    uint32_t wheelie_count; /**< Completed events meeting the configured minimum duration. */
     float wheelie_current_pitch_deg; /**< Pitch relative to the learned road baseline. */
     float wheelie_peak_pitch_deg;
     uint32_t wheelie_duration_ms;
@@ -55,6 +55,7 @@ typedef struct {
     bool accel_average_valid; /**< True after the accelerometer average has been seeded. */
     bool gravity_quiet_tracking; /**< True while all GPS-less gravity checks pass. */
     bool dynamic_hold_active; /**< True when a hold deadline is pending, including at rollover. */
+    bool gps_recovery_after_hold; /**< Use the hold recovery profile. */
     bool gps_aiding_active; /**< True if GPS aiding was eligible at the last IMU update and has stayed usable. */
 
     uint32_t gps_ms; /**< Latest accepted GPS receive time in device uptime milliseconds. */

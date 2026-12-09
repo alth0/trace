@@ -6,7 +6,7 @@ The mounting tare establishes the relationship between the BMI270 and the motorc
 
 1. **Bring up the board on a bench.** Use USB-C power. Flash the hardware test and verify the IMU and the GPS UART before connecting the vehicle harness. For BLE or Wi-Fi, attach the external ESP32-S3 antenna. [Hardware test](Hardware-Test.md) · [Connector pinout](Hardware.md)
 2. **Choose a rigid mounting point.** Start with a location under the seat that lets the board stay fixed relative to the chassis. Secure the enclosure and strain-relieve cables. Check seat clearance and connector access before tightening the mount. The PCB layout shows the mounting holes. Hole locations on the motorcycle and a vehicle-side harness drawing are outside the KiCad design. [PCB layout](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb)
-3. **Align the axes.** The filter expects body +X forward, +Y right and +Z down. Identify the installed BMI270 axes from the part orientation and PCB layout. Set the sensor-to-motorcycle yaw in **MT-07 IMU mounting** under `idf.py menuconfig`. The configured roll and pitch are used as fallback tilt. Gravity can determine the mount's tilt but gives no heading reference for yaw. [Mounting options](../firmware_mt07_telmod/main/Kconfig.projbuild) · [Frame transform](../firmware_mt07_telmod/main/lean_imu_frame.h)
+3. **Align the axes.** The filter expects body +X forward, +Y right and +Z down. Identify the installed BMI270 axes from the part orientation and PCB layout. Set the sensor-to-motorcycle yaw in **IMU & Sensor Acquisition** under `idf.py menuconfig`. The configured roll and pitch are used as fallback tilt. Gravity can determine the mount's tilt but gives no heading reference for yaw. [Mounting options](Menuconfig.md) · [Frame transform](../firmware_mt07_telmod/main/lean_imu_frame.h)
 4. **Route the antennas and check the wiring.** Keep the GPS receiver positioned for sky view and check that UART1 pin order and baud match the wiring. Use a valid position and a stable speed reading to confirm reception before calibrating. [GPS bench check](Hardware-Test.md#gps-test)
 5. **Flash the telemetry firmware and tare in the installed orientation.** Rest the motorcycle upright on level ground with the engine off. Hold it still for gyro retrim at power-on and for the mounting-tare procedure below. A tilted side-stand pose becomes part of the measured offset. [Build and flash](Getting-Started.md#build-and-flash)
 
@@ -31,8 +31,8 @@ In `hwtest_mt07_telmod`, CRT runs whenever the IMU streaming test starts. In `bl
 | Value | Storage and lifetime |
 | --- | --- |
 | Mounting roll and pitch | Signed centidegrees in ESP32 NVS, namespace `lean_mount`, key `tilt_v1`. The same pair is reused without a flash write, and a changed pair is committed before the running transform is updated. |
-| Mounting yaw | `CONFIG_MT07_IMU_MOUNT_YAW` in the firmware build. |
-| Fallback roll and pitch | `CONFIG_MT07_IMU_MOUNT_ROLL` and `CONFIG_MT07_IMU_MOUNT_PITCH`, used on a missing or invalid saved tilt. |
+| Mounting yaw | `CONFIG_MT07_IMU_MOUNT_YAW_DEG` in the firmware build. |
+| Fallback roll and pitch | `CONFIG_MT07_IMU_MOUNT_ROLL_DEG` and `CONFIG_MT07_IMU_MOUNT_PITCH_DEG`, used on a missing or invalid saved tilt. |
 | BMI270 CRT gain | Volatile BMI270 state from the current initialization. |
 | EKF gyro biases | In the estimator state in ESP32 RAM. |
 

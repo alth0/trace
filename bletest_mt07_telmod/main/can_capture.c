@@ -17,7 +17,6 @@
 #include "sdkconfig.h"
 
 #define CAN_DATA_BYTES 8       /**< Maximum Classic CAN payload size. */
-#define CAN_QUEUE_DEPTH 256    /**< Buffered samples between TWAI and NimBLE. */
 #define CAN_BATCH_HEADER 4     /**< Size of the drop counter in a batch. */
 #define CAN_RECORD_BYTES 21    /**< Size of one encoded CAN record. */
 #define CAN_MAX_BATCH 10       /**< Maximum number of frames per notification. */
@@ -85,13 +84,18 @@ static bool receive_frame(twai_node_handle_t handle, const twai_rx_done_event_da
 
 esp_err_t can_capture_init(void) {
     const twai_onchip_node_config_t config = {
-        .bit_timing = {.bitrate = CONFIG_MT07_BLETEST_CAN_BITRATE},
+        .bit_timing = {.bitrate = CONFIG_MT07_CAN_BITRATE_KBPS * 1000},
         .tx_queue_depth = 1,
         .fail_retry_cnt = 0,
-        .flags = {.enable_listen_only = true, .no_receive_rtr = true},
+        .flags = {
+#ifdef CONFIG_MT07_CAN_MODE_LISTEN_ONLY
+            .enable_listen_only = true,
+#endif
+            .no_receive_rtr = true,
+        },
     };
     const twai_event_callbacks_t callbacks = {.on_rx_done = receive_frame};
-    samples = xQueueCreate(CAN_QUEUE_DEPTH, sizeof(can_sample_t));
+    samples = xQueueCreate(CONFIG_MT07_CAN_RX_QUEUE_DEPTH, sizeof(can_sample_t));
     if (samples == NULL) {
         return ESP_ERR_NO_MEM;
     }
@@ -129,7 +133,7 @@ void can_capture_subscribe(uint16_t connection, bool enabled) {
     esp_err_t err = twai_node_enable(node);
     subscribed = err == ESP_OK;
     if (!subscribed) {
-        ESP_LOGE("BLE_CAN", "Could not enable listen-only CAN: %s", esp_err_to_name(err));
+        ESP_LOGE("BLE_CAN", "Could not enable CAN capture: %s", esp_err_to_name(err));
     }
 }
 
@@ -137,6 +141,14 @@ void can_capture_publish(uint16_t value_handle) {
     if (!subscribed) {
         return;
     }
+#ifdef CONFIG_MT07_DIAG_CAN_VERBOSE
+    static uint32_t last_report_ms;
+    const uint32_t now_ms = esp_log_timestamp();
+    if (now_ms - last_report_ms >= CONFIG_MT07_DIAG_STATS_INTERVAL_MS) {
+        last_report_ms = now_ms;
+        ESP_LOGI("BLE_CAN", "CAN buffered: %u frames", (unsigned)uxQueueMessagesWaiting(samples));
+    }
+#endif
     unsigned mtu = ble_att_mtu(subscriber);
     if (mtu < CAN_MIN_MTU) {
         return;

@@ -1,0 +1,249 @@
+menu "Board & Pinout Mapping"
+
+config MT07_PIN_IMU_MOSI
+    int "BMI270 SPI MOSI GPIO"
+    depends on MT07_PROJECT_SENSORS
+    range -1 48
+    default 11
+    help
+        ESP32-S3 output to BMI270 SDI. Use -1 to disconnect. Select a usable
+        ESP32-S3 GPIO within 0 to 48 and avoid flash, USB and reserved pads.
+
+config MT07_PIN_IMU_MISO
+    int "BMI270 SPI MISO GPIO"
+    depends on MT07_PROJECT_SENSORS
+    range -1 48
+    default 13
+    help
+        ESP32-S3 input from BMI270 SDO. Use -1 to disconnect. Select a
+        usable ESP32-S3 GPIO within 0 to 48 and avoid flash, USB and
+        reserved pads.
+
+config MT07_PIN_IMU_SCK
+    int "BMI270 SPI clock GPIO"
+    depends on MT07_PROJECT_SENSORS
+    range -1 48
+    default 12
+    help
+        Clock output to BMI270 SCx. Use -1 to disconnect. Select a usable
+        ESP32-S3 GPIO within 0 to 48 and avoid flash, USB and reserved pads.
+
+config MT07_PIN_IMU_CS
+    int "BMI270 SPI chip-select GPIO"
+    depends on MT07_PROJECT_SENSORS
+    range -1 48
+    default 10
+    help
+        Active-low output to BMI270 CSB. Use -1 to disconnect. Select a
+        usable ESP32-S3 GPIO within 0 to 48 and avoid flash, USB and
+        reserved pads.
+
+choice MT07_BOARD_IMU_SPI
+    prompt "BMI270 SPI host"
+    default MT07_BOARD_IMU_SPI_2
+    depends on MT07_PROJECT_SENSORS
+    help
+        Select a general-purpose SPI controller. SPI0 and SPI1 serve flash
+        and PSRAM.
+
+config MT07_BOARD_IMU_SPI_2
+    bool "SPI2"
+    help
+        Use general-purpose SPI host 2, the stock wiring default.
+
+config MT07_BOARD_IMU_SPI_3
+    bool "SPI3"
+    help
+        Use general-purpose SPI host 3 if SPI2 is occupied.
+
+endchoice
+
+config MT07_BOARD_IMU_SPI_HOST
+    int
+    default 3 if MT07_BOARD_IMU_SPI_3
+    default 2
+    help
+        Numeric setting selected by bmi270 spi host.
+
+choice MT07_BOARD_GPS_UART
+    prompt "GNSS UART controller"
+    default MT07_BOARD_GPS_UART_1
+    depends on MT07_PROJECT_SENSORS
+    help
+        Select the host UART; this does not change the receiver's UART1
+        configuration keys.
+
+config MT07_BOARD_GPS_UART_0
+    bool "UART0"
+    help
+        Use UART0 only when the IDF console is moved off that controller.
+
+config MT07_BOARD_GPS_UART_1
+    bool "UART1"
+    help
+        Use the default ESP32-S3 GNSS UART.
+
+config MT07_BOARD_GPS_UART_2
+    bool "UART2"
+    help
+        Use UART2 when the board requires another UART controller.
+
+endchoice
+
+config MT07_BOARD_GPS_UART_PORT
+    int
+    default 0 if MT07_BOARD_GPS_UART_0
+    default 2 if MT07_BOARD_GPS_UART_2
+    default 1
+    help
+        Numeric setting selected by gnss uart controller.
+
+choice MT07_BOARD_GPS_PINS
+    prompt "GNSS TX/RX preset"
+    default MT07_BOARD_GPS_PINS_NORMAL
+    depends on MT07_PROJECT_SENSORS
+    help
+        TX and RX are relative to the ESP32-S3. Cross TX to the receiver RX
+        and RX to the receiver TX.
+
+config MT07_BOARD_GPS_PINS_NORMAL
+    bool "Stock wiring (TX 17, RX 18)"
+    help
+        Enable the stock GPIO defaults.
+
+config MT07_BOARD_GPS_PINS_SWAPPED
+    bool "Swapped wiring (TX 18, RX 17)"
+    help
+        Swap the stock GPIO defaults.
+
+config MT07_BOARD_GPS_PINS_CUSTOM
+    bool "Custom GPS pins"
+    help
+        Enter both GPIOs below. Set either to -1 to disable GNSS.
+
+endchoice
+
+config MT07_PIN_GPS_TX
+    int
+    depends on MT07_PROJECT_SENSORS
+    range -1 48
+    default MT07_PIN_GPS_CUSTOM_TX if MT07_BOARD_GPS_PINS_CUSTOM
+    default 18 if MT07_BOARD_GPS_PINS_SWAPPED
+    default 17
+    help
+        Effective GNSS host TX GPIO. -1 disables the GPS driver.
+
+config MT07_PIN_GPS_CUSTOM_TX
+    int "Custom GPS TX GPIO"
+    depends on MT07_PROJECT_SENSORS && MT07_BOARD_GPS_PINS_CUSTOM
+    range -1 48
+    default 17
+    help
+        Host TX pin for a custom wiring harness. Use -1 to disconnect.
+        Select a usable ESP32-S3 GPIO within 0 to 48 and avoid flash, USB
+        and reserved pads.
+
+config MT07_PIN_GPS_RX
+    int
+    depends on MT07_PROJECT_SENSORS
+    range -1 48
+    default MT07_PIN_GPS_CUSTOM_RX if MT07_BOARD_GPS_PINS_CUSTOM
+    default 17 if MT07_BOARD_GPS_PINS_SWAPPED
+    default 18
+    help
+        Effective GNSS host RX GPIO. -1 disables the GPS driver.
+
+config MT07_PIN_GPS_CUSTOM_RX
+    int "Custom GPS RX GPIO"
+    depends on MT07_PROJECT_SENSORS && MT07_BOARD_GPS_PINS_CUSTOM
+    range -1 48
+    default 18
+    help
+        Host RX pin for a custom wiring harness. Use -1 to disconnect.
+        Select a usable ESP32-S3 GPIO within 0 to 48 and avoid flash, USB
+        and reserved pads.
+
+config MT07_PIN_FUNC
+    int "FUNC button GPIO"
+    depends on MT07_PROJECT_BUTTON
+    range -1 48
+    default 14
+    help
+        Button input. In the hardware test, -1 starts the first available
+        sensor test automatically. Use -1 to disconnect. Select a usable
+        ESP32-S3 GPIO within 0 to 48 and avoid flash, USB and reserved pads.
+
+config MT07_PIN_STAT
+    int "STAT LED GPIO"
+    depends on MT07_PROJECT_BUTTON
+    range -1 48
+    default 21
+    help
+        Status LED output. A disconnected LED leaves the app operational.
+        Use -1 to disconnect. Select a usable ESP32-S3 GPIO within 0 to 48
+        and avoid flash, USB and reserved pads.
+
+config MT07_BOARD_FUNC_ACTIVE_LOW
+    bool "FUNC button is active-low"
+    depends on MT07_PROJECT_BUTTON && MT07_PIN_FUNC >= 0
+    default y
+    help
+        Use an internal pull-up and treat low as pressed. Disable for a
+        switch to 3.3 V with pull-down.
+
+config MT07_BOARD_STAT_ACTIVE_LOW
+    bool "STAT LED is active-low"
+    depends on MT07_PROJECT_BUTTON && MT07_PIN_STAT >= 0
+    default n
+    help
+        Drive low to illuminate the LED. The stock board uses active high.
+
+config MT07_BOARD_FUNC_DEBOUNCE_MS
+    int "FUNC debounce (ms)"
+    depends on MT07_PROJECT_BUTTON
+    range 1 1000
+    default 30
+    help
+        Time in milliseconds a button transition must remain stable.
+
+config MT07_PIN_CAN_TX
+    int "CAN transceiver TX GPIO"
+    depends on MT07_PROJECT_CAN
+    range -1 48
+    default 4
+    help
+        TWAI TX output to the SN65HVD230. Use -1 to disconnect. Select a
+        usable ESP32-S3 GPIO within 0 to 48 and avoid flash, USB and
+        reserved pads.
+
+config MT07_PIN_CAN_RX
+    int "CAN transceiver RX GPIO"
+    depends on MT07_PROJECT_CAN
+    range -1 48
+    default 5
+    help
+        TWAI RX input from the SN65HVD230. Use -1 to disconnect. Select a
+        usable ESP32-S3 GPIO within 0 to 48 and avoid flash, USB and
+        reserved pads.
+
+config MT07_PIN_CAN_BUS_OFF
+    int "Optional TWAI bus-off GPIO"
+    depends on MT07_PROJECT_CAN
+    range -1 48
+    default -1
+    help
+        Optional hardware bus-off indicator output. Use -1 to disconnect.
+        Select a usable ESP32-S3 GPIO within 0 to 48 and avoid flash, USB
+        and reserved pads.
+
+config MT07_PIN_CAN_CLK_OUT
+    int "Optional TWAI quanta clock GPIO"
+    depends on MT07_PROJECT_CAN
+    range -1 48
+    default -1
+    help
+        Optional controller timing clock output for bench measurements. Use
+        -1 to disconnect. Select a usable ESP32-S3 GPIO within 0 to 48 and
+        avoid flash, USB and reserved pads.
+
+endmenu

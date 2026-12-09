@@ -1,26 +1,7 @@
-config MT07_GPS_PERSISTENT_PROFILE
-    bool
-    default y
+config MT07_PROJECT_KIND
+    string
+    default "firmware"
+    help
+        Application role used to select the relevant shared MT07 menus.
 
-config MT07_LEAN_FUSION
-    bool
-    default y
-
-menu "MT-07 IMU mounting"
-
-config MT07_IMU_MOUNT_ROLL
-    int "Sensor-to-motorcycle X rotation (degrees)"
-    range -180 180
-    default 0
-
-config MT07_IMU_MOUNT_PITCH
-    int "Sensor-to-motorcycle Y rotation (degrees)"
-    range -180 180
-    default 0
-
-config MT07_IMU_MOUNT_YAW
-    int "Sensor-to-motorcycle Z rotation (degrees)"
-    range -180 180
-    default 0
-
-endmenu
+rsource "../../components/mt07_config/Kconfig.mt07"

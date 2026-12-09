@@ -14,6 +14,7 @@ Use the ESP32-S3 board for BMI270 and u-blox M10 telemetry, live roll and pitch 
 | Goal | Page |
 | --- | --- |
 | Install the toolchain and flash the ESP32-S3 | [Getting started](Getting-Started.md) |
+| Configure the board, sensors and application | [Menuconfig](Menuconfig.md) |
 | Check connector pins, jumper settings and signal names | [Hardware reference](Hardware.md) |
 | Verify the board and plot IMU data on a bench | [Hardware test](Hardware-Test.md) |
 | Estimate lean live and connect to MT07-LEAN | [Telemetry firmware](Telemetry-Firmware.md) |

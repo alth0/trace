@@ -9,7 +9,8 @@
 #include "freertos/task.h"
 #include "esp_err.h"
 #include "esp_log.h"
-#include "driver/gpio.h"
+#include "sdkconfig.h"
+#include "mt07_board_io.h"
 #include "bmi270_imu.h"
 #include "can_transceiver_test.h"
 #include "gps_ubx.h"
@@ -17,41 +18,15 @@
 /** Logging tag for application startup messages. */
 static const char *TAG = "HW_TEST";
 
-/** Active-low FUNC button GPIO. */
-#define FUNC_BUTTON_GPIO GPIO_NUM_14
-/** Active-high status LED GPIO. */
-#define STAT_LED_GPIO GPIO_NUM_21
-
-/**
- * @brief Set the active-high status LED.
- * @param on True to illuminate the LED; false to turn it off.
- */
-static void set_status_led(bool on) {
-    ESP_ERROR_CHECK(gpio_set_level(STAT_LED_GPIO, on));
-}
-
-/** @brief Configure STAT as an output and start with it turned off. */
-static void initialize_status_led(void) {
-    const gpio_config_t status_led_config = {
-        .pin_bit_mask = 1ULL << STAT_LED_GPIO,
-        .mode = GPIO_MODE_OUTPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    ESP_ERROR_CHECK(gpio_config(&status_led_config));
-    set_status_led(false);
-}
-
 /** @brief Flash STAT rapidly during the one-second startup stabilization wait. */
 static void flash_status_led_during_boot(void) {
     bool led_on = false;
     for (int i = 0; i < 10; ++i) {
         led_on = !led_on;
-        set_status_led(led_on);
+        ESP_ERROR_CHECK(mt07_stat_set(led_on));
         vTaskDelay(pdMS_TO_TICKS(100));
     }
-    set_status_led(false);
+    ESP_ERROR_CHECK(mt07_stat_set(false));
 }
 
 /**
@@ -63,13 +38,13 @@ static bool func_pressed(void) {
     static bool stable_pressed;
     static TickType_t last_edge;
 
-    const bool pressed = gpio_get_level(FUNC_BUTTON_GPIO) == 0;
+    const bool pressed = mt07_func_active();
     const TickType_t now = xTaskGetTickCount();
     if (pressed != raw_pressed) {
         raw_pressed = pressed;
         last_edge = now;
     }
-    if (raw_pressed != stable_pressed && now - last_edge >= pdMS_TO_TICKS(30)) {
+    if (raw_pressed != stable_pressed && now - last_edge >= pdMS_TO_TICKS(CONFIG_MT07_BOARD_FUNC_DEBOUNCE_MS)) {
         stable_pressed = raw_pressed;
         return stable_pressed;
     }
@@ -90,13 +65,13 @@ static void wait_for_func_button(bool self_tests_succeeded) {
         TickType_t now = xTaskGetTickCount();
         if (now - last_toggle >= blink_interval) {
             led_on = !led_on;
-            set_status_led(led_on);
+            ESP_ERROR_CHECK(mt07_stat_set(led_on));
             last_toggle = now;
         }
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 
-    set_status_led(true);
+    ESP_ERROR_CHECK(mt07_stat_set(true));
 }
 
 /**
@@ -107,26 +82,33 @@ static void wait_for_func_button(bool self_tests_succeeded) {
  * press stops the current test and starts the other.
  */
 void app_main(void) {
-    initialize_status_led();
+    ESP_ERROR_CHECK(mt07_stat_init());
     flash_status_led_during_boot();
 
     esp_err_t bmi270_test_result = bmi270_test_connection();
-    esp_err_t can_test_result = can_transceiver_self_test();
+    esp_err_t can_test_result = ESP_OK;
+#ifdef CONFIG_MT07_CAN_SELF_TEST
+    if (CONFIG_MT07_PIN_CAN_TX >= 0 && CONFIG_MT07_PIN_CAN_RX >= 0) {
+        can_test_result = can_transceiver_self_test();
+    }
+#endif
     bool self_tests_succeeded =
         bmi270_test_result == ESP_OK && can_test_result == ESP_OK;
     if (!self_tests_succeeded) {
         ESP_LOGW(TAG, "Hardware self-test failed; STAT will continue blinking rapidly");
     }
 
-    const gpio_config_t func_button_config = {
-        .pin_bit_mask = 1ULL << FUNC_BUTTON_GPIO,
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    ESP_ERROR_CHECK(gpio_config(&func_button_config));
-    ESP_LOGI(TAG, "Press FUNC on GPIO14 to start BMI270 motion streaming");
+    ESP_ERROR_CHECK(mt07_func_init());
+    if (CONFIG_MT07_PIN_FUNC < 0) {
+        ESP_LOGI(TAG, "FUNC disabled. Starting the first available sensor test");
+        if (bmi270_test_result == ESP_OK) {
+            ESP_ERROR_CHECK_WITHOUT_ABORT(bmi270_start_stream(NULL));
+        } else {
+            ESP_ERROR_CHECK_WITHOUT_ABORT(gps_run_test(NULL));
+        }
+        return;
+    }
+    ESP_LOGI(TAG, "Press FUNC on GPIO%d to start BMI270 motion streaming", CONFIG_MT07_PIN_FUNC);
     wait_for_func_button(self_tests_succeeded);
 
     bool imu_mode = true;

@@ -1,0 +1,49 @@
+menu "Diagnostics & Debug Logging"
+
+config MT07_DIAG_STATS_INTERVAL_MS
+    int "Periodic diagnostics interval (ms)"
+    range 100 60000
+    default 5000
+    help
+        Time between enabled module reports. Explicit hardware test output
+        is separate.
+
+config MT07_DIAG_IMU_VERBOSE
+    bool "Report BMI270 acquisition diagnostics"
+    depends on MT07_PROJECT_SENSORS
+    default n
+    help
+        Show observed data-ready samples and read failures for the last
+        interval.
+
+config MT07_DIAG_GPS_VERBOSE
+    bool "Report GNSS receiver diagnostics"
+    depends on MT07_PROJECT_SENSORS
+    default n
+    help
+        Show periodic NAV-PVT fix type and satellite count in the system
+        log.
+
+config MT07_DIAG_EKF_VERBOSE
+    bool "Report Attitude EKF diagnostics"
+    depends on MT07_PROJECT_ATTITUDE
+    default n
+    help
+        Show lean, pitch, aiding mode, and wheelie count for valid
+        estimates.
+
+config MT07_DIAG_CAN_VERBOSE
+    bool "Report CAN capture diagnostics"
+    depends on (MT07_PROJECT_KIND = "gvret") || MT07_BLE_CAN_CAPTURE
+    default n
+    help
+        Show buffered frames or drops when serving the CAN capture.
+
+config MT07_DIAG_BLE_VERBOSE
+    bool "Report BLE publisher diagnostics"
+    depends on MT07_PROJECT_BLE
+    default n
+    help
+        Show whether IMU and GNSS notification samples are available.
+
+endmenu

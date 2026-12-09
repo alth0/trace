@@ -8,7 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "sdkconfig.h"
 
-#ifdef CONFIG_GVRET_WIFI
+#ifdef CONFIG_MT07_WIRELESS_GVRET_TRANSPORT_WIFI
 
 #include <errno.h>
 #include <fcntl.h>
@@ -21,9 +21,6 @@
 #include "esp_wifi.h"
 #include "lwip/sockets.h"
 #include "nvs_flash.h"
-
-/** TCP port used by SavvyCAN network connections. */
-#define GVRET_TCP_PORT 23
 
 /** Log tag for the Wi-Fi and TCP transport. */
 static const char *TAG = "GVRET_TCP";
@@ -46,11 +43,11 @@ static void close_client(void)
  */
 static void start_access_point(void)
 {
-    const char ssid[] = CONFIG_GVRET_WIFI_SSID;
-    const char password[] = CONFIG_GVRET_WIFI_PASSWORD;
+    const char ssid[] = CONFIG_MT07_WIRELESS_GVRET_SSID;
+    const char password[] = CONFIG_MT07_WIRELESS_GVRET_PASSWORD;
     wifi_config_t config = {
         .ap = {
-            .channel = CONFIG_GVRET_WIFI_CHANNEL,
+            .channel = CONFIG_MT07_WIRELESS_GVRET_CHANNEL,
             .authmode = WIFI_AUTH_WPA2_PSK,
             .max_connection = 1,
         },
@@ -81,7 +78,7 @@ static void start_access_point(void)
 
     esp_netif_ip_info_t address;
     ESP_ERROR_CHECK(esp_netif_get_ip_info(netif, &address));
-    ESP_LOGI(TAG, "GVRET TCP listening on " IPSTR ":%d", IP2STR(&address.ip), GVRET_TCP_PORT);
+    ESP_LOGI(TAG, "GVRET TCP listening on " IPSTR ":%d", IP2STR(&address.ip), CONFIG_MT07_WIRELESS_GVRET_TCP_PORT);
 }
 
 void gvret_transport_init(void)
@@ -93,7 +90,7 @@ void gvret_transport_init(void)
     const int reuse = 1;
     const struct sockaddr_in address = {
         .sin_family = AF_INET,
-        .sin_port = htons(GVRET_TCP_PORT),
+        .sin_port = htons(CONFIG_MT07_WIRELESS_GVRET_TCP_PORT),
         .sin_addr.s_addr = htonl(INADDR_ANY),
     };
     if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) < 0 ||

@@ -1,0 +1,108 @@
+menu "CAN / TWAI Bus Interface"
+    depends on MT07_PROJECT_CAN
+
+choice MT07_CAN_RATE
+    prompt "Classic CAN bitrate"
+    default MT07_CAN_RATE_500
+    help
+        Match the bus bitrate. A mismatched node in Normal mode can disrupt
+        an active bus.
+
+config MT07_CAN_RATE_125
+    bool "125 kbps"
+    help
+        Configure nominal TWAI timing for 125 kilobits per second.
+
+config MT07_CAN_RATE_250
+    bool "250 kbps"
+    help
+        Configure nominal TWAI timing for 250 kilobits per second.
+
+config MT07_CAN_RATE_500
+    bool "500 kbps"
+    help
+        Configure nominal TWAI timing for 500 kilobits per second.
+
+config MT07_CAN_RATE_1000
+    bool "1000 kbps"
+    help
+        Configure nominal TWAI timing for 1000 kilobits per second.
+
+endchoice
+
+config MT07_CAN_BITRATE_KBPS
+    int
+    default 125 if MT07_CAN_RATE_125
+    default 250 if MT07_CAN_RATE_250
+    default 1000 if MT07_CAN_RATE_1000
+    default 500
+    help
+        Numeric setting selected by classic can bitrate.
+
+choice MT07_CAN_MODE
+    prompt "TWAI operating mode"
+    default MT07_CAN_MODE_LISTEN_ONLY
+    depends on !(MT07_PROJECT_KIND = "hwtest")
+    help
+        Listen-only is the default for passive capture. Use Normal only on a
+        bus you intend to participate in.
+
+config MT07_CAN_MODE_LISTEN_ONLY
+    bool "Listen-only"
+    help
+        Receive frames without sending acknowledgments or data.
+
+config MT07_CAN_MODE_NORMAL
+    bool "Normal (active bench bus)"
+    help
+        Acknowledge frames. The GVRET bridge can also transmit host-supplied
+        frames.
+
+endchoice
+
+config MT07_CAN_RX_QUEUE_DEPTH
+    int "Receive queue depth (frames)"
+    depends on !(MT07_PROJECT_KIND = "hwtest")
+    range 1 2048
+    default 256 if MT07_PROJECT_KIND = "bletest"
+    default 128
+    help
+        Number of Classic CAN frames buffered while the consumer is busy. A
+        full queue drops frames.
+
+config MT07_CAN_FRAME_TIMEOUT_MS
+    int "Frame timeout (ms)"
+    depends on !(MT07_PROJECT_KIND = "bletest")
+    range 1 10000
+    default 1000 if MT07_PROJECT_KIND = "hwtest"
+    default 250
+    help
+        For GVRET, discard incomplete host commands after this idle gap. For
+        the hardware test, bound the transmit queue wait.
+
+config MT07_CAN_SELF_TEST
+    bool "Send the boot self-test frame"
+    depends on MT07_PROJECT_KIND = "hwtest"
+    default y
+    help
+        Bench check of the transceiver. This sends a real test frame;
+        disable for passive operation.
+
+config MT07_CAN_SELF_TEST_ID
+    hex "Bench self-test standard CAN ID"
+    depends on MT07_CAN_SELF_TEST
+    range 0x0 0x7ff
+    default 0x123
+    help
+        11-bit arbitration ID for the hardware test. Range 0x000 through
+        0x7FF.
+
+config MT07_BLE_CAN_CAPTURE
+    bool "Expose the BLE CAN capture characteristic"
+    depends on (MT07_PROJECT_KIND = "bletest") && MT07_PIN_CAN_TX >= 0 && MT07_PIN_CAN_RX >= 0
+    default y
+    help
+        Enable CAN capture while a compatible BLE client subscribes. Queue
+        size and timing are in the CAN menu.
+
+endmenu

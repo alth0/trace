@@ -4,6 +4,7 @@
  * @see @ref md_lean__ekf
  */
 #include "lean_ekf.h"
+#include "lean_config.h"
 #include "lean_imu_frame.h"
 
 #include <math.h>
@@ -24,59 +25,59 @@
 /**
  * @brief Maximum age of a GPS velocity update eligible for aiding.
  */
-#define GPS_MAX_AGE_MS 500
+#define GPS_MAX_AGE_MS CONFIG_MT07_GPS_DROPOUT_TIMEOUT_MS
 /**
  * @brief GPS week length in milliseconds for navigation epoch rollover.
  */
 #define GPS_WEEK_MS 604800000UL
 /** @brief Minimum ground speed for using GPS velocity differences, in m/s. */
-#define GPS_AID_MIN_SPEED_M_S 4.0f
+#define GPS_AID_MIN_SPEED_M_S (CONFIG_MT07_EKF_GPS_MIN_SPEED_MM_S * 0.001f)
 /** @brief Base tolerance for GPS velocity prediction error in m/s. */
-#define GPS_VELOCITY_TOLERANCE_M_S 0.5f
+#define GPS_VELOCITY_TOLERANCE_M_S (CONFIG_MT07_EKF_GPS_VELOCITY_TOLERANCE_MM_S * 0.001f)
 /** @brief Jerk allowance used to grow GPS velocity tolerance with elapsed time, in m/s³. */
-#define GPS_JERK_ALLOWANCE_M_S3 60.0f
+#define GPS_JERK_ALLOWANCE_M_S3 CONFIG_MT07_EKF_GPS_JERK_ALLOWANCE_M_S3
 /** @brief Absolute Euler roll rate above which GPS aiding is suspended, in rad/s. */
-#define DYNAMIC_ROLL_RATE_RAD_S 0.16f
+#define DYNAMIC_ROLL_RATE_RAD_S (CONFIG_MT07_EKF_DYNAMIC_ROLL_RATE_MRAD_S * 0.001f)
 /** @brief Time to wait after a rapid roll for the GPS acceleration to catch up. */
-#define DYNAMIC_HOLD_MS 450u
+#define DYNAMIC_HOLD_MS CONFIG_MT07_EKF_DYNAMIC_HOLD_MS
 /** @brief Recovery time when a roll hold ends with usable GPS throughout. */
-#define GPS_HOLD_RECOVERY_MS 100u
+#define GPS_HOLD_RECOVERY_MS CONFIG_MT07_EKF_HOLD_RAMP_MS
 /** @brief Initial GPS measurement variance multiplier following a roll hold. */
-#define GPS_HOLD_RECOVERY_R_SCALE 4.0f
+#define GPS_HOLD_RECOVERY_R_SCALE CONFIG_MT07_EKF_HOLD_R_MULTIPLIER
 /** @brief Recovery time after missing or unusable GPS acceleration. */
-#define GPS_OUTAGE_RECOVERY_MS 350u
+#define GPS_OUTAGE_RECOVERY_MS CONFIG_MT07_EKF_OUTAGE_RAMP_MS
 /** @brief Initial GPS measurement variance multiplier following an outage. */
-#define GPS_OUTAGE_RECOVERY_R_SCALE 16.0f
+#define GPS_OUTAGE_RECOVERY_R_SCALE CONFIG_MT07_EKF_OUTAGE_R_MULTIPLIER
 /** @brief Required uninterrupted GPS-less quiet interval before gravity can aid. */
-#define GRAVITY_QUIET_MS 500u
+#define GRAVITY_QUIET_MS CONFIG_MT07_EKF_GRAVITY_FALLBACK_QUIET_MS
 /** @brief Maximum deviation of the raw acceleration magnitude from gravity. */
-#define GRAVITY_QUIET_BAND_M_S2 0.22f
+#define GRAVITY_QUIET_BAND_M_S2 (CONFIG_MT07_EKF_GRAVITY_FALLBACK_MAX_ACCEL_DIFF_MM_S2 * 0.001f)
 /** @brief Minimum GPS-less gravity measurement variance, in (m/s²)². */
-#define GRAVITY_FALLBACK_VARIANCE 5.0f
+#define GRAVITY_FALLBACK_VARIANCE (CONFIG_MT07_EKF_R_GRAVITY_TEN_THOUSANDTHS * 0.0001f)
 /** @brief Minimum correction time constant when the predicted uncertainty grows. */
-#define GRAVITY_CORRECTION_MS 1000.0f
+#define GRAVITY_CORRECTION_MS (float)CONFIG_MT07_EKF_GRAVITY_CORRECTION_MS
 /** @brief Time constant of the accelerometer average used during vibration. */
-#define ACCEL_AVERAGE_MS 100.0f
+#define ACCEL_AVERAGE_MS (float)CONFIG_MT07_EKF_ACCEL_AVERAGE_MS
 /** @brief Sample-to-average residual where accelerometer smoothing begins, in m/s². */
-#define ACCEL_SMOOTHING_START_M_S2 0.60f
+#define ACCEL_SMOOTHING_START_M_S2 (CONFIG_MT07_EKF_ACCEL_SMOOTHING_START_MM_S2 * 0.001f)
 /** @brief Sample-to-average residual where the correction uses the full average, in m/s². */
-#define ACCEL_SMOOTHING_FULL_M_S2 1.20f
+#define ACCEL_SMOOTHING_WIDTH_M_S2 (CONFIG_MT07_EKF_ACCEL_SMOOTHING_WIDTH_MM_S2 * 0.001f)
 /** @brief Raw magnitude error above which an impulse is excluded from the average, in m/s². */
-#define ACCEL_IMPULSE_ERROR_M_S2 5.0f
+#define ACCEL_IMPULSE_ERROR_M_S2 (CONFIG_MT07_EKF_ACCEL_IMPULSE_ERROR_MM_S2 * 0.001f)
 /** @brief Time constant of the signed longitudinal force mismatch, in ms. */
-#define PITCH_RESIDUAL_AVERAGE_MS 40.0f
+#define PITCH_RESIDUAL_AVERAGE_MS (float)CONFIG_MT07_EKF_PITCH_RESIDUAL_AVERAGE_MS
 /** @brief Longitudinal mismatch below which pitch uses its base variance. */
-#define PITCH_RESIDUAL_START_M_S2 0.8f
+#define PITCH_RESIDUAL_START_M_S2 (CONFIG_MT07_EKF_PITCH_RESIDUAL_START_MM_S2 * 0.001f)
 /** @brief Longitudinal mismatch at which pitch uses its maximum variance. */
-#define PITCH_RESIDUAL_FULL_M_S2 2.4f
+#define PITCH_RESIDUAL_WIDTH_M_S2 (CONFIG_MT07_EKF_PITCH_RESIDUAL_WIDTH_MM_S2 * 0.001f)
 /** @brief Maximum variance multiplier for the pitch-sensitive body X measurement. */
-#define PITCH_MAX_R_SCALE 256.0f
+#define PITCH_MAX_R_SCALE CONFIG_MT07_EKF_PITCH_MAX_R_MULTIPLIER
 
-#define ROAD_PITCH_AVERAGE_MS 6500.0f
-#define WHEELIE_LIFT_WINDOW_MS 250u
-#define WHEELIE_EXIT_DEBOUNCE_MS 80u
-#define WHEELIE_MIN_DURATION_MS 250u
-#define WHEELIE_R_SCALE 64.0f
+#define ROAD_PITCH_AVERAGE_MS (float)CONFIG_MT07_WHEELIE_GRADE_FILTER_MS
+#define WHEELIE_LIFT_WINDOW_MS CONFIG_MT07_WHEELIE_LIFT_WINDOW_MS
+#define WHEELIE_EXIT_DEBOUNCE_MS CONFIG_MT07_WHEELIE_EXIT_DEBOUNCE_MS
+#define WHEELIE_MIN_DURATION_MS CONFIG_MT07_WHEELIE_MIN_DURATION_MS
+#define WHEELIE_R_SCALE CONFIG_MT07_WHEELIE_R_MULTIPLIER
 
 /**
  * @brief Indices of the four filter states.
@@ -112,7 +113,7 @@ static void accel_for_correction(lean_ekf_t *filter, const float accel[3], uint3
         residual[axis] = accel[axis] - filter->accel_average[axis];
     }
     const float fraction = (norm3(residual) - ACCEL_SMOOTHING_START_M_S2) /
-                           (ACCEL_SMOOTHING_FULL_M_S2 - ACCEL_SMOOTHING_START_M_S2);
+                           (ACCEL_SMOOTHING_WIDTH_M_S2);
     const float blend = fminf(1.0f, fmaxf(0.0f, fraction));
     for (unsigned axis = 0; axis < 3; ++axis) {
         measured[axis] = accel[axis] - blend * residual[axis];
@@ -135,7 +136,7 @@ static float pitch_variance_scale(lean_ekf_t *filter, float accel_x, float forwa
     const float weight = dt_ms / (PITCH_RESIDUAL_AVERAGE_MS + dt_ms);
     filter->longitudinal_residual_m_s2 += weight * (residual - filter->longitudinal_residual_m_s2);
     const float fraction = (fabsf(filter->longitudinal_residual_m_s2) - PITCH_RESIDUAL_START_M_S2) /
-                           (PITCH_RESIDUAL_FULL_M_S2 - PITCH_RESIDUAL_START_M_S2);
+                           (PITCH_RESIDUAL_WIDTH_M_S2);
     const float blend = fminf(1.0f, fmaxf(0.0f, fraction));
     return 1.0f + (PITCH_MAX_R_SCALE - 1.0f) * blend * blend;
 }
@@ -175,7 +176,8 @@ static void update_wheelie(lean_ekf_t *filter, uint32_t now_ms, uint32_t dt_ms,
     const float relative_pitch = pitch_deg - filter->road_pitch_baseline_deg;
     wheelie->wheelie_current_pitch_deg = relative_pitch;
     if (wheelie->wheelie_active) {
-        if (relative_pitch > 5.0f && speed_mps > 2.5f) {
+        if (relative_pitch > CONFIG_MT07_WHEELIE_EXIT_PITCH_DEG &&
+            speed_mps > (CONFIG_MT07_WHEELIE_EXIT_SPEED_MM_S * 0.001f)) {
             filter->wheelie_exit_ms = 0;
             wheelie->wheelie_duration_ms += dt_ms;
             wheelie->wheelie_distance_m += speed_mps * (dt_ms * 0.001f);
@@ -189,19 +191,22 @@ static void update_wheelie(lean_ekf_t *filter, uint32_t now_ms, uint32_t dt_ms,
         return;
     }
 
-    if (gyro_y > 0.20f) {
+    if (gyro_y > (CONFIG_MT07_WHEELIE_ENTRY_RATE_MRAD_S * 0.001f)) {
         filter->wheelie_lift_ms = now_ms;
         filter->wheelie_lift_recent = true;
     } else if (now_ms - filter->wheelie_lift_ms > WHEELIE_LIFT_WINDOW_MS) {
         filter->wheelie_lift_recent = false;
     }
-    if (filter->wheelie_lift_recent && speed_mps > 4.2f &&
-        (relative_pitch > 10.0f || pitch_deg > 14.0f) && abs_roll_deg < 18.0f) {
+    if (filter->wheelie_lift_recent && speed_mps > (CONFIG_MT07_WHEELIE_ENTRY_SPEED_MM_S * 0.001f) &&
+        (relative_pitch > CONFIG_MT07_WHEELIE_ENTRY_PITCH_DEG ||
+         pitch_deg > CONFIG_MT07_WHEELIE_ENTRY_ABSOLUTE_PITCH_DEG) &&
+        abs_roll_deg < CONFIG_MT07_WHEELIE_ENTRY_MAX_ROLL_DEG) {
         wheelie->wheelie_active = true;
         wheelie->wheelie_peak_pitch_deg = relative_pitch;
         wheelie->wheelie_duration_ms = 0;
         wheelie->wheelie_distance_m = 0.0f;
-    } else if (fabsf(gyro_y) < 0.08f && abs_roll_deg < 12.0f) {
+    } else if (fabsf(gyro_y) < (CONFIG_MT07_WHEELIE_GRADE_MAX_RATE_MRAD_S * 0.001f) &&
+               abs_roll_deg < CONFIG_MT07_WHEELIE_GRADE_MAX_ROLL_DEG) {
         filter->road_pitch_baseline_deg += relative_pitch * (dt_ms / (ROAD_PITCH_AVERAGE_MS + dt_ms));
     }
 }
@@ -218,8 +223,9 @@ static void update_wheelie(lean_ekf_t *filter, uint32_t now_ms, uint32_t dt_ms,
 static bool gravity_fallback_ready(lean_ekf_t *filter, uint32_t now_ms, bool gps_usable,
                                    const float gyro[3], float accel_norm) {
     const bool settled = !gps_usable && !filter->dynamic_hold_active &&
-                         fabsf(gyro[0]) < 0.03f && fabsf(gyro[1]) < 0.04f &&
-                         fabsf(gyro[2]) < 0.02f &&
+                         fabsf(gyro[0]) < (CONFIG_MT07_EKF_GRAVITY_FALLBACK_MAX_ROLL_MRAD_S * 0.001f) &&
+                         fabsf(gyro[1]) < (CONFIG_MT07_EKF_GRAVITY_FALLBACK_MAX_PITCH_MRAD_S * 0.001f) &&
+                         fabsf(gyro[2]) < (CONFIG_MT07_EKF_GRAVITY_FALLBACK_MAX_YAW_MRAD_S * 0.001f) &&
                          fabsf(accel_norm - GRAVITY_M_S2) < GRAVITY_QUIET_BAND_M_S2;
     if (settled && !filter->gravity_quiet_tracking) {
         filter->gravity_quiet_since_ms = now_ms;
@@ -235,6 +241,7 @@ static bool gravity_fallback_ready(lean_ekf_t *filter, uint32_t now_ms, bool gps
 static void reset_gps_recovery(lean_ekf_t *filter) {
     filter->gps_aiding_active = false;
     filter->gps_recovery_elapsed_ms = 0;
+    filter->gps_recovery_after_hold = false;
     filter->gps_recovery_duration_ms = GPS_OUTAGE_RECOVERY_MS;
 }
 
@@ -251,7 +258,9 @@ void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
     }
     const uint32_t dt_ms = epoch_ms >= filter->gps_epoch_ms ?
         epoch_ms - filter->gps_epoch_ms : GPS_WEEK_MS - filter->gps_epoch_ms + epoch_ms;
-    const bool consecutive = recent_gps(filter, timestamp_ms) && dt_ms >= 50 && dt_ms <= 400;
+    const uint32_t period_ms = 1000u / CONFIG_MT07_GPS_UPDATE_RATE_HZ;
+    const uint32_t max_pair_ms = period_ms > 200 ? 2 * period_ms : 400;
+    const bool consecutive = recent_gps(filter, timestamp_ms) && dt_ms >= 50 && dt_ms <= max_pair_ms;
     const float speed = hypotf(north_m_s, east_m_s);
     const float mid_north = 0.5f * (north_m_s + filter->north_m_s);
     const float mid_east = 0.5f * (east_m_s + filter->east_m_s);
@@ -269,10 +278,10 @@ void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
             // Keep the accepted fix so a single spike cannot corrupt two velocity differences.
             return;
         }
-        if (hypotf(a_north, a_east) <= 18.0f) {
+        if (hypotf(a_north, a_east) <= CONFIG_MT07_EKF_GPS_MAX_ACCEL_M_S2) {
             // Project the velocity derivative along the direction of travel.
             const float forward = (a_north * mid_north + a_east * mid_east) / mid_speed;
-            const float gain = filter->acceleration_valid ? dt / (0.15f + dt) : 1.0f;
+            const float gain = filter->acceleration_valid ? dt / ((CONFIG_MT07_EKF_GPS_ACCEL_FILTER_MS * 0.001f) + dt) : 1.0f;
             filter->forward_m_s2 += gain * (forward - filter->forward_m_s2);
             filter->north_accel_m_s2 = a_north;
             filter->east_accel_m_s2 = a_east;
@@ -292,7 +301,7 @@ void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
     filter->east_m_s = east_m_s;
     filter->speed_m_s = speed;
     filter->gps_valid = true;
-    filter->gps_moving = speed >= 0.6f;
+    filter->gps_moving = speed >= (CONFIG_MT07_EKF_GPS_MOVING_SPEED_MM_S * 0.001f);
 }
 
 /**
@@ -323,7 +332,9 @@ static float predict(lean_ekf_t *filter, const float gyro[3], float dt) {
     state[ROLL] = remainderf(state[ROLL] + dt * roll_rate, 2.0f * PI_RAD);
     state[PITCH] += dt * pitch_rate;
 
-    const float noise[STATE_COUNT] = {0.0012f, 0.0012f, 0.00002f, 0.00002f};
+    const float angle_q = (CONFIG_MT07_EKF_Q_ANGLE_MICRO * 1e-6f);
+    const float bias_q = (CONFIG_MT07_EKF_Q_BIAS_MICRO * 1e-6f);
+    const float noise[STATE_COUNT] = {angle_q, angle_q, bias_q, bias_q};
     float fp[STATE_COUNT][STATE_COUNT] = {0};
     for (unsigned i = 0; i < STATE_COUNT; ++i) {
         for (unsigned j = 0; j < STATE_COUNT; ++j) {
@@ -408,7 +419,7 @@ static void correct_axis(lean_ekf_t *filter, float measured, unsigned axis,
 static bool initialize(lean_ekf_t *filter, const float accel[3], const float gyro[3],
                        bool quiet, uint32_t dt_ms) {
     filter->quiet_ms = quiet ? filter->quiet_ms + dt_ms : 0;
-    if (filter->quiet_ms < 500) {
+    if (filter->quiet_ms < CONFIG_MT07_IMU_STARTUP_BIAS_MS) {
         return false;
     }
 
@@ -420,10 +431,10 @@ static bool initialize(lean_ekf_t *filter, const float accel[3], const float gyr
     filter->state[BIAS_X] = gyro[0];
     filter->state[BIAS_Y] = gyro[1];
     memset(filter->covariance, 0, sizeof(filter->covariance));
-    filter->covariance[ROLL][ROLL] = 0.04f;
-    filter->covariance[PITCH][PITCH] = 0.04f;
-    filter->covariance[BIAS_X][BIAS_X] = 0.0025f;
-    filter->covariance[BIAS_Y][BIAS_Y] = 0.0025f;
+    filter->covariance[ROLL][ROLL] = (CONFIG_MT07_EKF_INITIAL_ANGLE_VARIANCE_MICRO * 1e-6f);
+    filter->covariance[PITCH][PITCH] = (CONFIG_MT07_EKF_INITIAL_ANGLE_VARIANCE_MICRO * 1e-6f);
+    filter->covariance[BIAS_X][BIAS_X] = (CONFIG_MT07_EKF_INITIAL_BIAS_VARIANCE_MICRO * 1e-6f);
+    filter->covariance[BIAS_Y][BIAS_Y] = (CONFIG_MT07_EKF_INITIAL_BIAS_VARIANCE_MICRO * 1e-6f);
     filter->road_pitch_baseline_deg = filter->state[PITCH] / LEAN_DEG_TO_RAD;
     filter->wheelie.wheelie_current_pitch_deg = 0.0f;
     filter->initialized = true;
@@ -449,7 +460,7 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
                      const float gyro[3], lean_estimate_t *estimate) {
     uint32_t dt_ms = timestamp_ms - filter->imu_ms;
     filter->imu_ms = timestamp_ms;
-    if (dt_ms > 100) {
+    if (dt_ms > CONFIG_MT07_EKF_MAX_IMU_GAP_MS) {
         lean_ekf_reset_attitude(filter);
         dt_ms = 0;
     }
@@ -457,7 +468,8 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
     const float accel_norm = norm3(accel);
     const bool gps_recent = recent_gps(filter, timestamp_ms);
     const bool quiet = !filter->gps_moving &&
-                       fabsf(accel_norm - GRAVITY_M_S2) < 0.5f && norm3(gyro) < 0.08f;
+                       fabsf(accel_norm - GRAVITY_M_S2) < (CONFIG_MT07_IMU_STARTUP_ACCEL_BAND_MM_S2 * 0.001f) &&
+                       norm3(gyro) < (CONFIG_MT07_IMU_STARTUP_MAX_GYRO_MRAD_S * 0.001f);
     lean_aiding_t aiding = LEAN_GYRO_ONLY;
     if (!filter->initialized) {
         if (!initialize(filter, accel, gyro, quiet, dt_ms)) {
@@ -483,6 +495,7 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
         if (!gps_usable || filter->gps_recovery_duration_ms == 0) {
             reset_gps_recovery(filter);
         } else if (!gps_aided && filter->gps_aiding_active) {
+            filter->gps_recovery_after_hold = true;
             filter->gps_recovery_duration_ms = GPS_HOLD_RECOVERY_MS;
         }
         const uint32_t recovery_ms = filter->gps_recovery_duration_ms;
@@ -497,7 +510,7 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
         filter->gps_aiding_active = gps_aided;
         const float recovery = (float)filter->gps_recovery_elapsed_ms / recovery_ms;
         const float blend = recovery * recovery * (3.0f - 2.0f * recovery);
-        const float start_scale = recovery_ms == GPS_HOLD_RECOVERY_MS ?
+        const float start_scale = filter->gps_recovery_after_hold ?
             GPS_HOLD_RECOVERY_R_SCALE : GPS_OUTAGE_RECOVERY_R_SCALE;
         const float gps_r_scale = start_scale - (start_scale - 1.0f) * blend;
         const float forward = gps_aided ? filter->forward_m_s2 : 0.0f;
@@ -517,9 +530,9 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
             float measured_accel[3];
             accel_for_correction(filter, accel, dt_ms, measured_accel);
             const float measured_norm = norm3(measured_accel);
-            const bool gps_correction = gps_aided && (quiet || fabsf(measured_norm - expected_norm) < 2.5f);
+            const bool gps_correction = gps_aided && (quiet || fabsf(measured_norm - expected_norm) < (CONFIG_MT07_EKF_ACCEL_GPS_ERROR_MM_S2 * 0.001f));
             if (gps_correction || gravity_aided) {
-                const float base_variance = gps_aided ? 4.0f * gps_r_scale : GRAVITY_FALLBACK_VARIANCE;
+                const float base_variance = gps_aided ? (CONFIG_MT07_EKF_R_GPS_TEN_THOUSANDTHS * 0.0001f) * gps_r_scale : GRAVITY_FALLBACK_VARIANCE;
                 const float measurement_variance = base_variance *
                     (filter->wheelie.wheelie_active ? WHEELIE_R_SCALE : 1.0f);
                 // Bound how much of each innovation is applied after a long outage.
