@@ -6,3 +6,5 @@
 
 # Generated Doxygen HTML
 /doc/
+
+.vscode/settings.json
