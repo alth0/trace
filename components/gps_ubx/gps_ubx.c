@@ -320,7 +320,7 @@ static esp_err_t connect_m10(void) {
 }
 
 /**
- * @brief Apply the telemetry firmware's 10 Hz automotive profile in RAM and BBR.
+ * @brief Apply the automotive profile with 10 Hz NAV-PVT and 2 Hz NAV-SAT in RAM and BBR.
  * @return ESP_OK after a matching VALSET ACK, or an error after bounded retries.
  */
 static esp_err_t configure_m10(void) {
@@ -329,8 +329,8 @@ static esp_err_t configure_m10(void) {
         0x01, 0x00, 0x21, 0x30, 100, 0, // CFG-RATE-MEAS, 100 ms.
         0x02, 0x00, 0x21, 0x30, 1, 0,   // CFG-RATE-NAV, one solution per measurement.
         0x21, 0x00, 0x11, 0x20, 4,      // CFG-NAVSPG-DYNMODEL, Automotive.
-        0x07, 0x00, 0x91, 0x20, 1,      // CFG-MSGOUT-UBX_NAV_PVT_UART1.
-        0x16, 0x00, 0x91, 0x20, 1,      // CFG-MSGOUT-UBX_NAV_SAT_UART1.
+        0x07, 0x00, 0x91, 0x20, 1,      // CFG-MSGOUT-UBX_NAV_PVT_UART1, every solution (10 Hz).
+        0x16, 0x00, 0x91, 0x20, 5,      // CFG-MSGOUT-UBX_NAV_SAT_UART1, every fifth solution (2 Hz).
         0x01, 0x00, 0x74, 0x10, 1,      // CFG-UART1OUTPROT-UBX enabled.
         0x02, 0x00, 0x74, 0x10, 0,      // CFG-UART1OUTPROT-NMEA disabled.
     };
@@ -349,7 +349,7 @@ static esp_err_t configure_m10(void) {
         }
     }
     if (err == ESP_OK) {
-        ESP_LOGI(TAG, "GPS confirmed 230400 baud and 10 Hz automotive NAV-PVT/NAV-SAT profile");
+        ESP_LOGI(TAG, "GPS confirmed 230400 baud, Automotive model, NAV-PVT at 10 Hz and NAV-SAT at 2 Hz");
     }
     return err;
 }
