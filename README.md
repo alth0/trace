@@ -32,14 +32,14 @@ idf.py -p COM5 flash monitor
 
 Press FUNC to start the IMU stream. Release and press it again to switch to the UBX GPS check. For live lean and pitch, repeat the build and flash steps in `firmware_mt07_telmod`, attach the external antenna, and select **Telemetry module** in the Android app. Set the GPS pin order and mounting yaw under `idf.py menuconfig` before building if your setup differs from the defaults. [Build and flash](wiki/Getting-Started.md) · [Mount and calibrate](wiki/03-Hardware-Mounting-and-Calibration.md)
 
-Run these commands from the repository root in a Python environment with a native GCC-compatible C17 compiler on PATH. The script builds the production EKF for the host and runs the nominal and stress scenarios.
+Run these commands from the repository root in a Python environment with a GCC-compatible C17 compiler, CMake and Ninja on PATH. The script builds the production EKF for the host and runs the nominal and stress scenarios.
 
 ```sh
 python -m pip install matplotlib
-python firmware_mt07_telmod/tools/simulate_lean_ekf.py
+python components/sim_tools/simulate_lean_ekf/simulate_lean_ekf.py
 ```
 
-Open `firmware_mt07_telmod/build-sim/lean_ekf.png` and `lean_ekf_stress.png` in the same directory. Use `--cc` to select a native compiler by path. [Simulation and validation](wiki/04-Simulation-and-Validation.md)
+Open `simulation-results/lean_ekf.png` and `lean_ekf_stress.png` in the same directory. Use `--cc` to select a native compiler by path. [Simulation and validation](wiki/04-Simulation-and-Validation.md)
 
 ## Projects
 
@@ -50,7 +50,8 @@ Open `firmware_mt07_telmod/build-sim/lean_ekf.png` and `lean_ekf_stress.png` in 
 | [BLE sensor test](bletest_mt07_telmod/) | Raw IMU and GPS streams for replay, with optional listen-only CAN recording |
 | [GVRET bridge](gvret_mt07_telmod/) | Classic CAN capture in SavvyCAN over native USB or Wi-Fi TCP |
 | [Android app](android_mt07_telmod/) | Live gauges and GPS trail, mounting calibration, `.mt07` recording and timeline replay |
-| [Windows BLE simulator](android_mt07_telmod/windows-simulator/) | Synthetic BLE sensor notifications for app development |
+| [Windows BLE simulator](components/sim_tools/ble_simulator/) | Synthetic BLE sensor notifications for app development |
+| [Desktop simulation and replay](components/sim_tools/) | Live EKF cockpit, synthetic scenarios, and recording replay |
 | [KiCad design](kicad_mt07_telmod/) | Schematics, PCB layout, component libraries and parts lists |
 
 Open the multi-root workspace to browse the projects together. [VS Code workspace](mt07-esp32s3-telmod.code-workspace)

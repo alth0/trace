@@ -4,19 +4,26 @@ The native simulator compares the production EKF with known synthetic roll. Use 
 
 ## Run the simulator
 
-From the repository root, use Python 3, Matplotlib and a host GCC-compatible compiler with C17 support. `--cc` overrides `CC` or the default `gcc`. Use a compiler that produces an executable for your desktop OS.
+On Windows, run the packaged `simulate_lean_ekf.exe`. To run from
+source, use Python, Matplotlib, CMake, Ninja and a native GCC-compatible
+C17 compiler. From the repository root, run the following command.
 
 ```sh
 python -m pip install matplotlib
-python firmware_mt07_telmod/tools/simulate_lean_ekf.py
+python components/sim_tools/simulate_lean_ekf/simulate_lean_ekf.py
 ```
 
-The Python driver compiles `main/lean_ekf.c`, `main/lean_mount_calibration.c` and `tools/simulate_lean_ekf.c` with `-std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include` and links `-lm`. It runs the executable three times and plots its CSV output. The C executable with no arguments runs continuous GPS. Two numeric arguments select an outage window in seconds. `--stress` selects the stress case in the C executable. [Python driver](../firmware_mt07_telmod/tools/simulate_lean_ekf.py) · [C scenario generator](../firmware_mt07_telmod/tools/simulate_lean_ekf.c)
+The CMake host target links the production EKF and mounting calibration
+with the stock Kconfig shim. The driver runs continuous GPS, a dropout,
+the stress case, and the wheelie case. The output folder defaults to
+`simulation-results/` in the working directory. Set `--output-dir` to
+redirect outputs. [Desktop tools guide](../components/sim_tools/) ·
+[C scenario generator](../components/sim_tools/simulate_lean_ekf/simulate_lean_ekf.c)
 
-All outputs are in `firmware_mt07_telmod/build-sim/`. Copy baseline CSVs to another directory before rerunning. The following example compares two runs using the same outage window.
+Copy baseline CSVs to another directory before rerunning. The following example compares two runs using the same outage window.
 
 ```sh
-python firmware_mt07_telmod/tools/simulate_lean_ekf.py --outage-start 10 --outage-end 21 --baseline-dir previous-sim
+python components/sim_tools/simulate_lean_ekf/simulate_lean_ekf.py --outage-start 10 --outage-end 21 --baseline-dir previous-sim
 ```
 
 | Output | Use |
@@ -62,9 +69,9 @@ These numbers are reproducible simulator outputs. Road accuracy requires synchro
 From `firmware_mt07_telmod`, compile the focused C tests with the same host compiler. The example uses a POSIX-style shell. On Windows, use an `.exe` suffix for the output and run it using the shell's local executable syntax.
 
 ```sh
-gcc -std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include main/lean_ekf.c tests/test_lean_ekf.c -lm -o test_lean_ekf
+gcc -std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include -I ../components/sim_tools/host main/lean_ekf.c tests/test_lean_ekf.c -lm -o test_lean_ekf
 ./test_lean_ekf
-gcc -std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include main/lean_ekf.c main/lean_mount_calibration.c tests/test_lean_mount_calibration.c -lm -o test_lean_mount_calibration
+gcc -std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include -I ../components/sim_tools/host main/lean_ekf.c main/lean_mount_calibration.c tests/test_lean_mount_calibration.c -lm -o test_lean_mount_calibration
 ./test_lean_mount_calibration
 ```
 

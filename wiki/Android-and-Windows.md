@@ -26,19 +26,17 @@ Start the capture while the app is visible. The foreground service holds a CPU w
 
 Use a Windows version supported by .NET 10 and an enabled Bluetooth LE adapter with peripheral role support. The project targets the Windows 19041 API level. Run `Mt07BleSimulator.exe`, then use **Simulator → Connect** on the phone. Start recording during the first eight seconds at rest. The 36-second ride includes acceleration, quick roll changes and a temporary invalid GPS fix. Disconnect and reconnect to restart the ride. Press Ctrl+C on Windows to stop the peripheral. [Microsoft .NET Windows support](https://learn.microsoft.com/en-us/dotnet/core/install/windows#supported-versions)
 
-The simulated service UUID is `4d740700-92b6-4ceb-91e2-9214783b0101`. It reuses the `783b0002`, `783b0003` and `783b0005` characteristic layouts. Nominal rates are 60 Hz IMU and 10 Hz GPS. [BLE server](../android_mt07_telmod/windows-simulator/BleServer.cs) · [Simulated ride](../android_mt07_telmod/windows-simulator/SimulatedRide.cs)
+The simulated service UUID is `4d740700-92b6-4ceb-91e2-9214783b0101`. It reuses the `783b0002`, `783b0003` and `783b0005` characteristic layouts. Nominal rates are 60 Hz IMU and 10 Hz GPS. [BLE server](../components/sim_tools/ble_simulator/BleServer.cs) · [Simulated ride](../components/sim_tools/ble_simulator/SimulatedRide.cs)
 
 ## Build the host applications
 
 Install JDK 17 and Android SDK 35. The app builds with the included Gradle wrapper and targets API 35. It supports Android 8.0 (API 26) and above. From `android_mt07_telmod`, run `./gradlew assembleDebug` on macOS/Linux or `.\gradlew.bat assembleDebug` on Windows. The APK is `app/build/outputs/apk/debug/app-debug.apk`. [Android build settings](../android_mt07_telmod/app/build.gradle)
 
-Install the .NET 10 SDK to build the Windows simulator. Run this from `android_mt07_telmod/windows-simulator`.
-
-```powershell
-dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o build/win-x64
-.\build\win-x64\Mt07BleSimulator.exe
-```
-
-Use `win-arm64` and a matching output path for ARM64. Run `dotnet run -- --self-test` or pass `--self-test` to the published executable to check the packet and ride model without BLE. [Windows project](../android_mt07_telmod/windows-simulator/Mt07BleSimulator.csproj)
+Build the Windows x64 BLE simulator with
+`python components/sim_tools/build_windows.py --only ble_simulator` from
+the repository root. The packager publishes the .NET runtime and a DLL
+compiled from the firmware packet encoder. Pass `--self-test` to the
+packaged executable to validate the packets and ride model without Bluetooth.
+[Desktop tools build guide](../components/sim_tools/)
 
 [Home](Home.md) · [Troubleshooting](Troubleshooting.md)

@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 import tempfile
 
-from replay_lean_ekf import (GPS_FIELDS, GPS_LIMITS, IMU_FIELDS, MT07_HEADER, MT07_LAYOUTS,
+from replay_lean_ekf.replay_lean_ekf import (GPS_FIELDS, GPS_LIMITS, IMU_FIELDS, MT07_HEADER, MT07_LAYOUTS,
                              binary_records, bounded_int, gps_fields, nrf_packet_records,
                              run_native_replay, uptime_delta)
 

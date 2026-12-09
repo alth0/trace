@@ -7,8 +7,8 @@
 
 #include <stdint.h>
 
-#include "bmi270_imu.h"
-#include "gps_ubx.h"
+#include "bmi270_sample.h"
+#include "gps_sample.h"
 
 /** Number of bytes in the IMU characteristic. */
 #define IMU_PACKET_SIZE 16

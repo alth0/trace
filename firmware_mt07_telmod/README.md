@@ -11,31 +11,25 @@ Select **Telemetry module** and tap **Connect** in MT07 Telemetry. The app displ
 From this directory, extract the saved device estimate and generate an interactive HTML report with the following command.
 
 ```sh
-python tools/replay_lean_ekf.py ride.mt07 --device-estimate --output board_lean.csv
+python ../components/sim_tools/replay_lean_ekf/replay_lean_ekf.py ride.mt07 --device-estimate --output board_lean.csv
 ```
 
 To recompute from raw IMU and GPS, omit `--device-estimate`, use a native C17 compiler and pass the active mounting angles with `--mount ROLL PITCH YAW`. [Replay guide](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/Replay-and-Simulation.md)
 
-## EKF simulation
+## Desktop simulation and replay
 
-Run `python tools/replay_dashboard.py` for the local playback cockpit. Open an
-MT07 capture, a telemetry or replay CSV, or an nRF Connect log. The built-in
-sample includes corners, braking and a wheelie. Raw IMU and GPS captures can
-be re-run with **EKF replay** to overlay recorded and recomputed attitude.
-Use `--cc "C:\cygwin64\bin\x86_64-w64-mingw32-gcc.exe"` on Windows if GCC
-is outside PATH. Start raw recordings at rest so the production EKF can
-initialize. [Dashboard controls and build options](tools/replay_dashboard_web/README.md)
+The live cockpit, synthetic scenarios, replay CLI, and dashboard live
+under [components/sim_tools](../components/sim_tools/). The Windows
+distributions include the required native engines and runtime DLLs.
+The [desktop tools guide](../components/sim_tools/README.md) covers builds,
+portable launch paths, and source commands.
 
-Run `python tools/simulate_lean_ekf.py` with Matplotlib and a GCC-compatible C17 compiler. The script generates `build-sim/lean_ekf.png` and `build-sim/lean_ekf_stress.png` with CSVs alongside them. [Simulation and metrics](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/04-Simulation-and-Validation.md) · [EKF equations](lean_ekf.md)
+The live cockpit updates the production EKF at 100 Hz and draws the last
+15 seconds. The speed slider sets a cruise target. Acceleration or braking
+overrides cruise until the command returns to zero. A GPS dropout stops
+fixes so the ordinary EKF age limit takes effect.
 
-For interactive testing on Windows, build and launch the live simulator from this directory.
-
-```powershell
-python tools/build_live_ekf.py
-.\build-sim\live_ekf.exe
-```
-
-Use `--cc` to select MinGW-w64 GCC by path. The executable runs the production EKF at 100 Hz and draws the last 15 seconds of simulated telemetry. Start upright and stationary so the EKF can initialize. The speed slider sets a cruise target. A nonzero acceleration or brake command overrides cruise and changes speed and pitch until the command returns to zero. A GPS dropout stops fixes so the ordinary EKF age limit takes effect.
+[Simulation and validation](../wiki/04-Simulation-and-Validation.md) · [EKF equations](lean_ekf.md)
 
 ## API reference
 

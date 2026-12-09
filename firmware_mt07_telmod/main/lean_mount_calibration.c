@@ -3,7 +3,7 @@
  * @brief Validate stationary BMI270 samples and calculate mounting tilt.
  */
 #include "lean_mount_calibration.h"
-#include "lean_config.h"
+#include "sdkconfig.h"
 #include "lean_imu_frame.h"
 
 /** Time for the bike to settle after releasing FUNC. */

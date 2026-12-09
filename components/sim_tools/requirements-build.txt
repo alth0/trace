@@ -1,0 +1,4 @@
+kconfiglib==14.1.0
+matplotlib==3.10.8
+pefile==2024.8.26
+pyinstaller==6.17.0

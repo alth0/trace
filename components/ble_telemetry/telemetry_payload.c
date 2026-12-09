@@ -7,7 +7,15 @@
 
 #include <string.h>
 
-#include "os/endian.h"
+static void put_le16(uint8_t *bytes, uint16_t value) {
+    bytes[0] = (uint8_t)value;
+    bytes[1] = (uint8_t)(value >> 8);
+}
+
+static void put_le32(uint8_t *bytes, uint32_t value) {
+    put_le16(bytes, (uint16_t)value);
+    put_le16(bytes + 2, (uint16_t)(value >> 16));
+}
 
 void telemetry_encode_imu(uint8_t bytes[IMU_PACKET_SIZE], const bmi270_sample_t *sample) {
     put_le32(bytes, sample->timestamp_ms);

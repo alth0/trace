@@ -1,6 +1,6 @@
 /* Feed timestamp-ordered sensor records to the production lean EKF. */
 #include "lean_ekf.h"
-#include "lean_config.h"
+#include "sdkconfig.h"
 #include "lean_imu_frame.h"
 
 #include <inttypes.h>

@@ -1,0 +1,6 @@
+__pycache__/
+**/dist/
+**/bin/
+**/obj/
+.package-*/
+simulation-results/

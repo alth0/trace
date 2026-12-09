@@ -4,7 +4,7 @@
  * @see @ref md_lean__ekf
  */
 #include "lean_ekf.h"
-#include "lean_config.h"
+#include "sdkconfig.h"
 #include "lean_imu_frame.h"
 
 #include <math.h>
@@ -223,9 +223,9 @@ static void update_wheelie(lean_ekf_t *filter, uint32_t now_ms, uint32_t dt_ms,
 static bool gravity_fallback_ready(lean_ekf_t *filter, uint32_t now_ms, bool gps_usable,
                                    const float gyro[3], float accel_norm) {
     const bool settled = !gps_usable && !filter->dynamic_hold_active &&
-                         fabsf(gyro[0]) < (CONFIG_MT07_EKF_GRAVITY_FALLBACK_MAX_ROLL_MRAD_S * 0.001f) &&
-                         fabsf(gyro[1]) < (CONFIG_MT07_EKF_GRAVITY_FALLBACK_MAX_PITCH_MRAD_S * 0.001f) &&
-                         fabsf(gyro[2]) < (CONFIG_MT07_EKF_GRAVITY_FALLBACK_MAX_YAW_MRAD_S * 0.001f) &&
+                         fabsf(gyro[0]) < (CONFIG_MT07_EKF_GRAVITY_FALLBACK_MAX_ROLL_MRAD_S / 1000.0f) &&
+                         fabsf(gyro[1]) < (CONFIG_MT07_EKF_GRAVITY_FALLBACK_MAX_PITCH_MRAD_S / 1000.0f) &&
+                         fabsf(gyro[2]) < (CONFIG_MT07_EKF_GRAVITY_FALLBACK_MAX_YAW_MRAD_S / 1000.0f) &&
                          fabsf(accel_norm - GRAVITY_M_S2) < GRAVITY_QUIET_BAND_M_S2;
     if (settled && !filter->gravity_quiet_tracking) {
         filter->gravity_quiet_since_ms = now_ms;

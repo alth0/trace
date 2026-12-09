@@ -6,20 +6,20 @@ Replay uses recorded measurements to recompute the EKF or extract the estimates 
 
 Use `.mt07` from **Telemetry module** or **bletest**, telemetry CSV from the **Simulator** or a prior app version, or an Android nRF Connect text log with IMU and GPS replay notifications (`783b0002`, `783b0005`). Record a single device boot and start with a quiet interval. The raw replay tool requires both IMU and GPS replay records, even if some GPS fixes are invalid. SavvyCAN GVRET CSV contains CAN frames and is imported in SavvyCAN. [Android export](Android-and-Windows.md#record-from-the-board) · [Packet reference](BLE-Telemetry.md#wire-fields)
 
-From the repository root, recompute with a native GCC-compatible C17 compiler. Use your active mounting angles instead of the example zeros. `--mount` takes roll, pitch and yaw in degrees and stays fixed for the replay. Get the angles from the serial messages after tare or boot, or the capture's calibration status. The raw replay command does not apply the recorded calibration automatically.
+Use the packaged `replay_lean_ekf.exe` on Windows, or recompute from source with CMake, Ninja and a native GCC-compatible C17 compiler. [Desktop tools guide](../components/sim_tools/) Use your active mounting angles instead of the example zeros. `--mount` takes roll, pitch and yaw in degrees and stays fixed for the replay. Get the angles from the serial messages after tare or boot, or the capture's calibration status. The raw replay command does not apply the recorded calibration automatically.
 
 ```sh
-python firmware_mt07_telmod/tools/replay_lean_ekf.py ride.mt07 --mount 0 0 0 --output lean_replay.csv
+python components/sim_tools/replay_lean_ekf/replay_lean_ekf.py ride.mt07 --mount 0 0 0 --output lean_replay.csv
 ```
 
-Pass `--cc` to select the host compiler. Use the same command with `ride.csv` or the nRF Connect text log as input. The Python wrapper orders records by device uptime across a rollover, puts GPS before IMU when timestamps tie and feeds the native program. The native replay uses the same frame transform, GPS speed-accuracy check and EKF as the firmware. [Python input and report wrapper](../firmware_mt07_telmod/tools/replay_lean_ekf.py) · [Native replay](../firmware_mt07_telmod/tools/replay_lean_ekf.c)
+Pass `--cc` to select the compiler when running from source. Use the same command with `ride.csv` or the nRF Connect text log as input. The Python wrapper orders records by device uptime across a rollover, puts GPS before IMU when timestamps tie and feeds the native program. The native replay uses the same frame transform, GPS speed-accuracy check and EKF as the firmware. [Python input and report wrapper](../components/sim_tools/replay_lean_ekf/replay_lean_ekf.py) · [Native replay](../components/sim_tools/replay_lean_ekf/replay_lean_ekf.c)
 
 The Android raw IMU display and native replay default to 8 g and 1000 degrees/s full scale. The wire payload and file format carry raw counts without range fields. When replaying a capture made with different ranges, pass `--accel-range` in g and `--gyro-range` in degrees/s. For example, use `--accel-range 4` for older 4 g captures. [IMU configuration](Menuconfig.md)
 
 To extract the roll and pitch already computed on `MT07-LEAN`, select `--device-estimate` on a capture that contains lean records. This path does not require the C compiler.
 
 ```sh
-python firmware_mt07_telmod/tools/replay_lean_ekf.py ride.mt07 --device-estimate --output board_lean.csv
+python components/sim_tools/replay_lean_ekf/replay_lean_ekf.py ride.mt07 --device-estimate --output board_lean.csv
 ```
 
 Both commands produce `time_s,roll_deg,pitch_deg,aiding,marked`. Empty angles indicate uninitialized output. When recomputing, a mark on a GPS or position record carries through to the next available IMU row. Captures without markers replay with zero flags. BLE input is nominally 60 Hz IMU and can have transport gaps. The live estimator sees the 100 Hz IMU stream. [Aiding codes](02-Sensor-Fusion-and-EKF.md#aiding-codes)
@@ -38,14 +38,19 @@ The telemetry CSV has `kind`, `timestamp_ms` and `marked` columns, alongside the
 | `position` | `position_valid`, `latitude_e7`, `longitude_e7`, `altitude_mm`, `ground_speed_cm_s`, `fix_type`, `satellites` |
 | `gps` | `gps_epoch_ms`, `north_mm_s`, `east_mm_s`, `speed_accuracy_mm_s`, `position_valid` |
 
-## Interactive report
+## Dashboard and interactive report
+
+Run the packaged `mt07-replay.exe` to browse the sample or a recorded ride.
+The dashboard synchronizes attitude, charts, GPS and local video. Choose
+**Run production EKF** to recompute raw captures with the included C engine.
+
 
 The replay tool creates a self-contained HTML report beside the output CSV. It opens the browser when run in an interactive terminal. Hover for samples, drag or scroll to zoom, and Shift-drag to pan. Toggle roll and pitch independently. The lower strip shows aiding. Shaded marker bands identify recorded events.
 
 To plot an existing **replay result** CSV, run this from the repository root.
 
 ```sh
-python firmware_mt07_telmod/tools/replay_lean_ekf.py lean_replay.csv --plot-only
+python components/sim_tools/replay_lean_ekf/replay_lean_ekf.py lean_replay.csv --plot-only
 ```
 
 Use `--plot-output` to override the HTML path, `--no-browser` to save without opening a tab, or `--no-plot` for CSV-only replay.

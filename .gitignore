@@ -2,3 +2,5 @@ kicad_files/.history/
 .vscode/*
 !.vscode/extensions.json
 !.vscode/tasks.json
+/host-build/
+simulation-results/

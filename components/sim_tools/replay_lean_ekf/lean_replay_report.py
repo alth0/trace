@@ -7,7 +7,9 @@ import math
 from pathlib import Path
 
 
-TEMPLATE = Path(__file__).with_name("lean_replay_report.html")
+from host.runtime import data_path
+
+TEMPLATE = data_path(__file__, "lean_replay_report.html")
 
 
 def write_report(csv_path, report_path):
