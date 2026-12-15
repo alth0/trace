@@ -22,6 +22,9 @@
 #ifdef CONFIG_MT07_PROJECT_ATTITUDE
 #define LEAN_PACKET_SIZE 9
 #define ENGINE_PACKET_SIZE 8
+#define ENGINE_PUBLISH_HZ 60u
+#define ENGINE_PUBLISH_INTERVAL_US ((1000000u + ENGINE_PUBLISH_HZ - 1u) / ENGINE_PUBLISH_HZ)
+#define ENGINE_CAN_TIMEOUT_MS 500u
 #define CALIBRATION_PACKET_SIZE 11
 #define CALIBRATION_START 1
 #endif
@@ -50,7 +53,10 @@ static const ble_uuid128_t lean_uuid = TELEMETRY_UUID(0x04);
 static const ble_uuid128_t engine_uuid = TELEMETRY_UUID(0x08);
 static const ble_uuid128_t calibration_uuid = TELEMETRY_UUID(0x06);
 static QueueHandle_t lean_queue;
+/** ISR writes replace the pending engine reading. The BLE host consumes the newest one. */
 static QueueHandle_t engine_queue;
+static esp_timer_handle_t engine_publish_timer;
+static struct ble_npl_event engine_publish_event;
 static QueueHandle_t calibration_status_queue;
 static QueueHandle_t calibration_requests;
 #endif
@@ -249,6 +255,35 @@ static void publish_can(struct ble_npl_event *event) {
 }
 #endif
 
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
+/** Publish engine telemetry on its own fixed cadence, independently of other sensors. */
+static void publish_engine(struct ble_npl_event *event) {
+    (void)event;
+    if (!ble_hs_synced()) {
+        return;
+    }
+
+    static ble_engine_sample_t engine = {.gear = BLE_ENGINE_GEAR_UNKNOWN};
+    bool updated = xQueueReceive(engine_queue, &engine, 0) == pdTRUE;
+    const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
+    if ((!engine_value.available && !engine.valid) ||
+        (engine.valid && now_ms - engine.timestamp_ms >= ENGINE_CAN_TIMEOUT_MS)) {
+        engine = (ble_engine_sample_t){.timestamp_ms = now_ms, .gear = BLE_ENGINE_GEAR_UNKNOWN};
+        updated = true;
+    }
+    if (!updated) {
+        return;
+    }
+
+    put_le32(engine_value.bytes, engine.timestamp_ms);
+    put_le16(engine_value.bytes + 4, engine.rpm);
+    engine_value.bytes[6] = engine.gear;
+    engine_value.bytes[7] = engine.valid ? 1 : 0;
+    engine_value.available = true;
+    ble_gatts_chr_updated(engine_value.handle);
+}
+#endif
+
 /**
  * @brief Publish new queue samples on the NimBLE host task.
  * @param event Publish event from the host queue.
@@ -295,15 +330,6 @@ static void publish_samples(struct ble_npl_event *event) {
         lean_value.available = true;
         ble_gatts_chr_updated(lean_value.handle);
     }
-    ble_engine_sample_t engine;
-    if (xQueueReceive(engine_queue, &engine, 0) == pdTRUE) {
-        put_le32(engine_value.bytes, engine.timestamp_ms);
-        put_le16(engine_value.bytes + 4, engine.rpm);
-        engine_value.bytes[6] = engine.gear;
-        engine_value.bytes[7] = engine.valid ? 1 : 0;
-        engine_value.available = true;
-        ble_gatts_chr_updated(engine_value.handle);
-    }
     ble_calibration_status_t calibration;
     if (xQueueReceive(calibration_status_queue, &calibration, 0) == pdTRUE) {
         put_le32(calibration_value.bytes, calibration.timestamp_ms);
@@ -322,11 +348,10 @@ static void publish_samples(struct ble_npl_event *event) {
 
 /**
  * @brief Post one publish event from the ESP Timer task.
- * @param arg Unused timer argument.
+ * @param arg Pending event to dispatch on the NimBLE host task.
  */
 static void schedule_publish(void *arg) {
-    (void)arg;
-    ble_npl_eventq_put(nimble_port_get_dflt_eventq(), &publish_event);
+    ble_npl_eventq_put(nimble_port_get_dflt_eventq(), arg);
 }
 
 static int on_gap_event(struct ble_gap_event *event, void *arg);
@@ -425,6 +450,12 @@ static void on_host_sync(void) {
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Could not start the publish timer (%s)", esp_err_to_name(err));
     }
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
+    err = esp_timer_start_periodic(engine_publish_timer, ENGINE_PUBLISH_INTERVAL_US);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Could not start the engine publish timer (%s)", esp_err_to_name(err));
+    }
+#endif
 }
 
 /**
@@ -433,6 +464,9 @@ static void on_host_sync(void) {
  */
 static void on_host_reset(int reason) {
     esp_timer_stop(publish_timer);
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
+    esp_timer_stop(engine_publish_timer);
+#endif
 #ifdef CONFIG_MT07_BLE_CAN_CAPTURE
     can_capture.stop();
 #endif
@@ -466,8 +500,10 @@ void ble_telemetry_submit_lean(const ble_lean_sample_t *sample) {
     xQueueOverwrite(lean_queue, sample);
 }
 
-void ble_telemetry_submit_engine(const ble_engine_sample_t *sample) {
-    xQueueOverwrite(engine_queue, sample);
+bool ble_telemetry_submit_engine_from_isr(const ble_engine_sample_t *sample) {
+    BaseType_t woken = pdFALSE;
+    xQueueOverwriteFromISR(engine_queue, sample, &woken);
+    return woken == pdTRUE;
 }
 
 bool ble_telemetry_take_calibration_request(void) {
@@ -551,8 +587,9 @@ esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
 #ifdef CONFIG_MT07_BLE_CAN_CAPTURE
     ble_npl_event_init(&can_publish_event, publish_can, NULL);
 #endif
-    const esp_timer_create_args_t timer_config = {
+    esp_timer_create_args_t timer_config = {
         .callback = schedule_publish,
+        .arg = &publish_event,
         .name = "ble_publish",
         .skip_unhandled_events = true,
     };
@@ -560,6 +597,16 @@ esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
     if (err != ESP_OK) {
         return err;
     }
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
+    ble_npl_event_init(&engine_publish_event, publish_engine, NULL);
+    timer_config.arg = &engine_publish_event;
+    timer_config.name = "ble_engine";
+    err = esp_timer_create(&timer_config, &engine_publish_timer);
+    if (err != ESP_OK) {
+        esp_timer_delete(publish_timer);
+        return err;
+    }
+#endif
     ble_hs_cfg.sync_cb = on_host_sync;
     ble_hs_cfg.reset_cb = on_host_reset;
     nimble_port_freertos_init(run_host);

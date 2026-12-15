@@ -1,4 +1,6 @@
 #pragma once
 
-/** FreeRTOS task that receives the MT-07 engine CAN message in listen-only mode. */
-void engine_can_run(void *arg);
+#include "esp_err.h"
+
+/** Start interrupt-driven reception of the MT-07 engine message in listen-only mode. */
+esp_err_t engine_can_start(void);

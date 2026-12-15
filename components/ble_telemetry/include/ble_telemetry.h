@@ -66,8 +66,8 @@ typedef struct {
     bool valid;            /**< True while a matching frame is fresh. */
 } ble_engine_sample_t;
 
-/** Replace the pending engine sample. */
-void ble_telemetry_submit_engine(const ble_engine_sample_t *sample);
+/** Replace the pending engine sample from the CAN ISR. Returns true if a task was woken. */
+bool ble_telemetry_submit_engine_from_isr(const ble_engine_sample_t *sample);
 
 /** Mounting calibration states sent to the companion app. */
 typedef enum {

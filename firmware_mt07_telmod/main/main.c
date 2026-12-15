@@ -255,8 +255,10 @@ void app_main(void) {
     if (xTaskCreate(run_gps, "lean_gps", 4096, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the GPS task");
     }
-    if (CONFIG_MT07_PIN_CAN_TX >= 0 && CONFIG_MT07_PIN_CAN_RX >= 0 &&
-        xTaskCreate(engine_can_run, "engine_can", 3072, NULL, 5, NULL) != pdPASS) {
-        ESP_LOGE(TAG, "Could not start the engine CAN task");
+    if (CONFIG_MT07_PIN_CAN_TX >= 0 && CONFIG_MT07_PIN_CAN_RX >= 0) {
+        const esp_err_t err = engine_can_start();
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "Engine telemetry unavailable (%s)", esp_err_to_name(err));
+        }
     }
 }
