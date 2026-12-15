@@ -84,7 +84,6 @@ public final class MainActivity extends Activity {
     private Button calibrationButton;
     private LinearLayout calibrationCard;
     private RideGauges gauges;
-    private TachometerView tachometer;
     private RideMap map;
     private File exporting;
 
@@ -173,10 +172,9 @@ public final class MainActivity extends Activity {
         connection.addView(connectionButton);
 
         dashboard = card(content, null);
-        gauges = new RideGauges(this);
-        dashboard.addView(gauges, LinearLayout.LayoutParams.MATCH_PARENT, dp(166));
-        tachometer = new TachometerView(this);
-        dashboard.addView(tachometer, LinearLayout.LayoutParams.MATCH_PARENT, dp(108));
+        gauges = new RideGauges(this, true);
+        dashboard.addView(gauges, LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(RideGauges.HEIGHT_DP + RideGauges.ENGINE_HEIGHT_DP));
 
         LinearLayout capture = card(content, "Recording");
         captureStatus = label("Connect to start recording.", 15, MUTED, false);
@@ -455,10 +453,9 @@ public final class MainActivity extends Activity {
         boolean positionFresh = position != null && now - state.positionReceived() <= 2_000;
         Telemetry.Lean lean = state == null || now - state.leanReceived() > 2_000
                 ? null : state.lean();
-        gauges.show(positionFresh ? position : null, lean);
         Telemetry.Engine engine = state == null || !state.linkReady()
                 || now - state.engineReceived() >= 1_000 ? null : state.engine();
-        tachometer.show(engine);
+        gauges.show(positionFresh ? position : null, lean, engine);
         if (state != null && state.linkGeneration() != mapGeneration) {
             mapGeneration = state.linkGeneration();
             map.clear();

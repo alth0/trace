@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const colors = {ink: "#e5edf8", dim: "#9eacc2", grid: "#344158",
                 mint: "#58e3c2", amber: "#ffbb74", violet: "#b4a2ff", blue: "#75aaff"};
 const modeNames = ["Initializing", "Gyro only", "Gravity aided", "GPS aided"];
+const maxRpm = 12000, redlineRpm = 10500;
 const video = $("video");
 let ride, position = 0, playing = false, previousFrame = 0;
 let currentFile, currentSample = true, videoURL, videoStarting = false;
@@ -309,6 +310,26 @@ function syncVideo(force = false) {
     }
 }
 
+function renderEngine() {
+    const track = ride.engine;
+    const sample = track[indexAfter(track, position) - 1];
+    const fresh = sample && position - sample[0] <= 0.5;
+    const rpm = fresh ? sample[1] : null;
+    const gear = fresh ? sample[2] : null;
+    const reading = $("engine-rpm");
+    const indicator = $("engine-gear");
+    const meter = $("rpm-meter");
+    const sweep = clamp(rpm ?? 0, 0, maxRpm);
+    reading.textContent = number(rpm ?? 0, 0);
+    reading.classList.toggle("redline", rpm >= redlineRpm);
+    indicator.textContent = gear === 0 ? "N" : gear ?? "–";
+    indicator.classList.toggle("neutral", gear === 0);
+    indicator.classList.toggle("unavailable", gear === null);
+    meter.style.setProperty("--rpm-fill", `${100 * sweep / maxRpm}%`);
+    meter.setAttribute("aria-valuenow", sweep);
+    meter.setAttribute("aria-valuetext", rpm === null ? "No engine data" : `${number(rpm, 0)} RPM`);
+}
+
 function render() {
     if (!ride) return;
     $("seek").value = position;
@@ -328,6 +349,7 @@ function render() {
     $("long-g").textContent = formatted(forward, " g", 2);
     drawHorizon(roll, pitch);
     drawFriction(forward, right);
+    renderEngine();
 
     const [east, north] = at(routePoints, position, [1, 2], 2);
     $("bike").hidden = !mapPixels || east === null || north === null;

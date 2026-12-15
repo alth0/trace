@@ -254,9 +254,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
         if (sample instanceof Telemetry.Engine reading) {
             engine = reading.valid() ? reading : null;
             engineReceived = now;
-            return; // Engine telemetry is live-only. Keep existing capture records compatible.
-        }
-        if (sample instanceof Telemetry.Imu motion) {
+        } else if (sample instanceof Telemetry.Imu motion) {
             imu = motion;
             imuReceived = now;
         } else if (sample instanceof Telemetry.Position fix) {

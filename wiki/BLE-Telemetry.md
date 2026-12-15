@@ -20,6 +20,7 @@ The board service is `4d740700-92b6-4ceb-91e2-9214783b0001`. Replace its final f
 | `0005` | GPS input for replay | Yes | Yes | 20 | Read / notify, up to 10 Hz |
 | `0006` | Mounting calibration | — | Yes | 11 | Read / notify on updates. Write `01` to start. |
 | `0007` | CAN batch | If enabled | — | 4 + 21 × frame count | Notify on queued frames |
+| `0008` | Engine RPM and gear | — | Yes | 8 | Read / notify, up to 10 Hz with CAN traffic |
 
 Reads return the latest value. The 100 Hz BMI270 stream and 10 Hz UBX stream are sampled into latest-value queues for BLE publication. Rates observed on the phone depend on timing and delivery.
 
@@ -34,6 +35,7 @@ All multi-byte fields are little-endian. The fixed-size telemetry packets below 
 | `0004` | `<IhhB` | Roll and pitch (signed centidegrees), aiding code. Positive is right lean and nose-up pitch. |
 | `0005` | `<IIiiI` | GPS time of week (ms, bits 0–30) with position validity (bit 31), north/east velocity (mm/s), receiver speed accuracy (mm/s). |
 | `0006` | `<IhhhB` | Applied roll and pitch and configured yaw (signed centidegrees), calibration state. |
+| `0008` | `<IHBB` | Whole RPM, gear (0 neutral, 1–6, 255 unknown), CAN data validity (0 or 1). The firmware publishes RPM 0 and gear 255 when matching CAN frames time out. |
 
 Invalid GPS position packets zero the position, altitude and speed fields. Fix type, satellite count and GPS replay metadata remain available. Calibration states are 0 idle, 1 collecting, 2 applied and reinitializing, 3 complete and 4 rejected. Uninitialized lean output carries zero angles and aiding code 0. [Aiding codes](02-Sensor-Fusion-and-EKF.md#aiding-codes) · [Sensor serializers](../components/ble_telemetry/telemetry_payload.c) · [Mounting calibration](03-Hardware-Mounting-and-Calibration.md)
 

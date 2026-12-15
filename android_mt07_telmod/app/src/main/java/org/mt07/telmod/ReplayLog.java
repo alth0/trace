@@ -24,6 +24,7 @@ final class ReplayLog {
     private static final int LEAN = 4;
     private static final int GPS = 5;
     private static final int CALIBRATION = 6;
+    private static final int ENGINE = 8;
 
     record Frame(Telemetry.Position position, Telemetry.Lean lean) {}
 
@@ -128,6 +129,7 @@ final class ReplayLog {
                 case LEAN -> lean.width;
                 case GPS -> 20;
                 case CALIBRATION -> 11;
+                case ENGINE -> 8;
                 default -> throw new IOException("Unexpected packet type in the MT07 recording.");
             };
             try {

@@ -45,6 +45,18 @@
       <div class="highlights" id="highlights"></div>
     </section>
     <section class="cockpit" aria-label="Cockpit">
+      <article class="card engine-card">
+        <div class="card-head"><h2>Engine</h2></div>
+        <div class="tachometer">
+          <div class="engine-readings">
+            <div class="reading"><strong id="engine-rpm">0</strong><span>RPM</span></div>
+            <div class="engine-gear"><strong id="engine-gear" class="unavailable">–</strong><span>Gear</span></div>
+          </div>
+          <div id="rpm-meter" class="rpm-meter" role="meter" aria-label="Engine speed"
+               aria-valuemin="0" aria-valuemax="12000" aria-valuenow="0" aria-valuetext="No engine data"></div>
+          <div class="rpm-scale" aria-hidden="true"><span>0</span><span>3k</span><span>6k</span><span>9k</span><span>12k</span></div>
+        </div>
+      </article>
       <article class="card instrument">
         <div class="card-head"><h2>Attitude</h2><span id="mode" class="mode">—</span></div>
         <canvas id="horizon" aria-label="Artificial horizon for roll and pitch"></canvas>

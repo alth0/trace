@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
   --bg: #0c111b; --panel: #151d2b; --raised: #1b2537; --border: #29364b;
-  --ink: #edf2fb; --dim: #9eacc2; --mint: #58e3c2; --amber: #ffbb74;
+  --ink: #edf2fb; --dim: #9eacc2; --mint: #58e3c2; --amber: #ffbb74; --red: #ff7988;
   font: 14px "Segoe UI", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -48,7 +48,7 @@ main { max-width: 1544px; padding: 15px 22px 10px; margin: auto; }
 .highlights { display: flex; gap: 7px; overflow-x: auto; padding-top: 10px; }
 .highlight { font-size: 11px; padding: 5px 8px; } .highlight b { color: var(--mint); margin-left: 5px; }
 .highlight.wheelie b { color: var(--amber); }
-.cockpit { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 12px; margin-bottom: 12px; }
+.cockpit { display: grid; grid-template-columns: 1fr 1fr 1.4fr 1fr; gap: 12px; margin-bottom: 12px; }
 .card-head { padding: 10px 13px; display: flex; align-items: center; gap: 10px; justify-content: space-between; min-height: 47px; }
 .card-head h2 { font-size: 14px; font-weight: 700; }
 .card-head button, .card-head select, .card-head .button { font-size: 11px; padding: 4px 8px; }
@@ -58,6 +58,26 @@ main { max-width: 1544px; padding: 15px 22px 10px; margin: auto; }
 .reading { display: flex; justify-content: center; align-items: baseline; gap: 7px; }
 .reading strong { font-size: 31px; letter-spacing: -.04em; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .reading span, .gauge-footer, .map-footer { font-size: 11px; color: var(--dim); }
+.engine-card { display: flex; flex-direction: column; }
+.tachometer { flex: 1; display: grid; align-content: center; gap: 12px; padding: 2px 13px 15px; }
+.engine-readings { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.engine-gear { display: grid; justify-items: center; }
+.engine-gear strong { font-size: 34px; line-height: 1; }
+.engine-gear span, .rpm-scale { color: var(--dim); font-size: 11px; }
+.engine-gear .neutral { color: var(--mint); }
+.engine-gear .unavailable { color: var(--dim); }
+#engine-rpm.redline { color: var(--red); }
+.rpm-meter { position: relative; height: 12px; border-radius: 6px; overflow: hidden;
+  background: linear-gradient(90deg, var(--border) var(--redline), #713845 var(--redline)); }
+.rpm-meter::before { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, #75aaff var(--redline), var(--red) var(--redline));
+  clip-path: inset(0 calc(100% - var(--rpm-fill, 0%)) 0 0); }
+.rpm-meter::after { content: ""; position: absolute; left: var(--redline); top: 0; bottom: 0; width: 1px; background: var(--red); }
+.rpm-meter { --redline: 87.5%; }
+.rpm-scale { display: grid; grid-template-columns: repeat(4, 1fr) 0; }
+.rpm-scale span { width: max-content; transform: translateX(-50%); }
+.rpm-scale span:first-child { transform: none; }
+.rpm-scale span:last-child { transform: translateX(-100%); }
 .gauge-footer, .map-footer { display: flex; justify-content: space-between; gap: 6px; padding: 11px 13px 10px; }
 .gauge-footer b { color: var(--ink); }
 #map-area { position: relative; background: #101827; margin: 0 10px; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
@@ -82,6 +102,9 @@ footer { padding: 11px 2px; font-size: 11px; } a { color: var(--dim); }
 [hidden] { display: none !important; }
 @media (max-width: 920px) {
   .analysis { grid-template-columns: 1fr; }
+  .cockpit { grid-template-columns: 1fr 1fr; }
+  .route-card { grid-column: 1/-1; grid-row: 3; }
+  .engine-card { grid-column: 1/-1; }
   .video-card { max-width: 430px; }
   .map-footer span:last-child, .shortcut { display: none; }
 }
@@ -90,8 +113,6 @@ footer { padding: 11px 2px; font-size: 11px; } a { color: var(--dim); }
   .identity { gap: 6px; flex-wrap: wrap; } h1 { font-size: 14px; }
   .brand { font-size: 19px; }
   .transport-row { flex-wrap: wrap; } .timeline { flex-basis: 100%; }
-  .cockpit { grid-template-columns: 1fr 1fr; }
-  .route-card { grid-column: 1/-1; grid-row: 2; }
   .chart-stack { grid-template-columns: 1fr; }
   .trace:nth-child(odd) { border-right: 0; }
 }
