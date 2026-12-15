@@ -3,6 +3,7 @@ package org.mt07.telmod;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.View;
@@ -17,8 +18,14 @@ final class RideGauges extends View {
     private static final int TRACK = 0xff3c5262;
     private static final int SPEED = 0xff79d8f6;
     private static final int LEAN = 0xff67e2be;
+    private static final int SKY = 0xff294665;
+    private static final int GROUND = 0xff784e36;
+    private static final int HORIZON = 0xffe4ecea;
+    private static final int PITCH_LADDER = 0x9cecf4eb;
+
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF arc = new RectF();
+    private final Path horizonClip = new Path();
     private final float density;
     private Telemetry.Position position;
     private Telemetry.Lean attitude;
@@ -75,25 +82,60 @@ final class RideGauges extends View {
         text(canvas, speedText(), speedX, centerY + 13, 30, TEXT, true);
         text(canvas, "km/h", speedX, centerY + 33, 12, MUTED, false);
 
-        drawArc(canvas, leanX, centerY, radius, 210, 120, TRACK, 7);
-        line(canvas, leanX, centerY - radius - 4, leanX, centerY - radius + 3, MUTED, 1);
-        if (attitude != null) {
-            float roll = attitude.roll() / 100f;
-            float sweep = Math.max(-60, Math.min(60, roll));
-            drawArc(canvas, leanX, centerY, radius, 270 + Math.min(0, sweep),
-                    Math.abs(sweep), LEAN, 7);
-            canvas.save();
-            canvas.rotate(roll, leanX, centerY - 15);
-            line(canvas, leanX - 18, centerY - 15, leanX + 18, centerY - 15, LEAN, 3);
-            line(canvas, leanX, centerY - 20, leanX, centerY - 10, LEAN, 3);
-            canvas.restore();
-        } else {
-            line(canvas, leanX - 18, centerY - 15, leanX + 18, centerY - 15, TRACK, 3);
-        }
-        text(canvas, leanText() + leanSide(), leanX, centerY + 25, 26, TEXT, true);
-        text(canvas, pitchText(), leanX, centerY + 47, 12, MUTED, false);
-        text(canvas, aidingText(), leanX, centerY + 64, 11, MUTED, false);
+        drawHorizon(canvas, leanX, height * 0.34f, Math.min(width * 0.21f, height * 0.31f));
+        text(canvas, leanText() + leanSide(), leanX, height - 36, 22, TEXT, true);
+        text(canvas, pitchText(), leanX, height - 19, 12, MUTED, false);
+        text(canvas, aidingText(), leanX, height - 4, 11, MUTED, false);
         canvas.restore();
+    }
+
+    private void drawHorizon(Canvas canvas, float x, float y, float radius) {
+        final boolean valid = attitude != null;
+        final int accent = valid ? LEAN : MUTED;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(valid ? SKY : TRACK);
+        canvas.drawCircle(x, y, radius, paint);
+
+        if (valid) {
+            horizonClip.rewind();
+            horizonClip.addCircle(x, y, radius, Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(horizonClip);
+            canvas.translate(x, y);
+
+            // Move the scene opposite the bike's roll. Positive pitch lowers the ground.
+            canvas.rotate(-attitude.roll() / 100f);
+            float pitch = Math.max(-35f, Math.min(35f, attitude.pitch() / 100f));
+            float offset = pitch * radius / 40f;
+            float span = radius * 2f;
+            paint.setColor(GROUND);
+            canvas.drawRect(-span, offset, span, span, paint);
+            line(canvas, -span, offset, span, offset, HORIZON, 1.5f);
+            for (int step = -2; step <= 2; step++) {
+                if (step == 0) {
+                    continue;
+                }
+                float halfWidth = radius * (Math.abs(step) == 1 ? 0.2f : 0.12f);
+                float tickY = offset + step * radius / 4f;
+                line(canvas, -halfWidth, tickY, halfWidth, tickY, PITCH_LADDER, 1f);
+            }
+            canvas.restore();
+        }
+
+        stroke(accent, 1f);
+        canvas.drawCircle(x, y, radius, paint);
+        for (int bank = -60; bank <= 60; bank += 15) {
+            double angle = Math.toRadians(bank);
+            float dx = (float) Math.sin(angle);
+            float dy = -(float) Math.cos(angle);
+            float inner = radius * (bank % 30 == 0 ? 0.87f : 0.93f);
+            line(canvas, x + radius * dx, y + radius * dy,
+                    x + inner * dx, y + inner * dy, MUTED, 1f);
+        }
+        line(canvas, x - radius * 0.4f, y, x - 6, y, accent, 2f);
+        line(canvas, x + 6, y, x + radius * 0.4f, y, accent, 2f);
+        stroke(accent, 1.5f);
+        canvas.drawCircle(x, y, 2.5f, paint);
     }
 
     private String speedText() {

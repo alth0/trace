@@ -45,6 +45,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
                  long positionReceived, Telemetry.Gps gps, long gpsReceived,
                  BleLink.Source source, int linkGeneration,
                  Telemetry.Lean lean, long leanReceived, boolean canCalibrate,
+                 Telemetry.Engine engine, long engineReceived,
                  String calibrationStatus, boolean linkReady, boolean canCaptureCan,
                  String canStatus) {}
 
@@ -147,6 +148,8 @@ public final class CaptureService extends Service implements BleLink.Listener {
     private long gpsReceived;
     private Telemetry.Lean lean;
     private long leanReceived;
+    private Telemetry.Engine engine;
+    private long engineReceived;
     private Telemetry.Packet calibrationPacket;
     private boolean calibrationRequested;
     private String calibrationMessage;
@@ -234,6 +237,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
             position = null;
             gps = null;
             lean = null;
+            engine = null;
             calibrationPacket = null;
             calibrationRequested = false;
             calibrationMessage = null;
@@ -247,6 +251,11 @@ public final class CaptureService extends Service implements BleLink.Listener {
     @Override public void onPacket(Telemetry.Packet packet) {
         long now = SystemClock.elapsedRealtime();
         Telemetry.Sample sample = packet.sample();
+        if (sample instanceof Telemetry.Engine reading) {
+            engine = reading.valid() ? reading : null;
+            engineReceived = now;
+            return; // Engine telemetry is live-only. Keep existing capture records compatible.
+        }
         if (sample instanceof Telemetry.Imu motion) {
             imu = motion;
             imuReceived = now;
@@ -382,7 +391,8 @@ public final class CaptureService extends Service implements BleLink.Listener {
                 : String.format(Locale.ROOT, "Recording · %,d samples", captureRows);
         return new State(linkStatus, linkActive, canRecord, detail, recording != null, captureBusy,
                 savedCaptures, imu, imuReceived, position, positionReceived, gps, gpsReceived,
-                source, linkGeneration, lean, leanReceived, canCalibrate(), calibrationStatus(),
+                source, linkGeneration, lean, leanReceived, canCalibrate(),
+                engine, engineReceived, calibrationStatus(),
                 linkReady, linkReady && ble.canCaptureCan(), canStatus());
     }
 

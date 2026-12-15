@@ -7,6 +7,7 @@
 
 #include "ble_telemetry.h"
 #include "bmi270_imu.h"
+#include "engine_can.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -253,5 +254,9 @@ void app_main(void) {
     }
     if (xTaskCreate(run_gps, "lean_gps", 4096, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the GPS task");
+    }
+    if (CONFIG_MT07_PIN_CAN_TX >= 0 && CONFIG_MT07_PIN_CAN_RX >= 0 &&
+        xTaskCreate(engine_can_run, "engine_can", 3072, NULL, 5, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "Could not start the engine CAN task");
     }
 }

@@ -21,6 +21,7 @@
 
 #ifdef CONFIG_MT07_PROJECT_ATTITUDE
 #define LEAN_PACKET_SIZE 9
+#define ENGINE_PACKET_SIZE 8
 #define CALIBRATION_PACKET_SIZE 11
 #define CALIBRATION_START 1
 #endif
@@ -46,8 +47,10 @@ static const ble_uuid128_t imu_uuid = TELEMETRY_UUID(0x02);
 static const ble_uuid128_t gps_uuid = TELEMETRY_UUID(0x03);
 #ifdef CONFIG_MT07_PROJECT_ATTITUDE
 static const ble_uuid128_t lean_uuid = TELEMETRY_UUID(0x04);
+static const ble_uuid128_t engine_uuid = TELEMETRY_UUID(0x08);
 static const ble_uuid128_t calibration_uuid = TELEMETRY_UUID(0x06);
 static QueueHandle_t lean_queue;
+static QueueHandle_t engine_queue;
 static QueueHandle_t calibration_status_queue;
 static QueueHandle_t calibration_requests;
 #endif
@@ -94,6 +97,7 @@ static characteristic_value_t imu_value = {.length = IMU_PACKET_SIZE};
 static characteristic_value_t gps_value = {.length = GPS_PACKET_SIZE};
 #ifdef CONFIG_MT07_PROJECT_ATTITUDE
 static characteristic_value_t lean_value = {.length = LEAN_PACKET_SIZE};
+static characteristic_value_t engine_value = {.length = ENGINE_PACKET_SIZE};
 static characteristic_value_t calibration_value = {.length = CALIBRATION_PACKET_SIZE};
 #endif
 /** Most recently published GPS input for replay. */
@@ -219,6 +223,15 @@ static const struct ble_gatt_svc_def services[] = {
                 .val_handle = &can_value_handle,
             },
 #endif
+#ifdef CONFIG_MT07_PROJECT_ATTITUDE
+            {
+                .uuid = &engine_uuid.u,
+                .access_cb = read_telemetry,
+                .arg = &engine_value,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &engine_value.handle,
+            },
+#endif
             {0},
         },
     },
@@ -281,6 +294,15 @@ static void publish_samples(struct ble_npl_event *event) {
         lean_value.bytes[8] = lean.aiding;
         lean_value.available = true;
         ble_gatts_chr_updated(lean_value.handle);
+    }
+    ble_engine_sample_t engine;
+    if (xQueueReceive(engine_queue, &engine, 0) == pdTRUE) {
+        put_le32(engine_value.bytes, engine.timestamp_ms);
+        put_le16(engine_value.bytes + 4, engine.rpm);
+        engine_value.bytes[6] = engine.gear;
+        engine_value.bytes[7] = engine.valid ? 1 : 0;
+        engine_value.available = true;
+        ble_gatts_chr_updated(engine_value.handle);
     }
     ble_calibration_status_t calibration;
     if (xQueueReceive(calibration_status_queue, &calibration, 0) == pdTRUE) {
@@ -444,6 +466,10 @@ void ble_telemetry_submit_lean(const ble_lean_sample_t *sample) {
     xQueueOverwrite(lean_queue, sample);
 }
 
+void ble_telemetry_submit_engine(const ble_engine_sample_t *sample) {
+    xQueueOverwrite(engine_queue, sample);
+}
+
 bool ble_telemetry_take_calibration_request(void) {
     uint8_t command;
     return xQueueReceive(calibration_requests, &command, 0) == pdTRUE;
@@ -477,9 +503,10 @@ esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
     }
 #ifdef CONFIG_MT07_PROJECT_ATTITUDE
     lean_queue = xQueueCreate(1, sizeof(ble_lean_sample_t));
+    engine_queue = xQueueCreate(1, sizeof(ble_engine_sample_t));
     calibration_status_queue = xQueueCreate(1, sizeof(ble_calibration_status_t));
     calibration_requests = xQueueCreate(1, sizeof(uint8_t));
-    if (!lean_queue || !calibration_status_queue || !calibration_requests) {
+    if (!lean_queue || !engine_queue || !calibration_status_queue || !calibration_requests) {
         return ESP_ERR_NO_MEM;
     }
 #endif

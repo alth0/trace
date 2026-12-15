@@ -56,6 +56,19 @@ typedef struct {
  */
 void ble_telemetry_submit_lean(const ble_lean_sample_t *sample);
 
+#define BLE_ENGINE_GEAR_UNKNOWN UINT8_MAX
+
+/** Latest decoded engine RPM and gear from the vehicle CAN bus. */
+typedef struct {
+    uint32_t timestamp_ms; /**< Device uptime of the sample or timeout. */
+    uint16_t rpm;          /**< Whole revolutions per minute. */
+    uint8_t gear;          /**< 0 for neutral, 1 to 6, or BLE_ENGINE_GEAR_UNKNOWN. */
+    bool valid;            /**< True while a matching frame is fresh. */
+} ble_engine_sample_t;
+
+/** Replace the pending engine sample. */
+void ble_telemetry_submit_engine(const ble_engine_sample_t *sample);
+
 /** Mounting calibration states sent to the companion app. */
 typedef enum {
     BLE_CALIBRATION_IDLE,

@@ -15,6 +15,7 @@ final class Telemetry {
     static final UUID LEAN = UUID.fromString(UUID_PREFIX + "0004");
     static final UUID GPS = UUID.fromString(UUID_PREFIX + "0005");
     static final UUID CALIBRATION = UUID.fromString(UUID_PREFIX + "0006");
+    static final UUID ENGINE = UUID.fromString(UUID_PREFIX + "0008");
     static final String CSV_HEADER = "kind,timestamp_ms,ax_raw,ay_raw,az_raw,gx_raw,gy_raw,gz_raw,"
             + "gps_epoch_ms,north_mm_s,east_mm_s,speed_accuracy_mm_s,position_valid,"
             + "latitude_e7,longitude_e7,altitude_mm,ground_speed_cm_s,fix_type,satellites";
@@ -50,6 +51,8 @@ final class Telemetry {
     }
 
     record Lean(long timestamp, int roll, int pitch, int aiding) implements Sample {}
+
+    record Engine(long timestamp, int rpm, int gear, boolean valid) implements Sample {}
 
     record Calibration(long timestamp, int roll, int pitch, int yaw, int state) implements Sample {
         boolean inProgress() {
@@ -96,6 +99,10 @@ final class Telemetry {
         if (LEAN.equals(characteristic) && length == 9) {
             return new Lean(unsignedInt(data), data.getShort(), data.getShort(),
                     Byte.toUnsignedInt(data.get()));
+        }
+        if (ENGINE.equals(characteristic) && length == 8) {
+            return new Engine(unsignedInt(data), Short.toUnsignedInt(data.getShort()),
+                    Byte.toUnsignedInt(data.get()), data.get() == 1);
         }
         if (CALIBRATION.equals(characteristic) && length == 11) {
             return new Calibration(unsignedInt(data), data.getShort(), data.getShort(),

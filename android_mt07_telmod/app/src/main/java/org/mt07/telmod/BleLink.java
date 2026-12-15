@@ -184,6 +184,10 @@ final class BleLink {
                         return;
                     }
                     subscriptions.add(lean);
+                    BluetoothGattCharacteristic engine = service.getCharacteristic(Telemetry.ENGINE);
+                    if (engine != null) {
+                        subscriptions.add(engine);
+                    }
                     calibration = service.getCharacteristic(Telemetry.CALIBRATION);
                     if (calibration != null) {
                         subscriptions.add(calibration);

@@ -42,7 +42,7 @@ config MT07_CAN_BITRATE_KBPS
 choice MT07_CAN_MODE
     prompt "TWAI operating mode"
     default MT07_CAN_MODE_LISTEN_ONLY
-    depends on !(MT07_PROJECT_KIND = "hwtest")
+    depends on MT07_PROJECT_KIND = "bletest" || MT07_PROJECT_KIND = "gvret"
     help
         Listen-only is the default for passive capture. Use Normal only on a
         bus you intend to participate in.
@@ -62,7 +62,7 @@ endchoice
 
 config MT07_CAN_RX_QUEUE_DEPTH
     int "Receive queue depth (frames)"
-    depends on !(MT07_PROJECT_KIND = "hwtest")
+    depends on MT07_PROJECT_KIND = "bletest" || MT07_PROJECT_KIND = "gvret"
     range 1 2048
     default 256 if MT07_PROJECT_KIND = "bletest"
     default 128
@@ -72,7 +72,7 @@ config MT07_CAN_RX_QUEUE_DEPTH
 
 config MT07_CAN_FRAME_TIMEOUT_MS
     int "Frame timeout (ms)"
-    depends on !(MT07_PROJECT_KIND = "bletest")
+    depends on MT07_PROJECT_KIND = "hwtest" || MT07_PROJECT_KIND = "gvret"
     range 1 10000
     default 1000 if MT07_PROJECT_KIND = "hwtest"
     default 250

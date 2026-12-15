@@ -596,7 +596,7 @@
       "plot": "production/",
       "pos_files": "",
       "specctra_dsn": "",
-      "step": "",
+      "step": "../../mt07-esp32s3-telmod.step",
       "svg": "",
       "vrml": ""
     },
