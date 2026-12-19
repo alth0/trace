@@ -71,6 +71,8 @@ public final class MainActivity extends Activity {
     private TextView gpsValues;
     private TextView captureStatus;
     private TextView calibrationStatus;
+    private TextView gyroCalibrationStatus;
+    private TextView batteryVoltage;
     private Button connectionButton;
     private Switch canToggle;
     private TextView canStatus;
@@ -83,6 +85,8 @@ public final class MainActivity extends Activity {
     private Button batteryButton;
     private Button calibrationButton;
     private LinearLayout calibrationCard;
+    private LinearLayout gyroCalibrationCard;
+    private Button gyroCalibrationButton;
     private RideGauges gauges;
     private RideMap map;
     private File exporting;
@@ -175,6 +179,8 @@ public final class MainActivity extends Activity {
         gauges = new RideGauges(this, true);
         dashboard.addView(gauges, LinearLayout.LayoutParams.MATCH_PARENT,
                 dp(RideGauges.HEIGHT_DP + RideGauges.ENGINE_HEIGHT_DP));
+        batteryVoltage = label("Battery — V", 17, PRIMARY, true);
+        dashboard.addView(batteryVoltage);
 
         LinearLayout capture = card(content, "Recording");
         captureStatus = label("Connect to start recording.", 15, MUTED, false);
@@ -244,6 +250,11 @@ public final class MainActivity extends Activity {
         calibrationCard.addView(calibrationStatus);
         calibrationButton = button("Calibrate mounting", this::confirmCalibration);
         calibrationCard.addView(calibrationButton);
+        gyroCalibrationCard = card(content, "Gyroscope calibration");
+        gyroCalibrationStatus = label("Park the motorcycle and switch off the engine.", 15, MUTED, false);
+        gyroCalibrationCard.addView(gyroCalibrationStatus);
+        gyroCalibrationButton = button("Calibrate gyro (CRT)", this::confirmGyroCalibration);
+        gyroCalibrationCard.addView(gyroCalibrationButton);
 
         LinearLayout motion = card(content, "BMI270 motion");
         imuValues = label("Waiting for IMU data", 15, PRIMARY, false);
@@ -294,6 +305,19 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Start", (dialog, button) -> {
                     if (service != null) {
                         service.requestCalibration();
+                        render();
+                    }
+                }).show();
+    }
+
+    private void confirmGyroCalibration() {
+        new AlertDialog.Builder(this).setTitle("Calibrate gyro (CRT)")
+                .setMessage("Park the motorcycle, switch off the engine and keep the module still. "
+                        + "The board will retrim the gyroscope and save the result to ESP32 flash.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Start", (dialog, button) -> {
+                    if (service != null) {
+                        service.requestGyroCalibration();
                         render();
                     }
                 }).show();
@@ -456,6 +480,10 @@ public final class MainActivity extends Activity {
         Telemetry.Engine engine = state == null || !state.linkReady()
                 || now - state.engineReceived() >= 1_000 ? null : state.engine();
         gauges.show(positionFresh ? position : null, lean, engine);
+        Telemetry.Battery battery = state == null || !state.linkReady()
+                || now - state.batteryReceived() >= 2_000 ? null : state.battery();
+        batteryVoltage.setText(battery == null ? "Battery — V"
+                : String.format(Locale.ROOT, "Battery %.1f V", battery.millivolts() / 1000.0));
         if (state != null && state.linkGeneration() != mapGeneration) {
             mapGeneration = state.linkGeneration();
             map.clear();
@@ -641,9 +669,14 @@ public final class MainActivity extends Activity {
                 : simulator ? "Record telemetry CSV" : "Record telemetry (.mt07)");
         dashboard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
         calibrationCard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
+        gyroCalibrationCard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
         calibrationButton.setEnabled(local && state.canCalibrate());
+        gyroCalibrationButton.setEnabled(local && state.canCalibrateGyro());
         if (local) {
             calibrationStatus.setText(state.calibrationStatus());
+            gyroCalibrationStatus.setText(state.gyroCalibrationStatus());
+        } else {
+            gyroCalibrationStatus.setText("Park the motorcycle and switch off the engine.");
         }
         canToggle.setVisibility(canContext ? View.VISIBLE : View.GONE);
         canToggle.setEnabled(!waiting && !anyRecording);

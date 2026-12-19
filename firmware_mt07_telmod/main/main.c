@@ -5,6 +5,7 @@
 #include <inttypes.h>
 #include <math.h>
 
+#include "battery_voltage.h"
 #include "ble_telemetry.h"
 #include "bmi270_imu.h"
 #include "engine_can.h"
@@ -13,6 +14,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "gps_ubx.h"
+#include "gyro_trim_storage.h"
 #include "lean_ekf.h"
 #include "lean_imu_frame.h"
 #include "lean_mount_calibration.h"
@@ -43,6 +45,23 @@ static lean_mount_calibration_t calibration;
 static bool calibration_reinitializing;
 /** Status and applied offsets reported by the companion app. */
 static ble_calibration_status_t calibration_status = {.yaw_cdeg = CONFIG_MT07_IMU_MOUNT_YAW_DEG * 100};
+/** Stationary checks and sensitivity trim for the separate gyro calibration action. */
+static lean_mount_calibration_t gyro_stationary;
+static bmi270_gyro_trim_t gyro_trim;
+static bool gyro_trim_applied;
+static bool gyro_crt_requested;
+static bool gyro_report_pending;
+static ble_gyro_calibration_state_t gyro_resume_state;
+
+static void report_gyro(uint32_t timestamp_ms, ble_gyro_calibration_state_t state) {
+    const ble_gyro_calibration_status_t status = {
+        .timestamp_ms = timestamp_ms,
+        .gain = {gyro_trim.gain[0], gyro_trim.gain[1], gyro_trim.gain[2]},
+        .state = state,
+        .trim_applied = gyro_trim_applied,
+    };
+    ble_telemetry_submit_gyro_calibration(&status);
+}
 
 /**
  * @brief Apply the tilt at the same precision used by NVS and BLE.
@@ -120,6 +139,12 @@ static bool func_released(uint32_t now_ms) {
 static void update_mount_calibration(const bmi270_sample_t *sample) {
     const bool local_request = func_released(sample->timestamp_ms);
     const bool remote_request = ble_telemetry_take_calibration_request();
+    if (gyro_stationary.active || gyro_crt_requested) {
+        if (remote_request) {
+            report_calibration(sample->timestamp_ms, BLE_CALIBRATION_REJECTED);
+        }
+        return;
+    }
     if ((local_request || remote_request) && !calibration.active && !calibration_reinitializing) {
         lean_mount_calibration_start(&calibration, sample->timestamp_ms);
         calibration_reinitializing = false;
@@ -160,6 +185,39 @@ static void update_mount_calibration(const bmi270_sample_t *sample) {
     }
 }
 
+/** Require stationary data before suspending sampling for a requested gyro CRT. */
+static void update_gyro_calibration(const bmi270_sample_t *sample) {
+    if (gyro_report_pending) {
+        gyro_report_pending = false;
+        mt07_stat_set(false);
+        report_gyro(sample->timestamp_ms, gyro_resume_state);
+    }
+    if (ble_telemetry_take_gyro_calibration_request() && !gyro_stationary.active) {
+        if (calibration.active || calibration_reinitializing) {
+            report_gyro(sample->timestamp_ms, BLE_GYRO_REJECTED);
+            return;
+        }
+        lean_mount_calibration_start(&gyro_stationary, sample->timestamp_ms);
+        mt07_stat_set(true);
+        report_gyro(sample->timestamp_ms, BLE_GYRO_CHECKING);
+    }
+    float unused_angles[2];
+    switch (lean_mount_calibration_sample(&gyro_stationary, sample->timestamp_ms,
+                                          sample->accel, sample->gyro, filter.gps_moving, unused_angles)) {
+    case LEAN_MOUNT_READY:
+        gyro_crt_requested = true;
+        report_gyro(sample->timestamp_ms, BLE_GYRO_RETRIMMING);
+        break;
+    case LEAN_MOUNT_REJECTED:
+        mt07_stat_set(false);
+        report_gyro(sample->timestamp_ms, BLE_GYRO_REJECTED);
+        ESP_LOGW(TAG, "Gyro calibration rejected due to motion or a sample gap");
+        break;
+    case LEAN_MOUNT_WAITING:
+        break;
+    }
+}
+
 /**
  * @brief Submit a GPS sample to the EKF input queue and the BLE service.
  * @param sample Decoded UBX-NAV-PVT sample.
@@ -181,7 +239,13 @@ static void on_imu(const bmi270_sample_t *sample) {
                      gps.east_mm_s * 0.001f, valid);
     }
 
+    update_gyro_calibration(sample);
     update_mount_calibration(sample);
+    if (gyro_crt_requested) {
+        const ble_lean_sample_t unavailable = {.timestamp_ms = sample->timestamp_ms};
+        ble_telemetry_submit_lean(&unavailable);
+        return;
+    }
     float accel[3], gyro[3];
     lean_imu_to_body(mount, sample->accel, sample->gyro, accel, gyro);
 
@@ -210,6 +274,10 @@ static void on_imu(const bmi270_sample_t *sample) {
     ble_telemetry_submit_imu(sample);
 }
 
+static bool gyro_retrim_requested(void) {
+    return gyro_crt_requested;
+}
+
 /**
  * @brief Verify the BMI270 and run the IMU sampling task.
  * @param arg Unused task argument.
@@ -218,8 +286,52 @@ static void run_imu(void *arg) {
     (void)arg;
     esp_err_t err = bmi270_test_connection();
     if (err == ESP_OK) {
-        err = bmi270_stream_samples(NULL, on_imu);
+        const esp_err_t load_err = gyro_trim_storage_load(&gyro_trim);
+        gyro_trim_applied = load_err == ESP_OK;
+        gyro_resume_state = gyro_trim_applied ? BLE_GYRO_RESTORED : BLE_GYRO_FACTORY;
+        if (gyro_trim_applied) {
+            ESP_LOGI(TAG, "Loaded gyro trim from ESP32 NVS (%u, %u, %u)",
+                     gyro_trim.gain[0], gyro_trim.gain[1], gyro_trim.gain[2]);
+        } else if (load_err != ESP_ERR_NVS_NOT_FOUND) {
+            ESP_LOGW(TAG, "Could not load gyro trim (%s)", esp_err_to_name(load_err));
+            gyro_resume_state = BLE_GYRO_REJECTED;
+        }
+        for (;;) {
+            gyro_report_pending = true;
+            err = bmi270_stream_trimmed_samples(gyro_retrim_requested, on_imu,
+                                                gyro_trim_applied ? &gyro_trim : NULL);
+            if (err != ESP_OK) {
+                if (!gyro_trim_applied) {
+                    break;
+                }
+                ESP_LOGW(TAG, "Could not restore gyro trim. Restarting with factory settings");
+                gyro_trim_applied = false;
+                gyro_resume_state = BLE_GYRO_REJECTED;
+                continue;
+            }
+            if (!gyro_crt_requested) {
+                break;
+            }
+            gyro_crt_requested = false;
+            lean_ekf_reset_attitude(&filter);
+            bmi270_gyro_trim_t measured;
+            esp_err_t trim_err = bmi270_calibrate_gyro(&measured);
+            if (trim_err == ESP_OK) {
+                trim_err = gyro_trim_storage_save(&measured);
+            }
+            if (trim_err == ESP_OK) {
+                gyro_trim = measured;
+                gyro_trim_applied = true;
+                gyro_resume_state = BLE_GYRO_SAVED;
+                ESP_LOGI(TAG, "Gyro CRT saved to ESP32 NVS (%u, %u, %u)",
+                         gyro_trim.gain[0], gyro_trim.gain[1], gyro_trim.gain[2]);
+            } else {
+                gyro_resume_state = BLE_GYRO_REJECTED;
+                ESP_LOGW(TAG, "Gyro CRT failed (%s). Retaining previous trim", esp_err_to_name(trim_err));
+            }
+        }
     }
+    report_gyro(esp_log_timestamp(), BLE_GYRO_REJECTED);
     mt07_stat_set(false);
     ESP_LOGE(TAG, "IMU sampling stopped (%s)", esp_err_to_name(err));
     vTaskDelete(NULL);
@@ -254,6 +366,10 @@ void app_main(void) {
     }
     if (xTaskCreate(run_gps, "lean_gps", 4096, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the GPS task");
+    }
+    if (CONFIG_MT07_PIN_BATTERY_ADC >= 0 &&
+        xTaskCreate(battery_voltage_run, "battery_adc", 3072, NULL, 4, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "Could not start the battery ADC task");
     }
     if (CONFIG_MT07_PIN_CAN_TX >= 0 && CONFIG_MT07_PIN_CAN_RX >= 0) {
         const esp_err_t err = engine_can_start();

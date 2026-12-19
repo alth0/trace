@@ -45,7 +45,7 @@ final class BleLink {
     interface Listener {
         void onState(String status, boolean active, boolean ready, boolean replayAvailable);
         void onPacket(Telemetry.Packet packet);
-        void onCalibrationWrite(boolean accepted);
+        void onCalibrationWrite(UUID characteristic, boolean accepted);
         void onCanBatch(CanPacket.Batch batch);
         void onCanSubscription(boolean enabled, boolean success);
     }
@@ -60,9 +60,10 @@ final class BleLink {
     private BluetoothGatt link;
     private BluetoothGattDescriptor pendingDescriptor;
     private boolean replayAvailable;
-    private boolean readingCalibration;
+    private BluetoothGattCharacteristic readingCalibration;
     private BluetoothGattCharacteristic calibration;
-    private boolean writingCalibration;
+    private BluetoothGattCharacteristic gyroCalibration;
+    private BluetoothGattCharacteristic writingCalibration;
     private BluetoothGattCharacteristic can;
     private int mtu = 23;
     private boolean waitingForMtu;
@@ -192,6 +193,14 @@ final class BleLink {
                     if (calibration != null) {
                         subscriptions.add(calibration);
                     }
+                    gyroCalibration = service.getCharacteristic(Telemetry.GYRO_CALIBRATION);
+                    if (gyroCalibration != null) {
+                        subscriptions.add(gyroCalibration);
+                    }
+                    BluetoothGattCharacteristic battery = service.getCharacteristic(Telemetry.BATTERY);
+                    if (battery != null) {
+                        subscriptions.add(battery);
+                    }
                 }
                 if (source == Source.BLETEST) {
                     can = service.getCharacteristic(CanPacket.CHARACTERISTIC);
@@ -271,10 +280,10 @@ final class BleLink {
         @Override public void onCharacteristicWrite(BluetoothGatt gatt,
                 BluetoothGattCharacteristic characteristic, int status) {
             main.post(() -> {
-                if (gatt == link && writingCalibration
-                        && Telemetry.CALIBRATION.equals(characteristic.getUuid())) {
-                    writingCalibration = false;
-                    listener.onCalibrationWrite(status == BluetoothGatt.GATT_SUCCESS);
+                if (gatt == link && writingCalibration != null
+                        && writingCalibration.getUuid().equals(characteristic.getUuid())) {
+                    writingCalibration = null;
+                    listener.onCalibrationWrite(characteristic.getUuid(), status == BluetoothGatt.GATT_SUCCESS);
                 }
             });
         }
@@ -282,14 +291,14 @@ final class BleLink {
 
     private void finishCalibrationRead(BluetoothGatt gatt, UUID uuid, byte[] value, int status) {
         main.post(() -> {
-            if (link != gatt || !readingCalibration || !Telemetry.CALIBRATION.equals(uuid)) {
+            if (link != gatt || readingCalibration == null || !readingCalibration.getUuid().equals(uuid)) {
                 return;
             }
-            readingCalibration = false;
+            readingCalibration = null;
             if (status == BluetoothGatt.GATT_SUCCESS && value != null) {
                 deliver(uuid, value);
             }
-            if (link == gatt) {
+            if (link == gatt && (!Telemetry.CALIBRATION.equals(uuid) || !readCalibration(gyroCalibration))) {
                 ready();
             }
         });
@@ -325,8 +334,16 @@ final class BleLink {
     }
 
     boolean canCalibrate() {
-        return link != null && calibration != null && pendingDescriptor == null
-                && !readingCalibration && !writingCalibration;
+        return canWriteCalibration(calibration);
+    }
+
+    boolean canCalibrateGyro() {
+        return canWriteCalibration(gyroCalibration);
+    }
+
+    private boolean canWriteCalibration(BluetoothGattCharacteristic characteristic) {
+        return link != null && characteristic != null && pendingDescriptor == null
+                && readingCalibration == null && writingCalibration == null;
     }
 
     boolean canCaptureCan() {
@@ -391,33 +408,50 @@ final class BleLink {
         syncCanSubscription();
     }
 
-    @SuppressWarnings("deprecation")
     boolean requestCalibration() {
-        if (!canCalibrate()) {
+        return requestCalibration(calibration);
+    }
+
+    boolean requestGyroCalibration() {
+        return requestCalibration(gyroCalibration);
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean requestCalibration(BluetoothGattCharacteristic characteristic) {
+        if (!canWriteCalibration(characteristic)) {
             return false;
         }
         byte[] value = {1};
         int writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT;
+        boolean queued;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                writingCalibration = link.writeCharacteristic(calibration, value, writeType)
+                queued = link.writeCharacteristic(characteristic, value, writeType)
                         == BluetoothStatusCodes.SUCCESS;
             } else {
-                calibration.setWriteType(writeType);
-                writingCalibration = calibration.setValue(value) && link.writeCharacteristic(calibration);
+                characteristic.setWriteType(writeType);
+                queued = characteristic.setValue(value) && link.writeCharacteristic(characteristic);
             }
         } catch (SecurityException error) {
             return false;
         }
-        return writingCalibration;
+        writingCalibration = queued ? characteristic : null;
+        return queued;
+    }
+
+    private boolean readCalibration(BluetoothGattCharacteristic characteristic) {
+        if (characteristic != null && link.readCharacteristic(characteristic)) {
+            readingCalibration = characteristic;
+            return true;
+        }
+        return false;
     }
 
     private void subscribeNext() {
         BluetoothGattCharacteristic characteristic = subscriptions.poll();
         if (characteristic == null) {
             pendingDescriptor = null;
-            readingCalibration = calibration != null && link.readCharacteristic(calibration);
-            if (!readingCalibration) {
+            if (!readCalibration(calibration) && !readCalibration(gyroCalibration)) {
                 ready();
             }
             return;
@@ -465,8 +499,9 @@ final class BleLink {
         subscriptions.clear();
         pendingDescriptor = null;
         calibration = null;
-        readingCalibration = false;
-        writingCalibration = false;
+        gyroCalibration = null;
+        readingCalibration = null;
+        writingCalibration = null;
         can = null;
         mtu = 23;
         waitingForMtu = false;

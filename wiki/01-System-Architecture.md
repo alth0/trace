@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart LR
-    BMI["BMI270 · SPI2"] --> Init["Blocking CRT · volatile gyro gain"]
+    BMI["BMI270 · SPI2"] --> Init["Restore gyro gain from ESP32 NVS"]
     Init --> Raw["100 Hz ODR · filtered raw IMU counts"]
     Raw --> Frame["Scale and rotate into bike axes"]
     Raw --> Cal["Stationary mounting tare"]
@@ -29,7 +29,7 @@ flowchart LR
 
 | Stage | Implementation |
 | --- | --- |
-| BMI270 start and digital filtering | `initialize_imu()` runs component re-trimming (CRT) before streaming. Both sensors run at 100 Hz ODR. The accelerometer uses `BMI2_ACC_NORMAL_AVG4` at ±8 g and the gyro uses `BMI2_GYR_OSR4_MODE` at ±1000 °/s. The driver uses SPI2, mode 0, at 1 MHz and polls for both data-ready flags. [BMI270 driver](../components/bmi270_imu/bmi270_imu.c) |
+| BMI270 start and digital filtering | `initialize_imu()` restores saved gyro sensitivity trim from ESP32 NVS before streaming. CRT is available from the Android app. Both sensors run at 100 Hz ODR. The accelerometer uses `BMI2_ACC_NORMAL_AVG4` at ±8 g and the gyro uses `BMI2_GYR_OSR4_MODE` at ±1000 °/s. The driver uses SPI2, mode 0, at 1 MHz and polls for both data-ready flags. [BMI270 driver](../components/bmi270_imu/bmi270_imu.c) |
 | Mounting correction | `restore_mount()` loads roll and pitch from ESP32 NVS at startup, with configured defaults as fallback. `lean_imu_to_body()` scales the raw counts and applies the same sensor-to-motorcycle rotation to acceleration and angular rate. [Main task](../firmware_mt07_telmod/main/main.c) · [Frame transform](../firmware_mt07_telmod/main/lean_imu_frame.h) |
 | GPS input | `gps_stream_samples()` requests periodic `UBX-NAV-PVT` with a 92-byte payload over UART1, with a 100 ms measurement period, one navigation solution per measurement and NMEA output disabled on that port. The telemetry firmware probes 230400, 38400, 115200 and 9600 baud, then verifies communication at 230400. It requests the Automotive model, NAV-PVT at 10 Hz and NAV-SAT at 2 Hz (every fifth navigation solution) with an acknowledged `UBX-CFG-VALSET` to receiver RAM and battery-backed RAM (BBR). NAV-SAT frames are checksum-checked and skipped by the application. The driver checks the UBX checksum and timestamps reception in device uptime. It also exposes the receiver's GPS time of week. [UBX driver](../components/gps_ubx/gps_ubx.c) |
 | Task handoff | `on_gps()` overwrites a one-entry GPS queue. `on_imu()` consumes a pending GPS sample, supplies its north/east velocity to `lean_ekf_gps()`, updates mounting calibration, then calls `lean_ekf_update()`. This task owns the filter state. [Main task](../firmware_mt07_telmod/main/main.c) |

@@ -92,4 +92,33 @@ bool ble_telemetry_take_calibration_request(void);
 
 /** Publish calibration status from the IMU task. */
 void ble_telemetry_submit_calibration(const ble_calibration_status_t *status);
+
+/** Gyroscope sensitivity trim request/status, separate from mounting tare. */
+typedef enum {
+    BLE_GYRO_FACTORY,
+    BLE_GYRO_CHECKING,
+    BLE_GYRO_RETRIMMING,
+    BLE_GYRO_SAVED,
+    BLE_GYRO_REJECTED,
+    BLE_GYRO_RESTORED,
+} ble_gyro_calibration_state_t;
+
+typedef struct {
+    uint32_t timestamp_ms;
+    uint8_t gain[3];
+    ble_gyro_calibration_state_t state;
+    bool trim_applied;
+} ble_gyro_calibration_status_t;
+
+bool ble_telemetry_take_gyro_calibration_request(void);
+void ble_telemetry_submit_gyro_calibration(const ble_gyro_calibration_status_t *status);
+
+/** Battery voltage after calibrated ADC conversion and voltage-divider scaling. */
+typedef struct {
+    uint32_t timestamp_ms;
+    uint16_t millivolts;
+    bool valid;
+} ble_battery_sample_t;
+
+void ble_telemetry_submit_battery(const ble_battery_sample_t *sample);
 #endif

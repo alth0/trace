@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -46,6 +47,8 @@ public final class CaptureService extends Service implements BleLink.Listener {
                  BleLink.Source source, int linkGeneration,
                  Telemetry.Lean lean, long leanReceived, boolean canCalibrate,
                  Telemetry.Engine engine, long engineReceived,
+                 Telemetry.Battery battery, long batteryReceived,
+                 boolean canCalibrateGyro, String gyroCalibrationStatus,
                  String calibrationStatus, boolean linkReady, boolean canCaptureCan,
                  String canStatus) {}
 
@@ -150,6 +153,15 @@ public final class CaptureService extends Service implements BleLink.Listener {
     private long leanReceived;
     private Telemetry.Engine engine;
     private long engineReceived;
+    private Telemetry.Battery battery;
+    private long batteryReceived;
+    private Telemetry.GyroCalibration gyroCalibration;
+    private boolean gyroRequested;
+    private String gyroMessage;
+    private final Runnable gyroTimeout = () -> {
+        gyroRequested = false;
+        gyroMessage = "The board did not confirm gyro calibration. Try again or reconnect.";
+    };
     private Telemetry.Packet calibrationPacket;
     private boolean calibrationRequested;
     private String calibrationMessage;
@@ -238,6 +250,11 @@ public final class CaptureService extends Service implements BleLink.Listener {
             gps = null;
             lean = null;
             engine = null;
+            battery = null;
+            gyroCalibration = null;
+            gyroRequested = false;
+            gyroMessage = null;
+            main.removeCallbacks(gyroTimeout);
             calibrationPacket = null;
             calibrationRequested = false;
             calibrationMessage = null;
@@ -251,7 +268,17 @@ public final class CaptureService extends Service implements BleLink.Listener {
     @Override public void onPacket(Telemetry.Packet packet) {
         long now = SystemClock.elapsedRealtime();
         Telemetry.Sample sample = packet.sample();
-        if (sample instanceof Telemetry.Engine reading) {
+        if (sample instanceof Telemetry.Battery reading) {
+            battery = reading.valid() ? reading : null;
+            batteryReceived = now;
+            return;
+        } else if (sample instanceof Telemetry.GyroCalibration status) {
+            gyroCalibration = status;
+            gyroRequested = false;
+            gyroMessage = null;
+            main.removeCallbacks(gyroTimeout);
+            return;
+        } else if (sample instanceof Telemetry.Engine reading) {
             engine = reading.valid() ? reading : null;
             engineReceived = now;
         } else if (sample instanceof Telemetry.Imu motion) {
@@ -337,10 +364,30 @@ public final class CaptureService extends Service implements BleLink.Listener {
         return true;
     }
 
+    private boolean calibrationBusy() {
+        return calibrationRequested || gyroRequested ||
+                (calibrationPacket != null && ((Telemetry.Calibration) calibrationPacket.sample()).inProgress()) ||
+                (gyroCalibration != null && gyroCalibration.inProgress());
+    }
+
     private boolean canCalibrate() {
-        return linkReady && ble.canCalibrate() && !calibrationRequested
-                && (calibrationPacket == null
-                    || !((Telemetry.Calibration) calibrationPacket.sample()).inProgress());
+        return linkReady && ble.canCalibrate() && !calibrationBusy();
+    }
+
+    private boolean canCalibrateGyro() {
+        return linkReady && ble.canCalibrateGyro() && !calibrationBusy();
+    }
+
+    void requestGyroCalibration() {
+        if (!canCalibrateGyro()) {
+            return;
+        }
+        gyroRequested = ble.requestGyroCalibration();
+        gyroMessage = gyroRequested ? "Waiting for the board…"
+                : "Could not send gyro calibration. Reconnect and try again.";
+        if (gyroRequested) {
+            main.postDelayed(gyroTimeout, 8_000);
+        }
     }
 
     void requestCalibration() {
@@ -355,7 +402,15 @@ public final class CaptureService extends Service implements BleLink.Listener {
         }
     }
 
-    @Override public void onCalibrationWrite(boolean accepted) {
+    @Override public void onCalibrationWrite(UUID characteristic, boolean accepted) {
+        if (Telemetry.GYRO_CALIBRATION.equals(characteristic)) {
+            if (!accepted && gyroRequested) {
+                gyroRequested = false;
+                main.removeCallbacks(gyroTimeout);
+                gyroMessage = "The board declined gyro calibration. Check that it is ready.";
+            }
+            return;
+        }
         if (!accepted && calibrationRequested) {
             calibrationRequested = false;
             main.removeCallbacks(calibrationTimeout);
@@ -384,13 +439,36 @@ public final class CaptureService extends Service implements BleLink.Listener {
         };
     }
 
+    private String gyroCalibrationStatus() {
+        if (gyroMessage != null) {
+            return gyroMessage;
+        }
+        if (gyroCalibration == null) {
+            return linkReady && !ble.canCalibrateGyro()
+                    ? "Update the board firmware to enable gyro calibration."
+                    : "Park the motorcycle and switch off the engine.";
+        }
+        String trim = gyroCalibration.trimApplied()
+                ? String.format(Locale.ROOT, "\nTrim X/Y/Z: %02X / %02X / %02X",
+                        gyroCalibration.x(), gyroCalibration.y(), gyroCalibration.z()) : "";
+        return switch (gyroCalibration.state()) {
+            case 1 -> "Checking that the motorcycle is stationary.";
+            case 2 -> "Gyroscope retrimming. Keep the motorcycle still.";
+            case 3 -> "Gyro calibration saved to ESP32 flash." + trim;
+            case 4 -> "Gyro calibration failed. Hold the motorcycle still and try again." + trim;
+            case 5 -> "Saved gyro calibration restored." + trim;
+            default -> "Factory gyro trim. Calibrate with the motorcycle stationary.";
+        };
+    }
+
     State state() {
         String detail = recording == null ? captureStatus
                 : String.format(Locale.ROOT, "Recording · %,d samples", captureRows);
         return new State(linkStatus, linkActive, canRecord, detail, recording != null, captureBusy,
                 savedCaptures, imu, imuReceived, position, positionReceived, gps, gpsReceived,
                 source, linkGeneration, lean, leanReceived, canCalibrate(),
-                engine, engineReceived, calibrationStatus(),
+                engine, engineReceived, battery, batteryReceived, canCalibrateGyro(), gyroCalibrationStatus(),
+                calibrationStatus(),
                 linkReady, linkReady && ble.canCaptureCan(), canStatus());
     }
 
@@ -578,6 +656,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
     @Override public void onDestroy() {
         destroyed = true;
         main.removeCallbacks(calibrationTimeout);
+        main.removeCallbacks(gyroTimeout);
         ble.close();
         stopRecording("Recording saved.");
         releaseWakeLock();

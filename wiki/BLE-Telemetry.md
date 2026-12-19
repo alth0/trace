@@ -21,6 +21,8 @@ The board service is `4d740700-92b6-4ceb-91e2-9214783b0001`. Replace its final f
 | `0006` | Mounting calibration | — | Yes | 11 | Read / notify on updates. Write `01` to start. |
 | `0007` | CAN batch | If enabled | — | 4 + 21 × frame count | Notify on queued frames |
 | `0008` | Engine RPM and gear | — | Yes | 8 | Read / notify, up to 60 Hz with CAN traffic |
+| `0009` | Gyro sensitivity calibration | — | Yes | 9 | Read / notify on updates. Write `01` to run stationary CRT. |
+| `000a` | Battery voltage | — | Yes | 7 | Read / notify, nominal 5 Hz |
 
 Reads return the latest value. The 100 Hz BMI270 stream and 10 Hz UBX stream are sampled into latest-value queues for BLE publication. Rates observed on the phone depend on timing and delivery.
 
@@ -36,6 +38,8 @@ All multi-byte fields are little-endian. The fixed-size telemetry packets below 
 | `0005` | `<IIiiI` | GPS time of week (ms, bits 0–30) with position validity (bit 31), north/east velocity (mm/s), receiver speed accuracy (mm/s). |
 | `0006` | `<IhhhB` | Applied roll and pitch and configured yaw (signed centidegrees), calibration state. |
 | `0008` | `<IHBB` | Whole RPM, gear (0 neutral, 1–6, 255 unknown), CAN data validity (0 or 1). The publisher takes the latest CAN reading every 16.667 ms. After 500 ms without a matching frame it publishes RPM 0 and gear 255. |
+| `0009` | `<I5B` | Trim X/Y/Z (7-bit register values), state, applied trim flag. States 0 factory, 1 checking stationarity, 2 CRT running, 3 saved, 4 rejected, 5 restored. |
+| `000a` | `<IHB` | Battery millivolts, validity (0 or 1). GPIO1 (ADC1 channel 0) uses calibrated 12 dB attenuation, 16 samples per measurement and divider factor 122/22. |
 
 Invalid GPS position packets zero the position, altitude and speed fields. Fix type, satellite count and GPS replay metadata remain available. Calibration states are 0 idle, 1 collecting, 2 applied and reinitializing, 3 complete and 4 rejected. Uninitialized lean output carries zero angles and aiding code 0. [Aiding codes](02-Sensor-Fusion-and-EKF.md#aiding-codes) · [Sensor serializers](../components/ble_telemetry/telemetry_payload.c) · [Mounting calibration](03-Hardware-Mounting-and-Calibration.md)
 

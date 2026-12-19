@@ -26,6 +26,8 @@
 #define ENGINE_PUBLISH_INTERVAL_US ((1000000u + ENGINE_PUBLISH_HZ - 1u) / ENGINE_PUBLISH_HZ)
 #define ENGINE_CAN_TIMEOUT_MS 500u
 #define CALIBRATION_PACKET_SIZE 11
+#define GYRO_CALIBRATION_PACKET_SIZE 9
+#define BATTERY_PACKET_SIZE 7
 #define CALIBRATION_START 1
 #endif
 #define PUBLISH_INTERVAL_US ((1000000u + CONFIG_MT07_BLE_NOTIFY_HZ / 2) / CONFIG_MT07_BLE_NOTIFY_HZ)
@@ -52,6 +54,8 @@ static const ble_uuid128_t gps_uuid = TELEMETRY_UUID(0x03);
 static const ble_uuid128_t lean_uuid = TELEMETRY_UUID(0x04);
 static const ble_uuid128_t engine_uuid = TELEMETRY_UUID(0x08);
 static const ble_uuid128_t calibration_uuid = TELEMETRY_UUID(0x06);
+static const ble_uuid128_t gyro_calibration_uuid = TELEMETRY_UUID(0x09);
+static const ble_uuid128_t battery_uuid = TELEMETRY_UUID(0x0A);
 static QueueHandle_t lean_queue;
 /** ISR writes replace the pending engine reading. The BLE host consumes the newest one. */
 static QueueHandle_t engine_queue;
@@ -59,6 +63,9 @@ static esp_timer_handle_t engine_publish_timer;
 static struct ble_npl_event engine_publish_event;
 static QueueHandle_t calibration_status_queue;
 static QueueHandle_t calibration_requests;
+static QueueHandle_t gyro_calibration_status_queue;
+static QueueHandle_t gyro_calibration_requests;
+static QueueHandle_t battery_queue;
 #endif
 /** UUID of the GPS input for offline EKF replay. */
 static const ble_uuid128_t gps_replay_uuid = TELEMETRY_UUID(0x05);
@@ -105,6 +112,8 @@ static characteristic_value_t gps_value = {.length = GPS_PACKET_SIZE};
 static characteristic_value_t lean_value = {.length = LEAN_PACKET_SIZE};
 static characteristic_value_t engine_value = {.length = ENGINE_PACKET_SIZE};
 static characteristic_value_t calibration_value = {.length = CALIBRATION_PACKET_SIZE};
+static characteristic_value_t gyro_calibration_value = {.length = GYRO_CALIBRATION_PACKET_SIZE};
+static characteristic_value_t battery_value = {.length = BATTERY_PACKET_SIZE};
 #endif
 /** Most recently published GPS input for replay. */
 static characteristic_value_t gps_replay_value = {.length = GPS_REPLAY_PACKET_SIZE};
@@ -153,7 +162,13 @@ static int access_calibration(uint16_t connection, uint16_t attribute,
          calibration_value.bytes[10] == BLE_CALIBRATION_INITIALIZING)) {
         return BLE_ATT_ERR_UNLIKELY;
     }
-    return xQueueSend(calibration_requests, &command, 0) == pdTRUE ? 0 : BLE_ATT_ERR_UNLIKELY;
+    if (gyro_calibration_value.available &&
+        (gyro_calibration_value.bytes[7] == BLE_GYRO_CHECKING ||
+         gyro_calibration_value.bytes[7] == BLE_GYRO_RETRIMMING)) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    QueueHandle_t requests = arg == &gyro_calibration_value ? gyro_calibration_requests : calibration_requests;
+    return xQueueSend(requests, &command, 0) == pdTRUE ? 0 : BLE_ATT_ERR_UNLIKELY;
 }
 #endif
 
@@ -236,6 +251,20 @@ static const struct ble_gatt_svc_def services[] = {
                 .arg = &engine_value,
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &engine_value.handle,
+            },
+            {
+                .uuid = &gyro_calibration_uuid.u,
+                .access_cb = access_calibration,
+                .arg = &gyro_calibration_value,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY | BLE_GATT_CHR_F_WRITE,
+                .val_handle = &gyro_calibration_value.handle,
+            },
+            {
+                .uuid = &battery_uuid.u,
+                .access_cb = read_telemetry,
+                .arg = &battery_value,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &battery_value.handle,
             },
 #endif
             {0},
@@ -339,6 +368,25 @@ static void publish_samples(struct ble_npl_event *event) {
         calibration_value.bytes[10] = (uint8_t)calibration.state;
         calibration_value.available = true;
         ble_gatts_chr_updated(calibration_value.handle);
+    }
+    ble_gyro_calibration_status_t gyro;
+    if (xQueueReceive(gyro_calibration_status_queue, &gyro, 0) == pdTRUE) {
+        put_le32(gyro_calibration_value.bytes, gyro.timestamp_ms);
+        for (unsigned axis = 0; axis < 3; ++axis) {
+            gyro_calibration_value.bytes[4 + axis] = gyro.gain[axis];
+        }
+        gyro_calibration_value.bytes[7] = gyro.state;
+        gyro_calibration_value.bytes[8] = gyro.trim_applied ? 1 : 0;
+        gyro_calibration_value.available = true;
+        ble_gatts_chr_updated(gyro_calibration_value.handle);
+    }
+    ble_battery_sample_t battery;
+    if (xQueueReceive(battery_queue, &battery, 0) == pdTRUE) {
+        put_le32(battery_value.bytes, battery.timestamp_ms);
+        put_le16(battery_value.bytes + 4, battery.millivolts);
+        battery_value.bytes[6] = battery.valid ? 1 : 0;
+        battery_value.available = true;
+        ble_gatts_chr_updated(battery_value.handle);
     }
 #endif
 #ifdef CONFIG_MT07_BLE_CAN_CAPTURE
@@ -514,6 +562,19 @@ bool ble_telemetry_take_calibration_request(void) {
 void ble_telemetry_submit_calibration(const ble_calibration_status_t *status) {
     xQueueOverwrite(calibration_status_queue, status);
 }
+
+bool ble_telemetry_take_gyro_calibration_request(void) {
+    uint8_t command;
+    return xQueueReceive(gyro_calibration_requests, &command, 0) == pdTRUE;
+}
+
+void ble_telemetry_submit_gyro_calibration(const ble_gyro_calibration_status_t *status) {
+    xQueueOverwrite(gyro_calibration_status_queue, status);
+}
+
+void ble_telemetry_submit_battery(const ble_battery_sample_t *sample) {
+    xQueueOverwrite(battery_queue, sample);
+}
 #endif
 
 esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
@@ -542,7 +603,11 @@ esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
     engine_queue = xQueueCreate(1, sizeof(ble_engine_sample_t));
     calibration_status_queue = xQueueCreate(1, sizeof(ble_calibration_status_t));
     calibration_requests = xQueueCreate(1, sizeof(uint8_t));
-    if (!lean_queue || !engine_queue || !calibration_status_queue || !calibration_requests) {
+    gyro_calibration_status_queue = xQueueCreate(1, sizeof(ble_gyro_calibration_status_t));
+    gyro_calibration_requests = xQueueCreate(1, sizeof(uint8_t));
+    battery_queue = xQueueCreate(1, sizeof(ble_battery_sample_t));
+    if (!lean_queue || !engine_queue || !calibration_status_queue || !calibration_requests ||
+        !gyro_calibration_status_queue || !gyro_calibration_requests || !battery_queue) {
         return ESP_ERR_NO_MEM;
     }
 #endif

@@ -10,8 +10,8 @@
 /**
  * @brief Configure and sample the BMI270 until requested to stop.
  *
- * Initialization runs a volatile gyroscope retrim. Keep the assembly still
- * until sampling starts. A failed retrim falls back to the sensor's stored trim.
+ * When boot CRT is enabled, keep the assembly still until sampling starts.
+ * A failed boot retrim falls back to the sensor's stored trim.
  *
  * @param stop_requested Optional callback that returns true to stop.
  * @param on_sample Callback for each complete accelerometer and gyroscope sample.
@@ -19,6 +19,21 @@
  */
 esp_err_t bmi270_stream_samples(bool (*stop_requested)(void),
                                 void (*on_sample)(const bmi270_sample_t *));
+
+/** Volatile gyroscope sensitivity trim registers, X/Y/Z. */
+typedef struct {
+    uint8_t gain[3];
+} bmi270_gyro_trim_t;
+
+/** Start sampling with optional saved gyro gain registers restored after sensor reset. */
+esp_err_t bmi270_stream_trimmed_samples(bool (*stop_requested)(void),
+                                       void (*on_sample)(const bmi270_sample_t *),
+                                       const bmi270_gyro_trim_t *trim);
+
+/** Run blocking CRT while the sensor is stationary and streaming is stopped.
+ * Return the new gain registers after verifying that they can be restored.
+ */
+esp_err_t bmi270_calibrate_gyro(bmi270_gyro_trim_t *trim);
 
 /**
  * @brief Register the SPI device and verify the BMI270 chip ID.

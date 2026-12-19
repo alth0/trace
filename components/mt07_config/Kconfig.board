@@ -246,4 +246,13 @@ config MT07_PIN_CAN_CLK_OUT
         -1 to disconnect. Select a usable ESP32-S3 GPIO within 0 to 48 and
         avoid flash, USB and reserved pads.
 
+config MT07_PIN_BATTERY_ADC
+    int "Battery voltage ADC1 GPIO"
+    depends on MT07_PROJECT_ATTITUDE
+    range -1 10
+    default 1
+    help
+        ADC1 input for the 100k/22k battery voltage divider. Use GPIO1
+        through GPIO10, or -1 to disable battery measurement.
+
 endmenu

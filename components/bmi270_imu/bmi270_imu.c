@@ -215,17 +215,8 @@ static esp_err_t check_bmi270_result(int8_t result, const char *operation) {
     return ESP_OK;
 }
 
-/**
- * @brief Initialize the BMI270 and try volatile component retrimming.
- * @param[in,out] imu Bosch SensorAPI device with SPI callbacks installed.
- * @return ESP_OK with fresh or restored gyro trim, or an initialization error.
- */
-static esp_err_t initialize_imu(struct bmi2_dev *imu) {
-    if (check_bmi270_result(bmi270_init(imu), "initialization") != ESP_OK) {
-        return ESP_FAIL;
-    }
-
-#ifdef CONFIG_MT07_IMU_VOLATILE_CRT
+/** Run Bosch CRT with gain compensation enabled and restore the APS setting. */
+static int8_t run_crt(struct bmi2_dev *imu) {
     ESP_LOGI(TAG, "Keep the IMU still for BMI270 gyro retrim");
     const uint8_t previous_aps = imu->aps_status;
     int8_t result = bmi2_set_adv_power_save(BMI2_DISABLE, imu);
@@ -238,11 +229,74 @@ static esp_err_t initialize_imu(struct bmi2_dev *imu) {
     if (result == BMI2_OK) {
         result = bmi2_set_adv_power_save(previous_aps, imu);
     }
+    return result;
+}
+
+/** Restore sensitivity trim into the volatile user gain registers before enabling the gyro. */
+static int8_t restore_gyro_trim(struct bmi2_dev *imu, const bmi270_gyro_trim_t *trim) {
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        if (trim->gain[axis] > BMI2_GYR_USR_GAIN_X_MASK) {
+            return BMI2_E_INVALID_INPUT;
+        }
+    }
+    const uint8_t previous_aps = imu->aps_status;
+    uint8_t registers[3];
+    int8_t result = bmi2_set_adv_power_save(BMI2_DISABLE, imu);
+    if (result == BMI2_OK) {
+        result = bmi2_get_regs(BMI2_GYR_USR_GAIN_0_ADDR, registers, sizeof(registers), imu);
+    }
+    if (result == BMI2_OK) {
+        for (unsigned axis = 0; axis < 3; ++axis) {
+            registers[axis] = (registers[axis] & ~BMI2_GYR_USR_GAIN_X_MASK) | trim->gain[axis];
+        }
+        result = bmi2_set_regs(BMI2_GYR_USR_GAIN_0_ADDR, registers, sizeof(registers), imu);
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_get_regs(BMI2_GYR_USR_GAIN_0_ADDR, registers, sizeof(registers), imu);
+    }
+    if (result == BMI2_OK) {
+        for (unsigned axis = 0; axis < 3; ++axis) {
+            if ((registers[axis] & BMI2_GYR_USR_GAIN_X_MASK) != trim->gain[axis]) {
+                result = BMI2_E_COM_FAIL;
+                break;
+            }
+        }
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_set_gyro_gain(BMI2_ENABLE, imu);
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_set_adv_power_save(previous_aps, imu);
+    }
+    return result;
+}
+
+static struct bmi2_dev imu_device(void) {
+    return (struct bmi2_dev){
+        .intf = BMI2_SPI_INTF,
+        .read = bmi270_spi_read,
+        .write = bmi270_spi_write,
+        .delay_us = bmi270_delay_us,
+        .intf_ptr = &imu_spi,
+        .read_write_len = BMI270_SPI_BURST_SIZE,
+    };
+}
+
+/** Initialize the device, optionally restoring trim or performing the configured test CRT. */
+static esp_err_t initialize_imu(struct bmi2_dev *imu, const bmi270_gyro_trim_t *trim) {
+    if (check_bmi270_result(bmi270_init(imu), "initialization") != ESP_OK) {
+        return ESP_FAIL;
+    }
+    if (trim) {
+        return check_bmi270_result(restore_gyro_trim(imu, trim), "restore gyro trim");
+    }
+
+#ifdef CONFIG_MT07_IMU_VOLATILE_CRT
+    const int8_t result = run_crt(imu);
     if (result == BMI2_OK) {
         ESP_LOGI(TAG, "BMI270 gyro retrim complete. Volatile gain will apply when the gyro starts");
         return ESP_OK;
     }
-
     // Reset any partial CRT changes and reload the sensor's stored configuration.
     ESP_LOGW(TAG, "BMI270 gyro retrim failed (code %d). Reloading stored sensor trim", result);
     imu->read_write_len = BMI270_SPI_BURST_SIZE;
@@ -250,6 +304,37 @@ static esp_err_t initialize_imu(struct bmi2_dev *imu) {
 #else
     return ESP_OK;
 #endif
+}
+
+esp_err_t bmi270_calibrate_gyro(bmi270_gyro_trim_t *trim) {
+    if (!imu_spi_ready) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (!trim) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    struct bmi2_dev imu = imu_device();
+    int8_t result = bmi270_init(&imu);
+    if (result == BMI2_OK) {
+        result = run_crt(&imu);
+    }
+    bmi270_gyro_trim_t measured;
+    if (result == BMI2_OK) {
+        result = bmi2_get_regs(BMI2_GYR_USR_GAIN_0_ADDR, measured.gain, sizeof(measured.gain), &imu);
+    }
+    if (check_bmi270_result(result, "gyro retrim") != ESP_OK) {
+        return ESP_FAIL;
+    }
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        measured.gain[axis] &= BMI2_GYR_USR_GAIN_X_MASK;
+    }
+    // Verify that the correction can be reloaded after a sensor reset before saving it.
+    imu = imu_device();
+    esp_err_t err = initialize_imu(&imu, &measured);
+    if (err == ESP_OK) {
+        *trim = measured;
+    }
+    return err;
 }
 
 /**
@@ -275,21 +360,15 @@ static void print_sample(const bmi270_sample_t *sample) {
  */
 static esp_err_t stream_samples(bool (*stop_requested)(void),
                                 void (*on_sample)(const bmi270_sample_t *),
-                                bool print_csv_header) {
+                                bool print_csv_header, const bmi270_gyro_trim_t *trim) {
     if (!imu_spi_ready) {
         ESP_LOGE(TAG, "Cannot start streaming before BMI270 SPI initialization");
         return ESP_ERR_INVALID_STATE;
     }
 
-    struct bmi2_dev imu = {0};
-    imu.intf = BMI2_SPI_INTF;
-    imu.read = bmi270_spi_read;
-    imu.write = bmi270_spi_write;
-    imu.delay_us = bmi270_delay_us;
-    imu.intf_ptr = &imu_spi;
-    imu.read_write_len = BMI270_SPI_BURST_SIZE;
+    struct bmi2_dev imu = imu_device();
 
-    if (initialize_imu(&imu) != ESP_OK) {
+    if (initialize_imu(&imu, trim) != ESP_OK) {
         return ESP_FAIL;
     }
 
@@ -394,9 +473,15 @@ static esp_err_t stream_samples(bool (*stop_requested)(void),
 
 esp_err_t bmi270_stream_samples(bool (*stop_requested)(void),
                                 void (*on_sample)(const bmi270_sample_t *)) {
-    return stream_samples(stop_requested, on_sample, false);
+    return stream_samples(stop_requested, on_sample, false, NULL);
+}
+
+esp_err_t bmi270_stream_trimmed_samples(bool (*stop_requested)(void),
+                                       void (*on_sample)(const bmi270_sample_t *),
+                                       const bmi270_gyro_trim_t *trim) {
+    return stream_samples(stop_requested, on_sample, false, trim);
 }
 
 esp_err_t bmi270_start_stream(bool (*stop_requested)(void)) {
-    return stream_samples(stop_requested, print_sample, true);
+    return stream_samples(stop_requested, print_sample, true, NULL);
 }

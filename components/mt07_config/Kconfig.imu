@@ -209,6 +209,7 @@ config MT07_IMU_SPI_CLOCK_HZ
 
 config MT07_IMU_VOLATILE_CRT
     bool "Run volatile gyro component retrim"
+    depends on !MT07_PROJECT_ATTITUDE
     default y
     help
         Run Bosch CRT at sensor start. Hold the board still until
