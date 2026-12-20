@@ -52,6 +52,14 @@ config MT07_CAN_MODE_LISTEN_ONLY
     help
         Receive frames without sending acknowledgments or data.
 
+config MT07_CAN_MODE_ACK_RECEIVE
+    bool "Acknowledged receive (no host frame transmission)"
+    depends on MT07_PROJECT_KIND = "gvret"
+    help
+        Enable the controller's normal CAN acknowledgments and error
+        signaling, but discard all GVRET host frame transmission requests.
+        For a diagnostic bus requiring an acknowledging receiver.
+
 config MT07_CAN_MODE_NORMAL
     bool "Normal (active bench bus)"
     help

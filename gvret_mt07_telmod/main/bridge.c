@@ -4,6 +4,7 @@
  */
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdatomic.h>
 #include <string.h>
 
 #include "can_twai.h"
@@ -44,6 +45,7 @@ enum gvret_command {
     GVRET_ECHO = 11,
     GVRET_BUS_COUNT = 12,
     GVRET_EXTRA_BUSES = 13,
+    GVRET_CAN_DIAGNOSTICS = 0x7E, // MT07 diagnostic query, outside the capture packet format.
 };
 
 /**
@@ -71,6 +73,24 @@ typedef struct {
 
 /** TWAI controller for GVRET bus 0. */
 static twai_node_handle_t can_node;
+static _Atomic uint32_t can_received;
+static _Atomic uint32_t can_dropped;
+static _Atomic uint32_t can_last_error;
+static uint32_t can_encoded;
+
+enum {
+    CAN_MODE_LISTEN_ONLY = 0,
+    CAN_MODE_NORMAL = 1,
+    CAN_MODE_ACK_RECEIVE = 2,
+};
+
+#if defined(CONFIG_MT07_CAN_MODE_NORMAL)
+static const uint8_t can_mode = CAN_MODE_NORMAL;
+#elif defined(CONFIG_MT07_CAN_MODE_ACK_RECEIVE)
+static const uint8_t can_mode = CAN_MODE_ACK_RECEIVE;
+#else
+static const uint8_t can_mode = CAN_MODE_LISTEN_ONLY;
+#endif
 
 /**
  * @brief Write a little-endian 32-bit wire value.
@@ -121,13 +141,48 @@ static bool receive_can(twai_node_handle_t node, const twai_rx_done_event_data_t
     if (twai_node_receive_from_isr(node, &frame) != ESP_OK) {
         return false;
     }
+    if (frame.header.rtr || frame.header.fdf) {
+        return false;
+    }
 
     sample.timestamp_us = (uint32_t)esp_timer_get_time();
     sample.wire_id = frame.header.id | (frame.header.ide ? GVRET_EXTENDED_ID : 0);
     sample.length = frame.header.dlc > CAN_PAYLOAD_SIZE ? CAN_PAYLOAD_SIZE : frame.header.dlc;
     BaseType_t task_woken = pdFALSE;
-    xQueueSendFromISR((QueueHandle_t)context, &sample, &task_woken);
+    atomic_fetch_add_explicit(&can_received, 1, memory_order_relaxed);
+    if (xQueueSendFromISR((QueueHandle_t)context, &sample, &task_woken) != pdTRUE) {
+        atomic_fetch_add_explicit(&can_dropped, 1, memory_order_relaxed);
+    }
     return task_woken == pdTRUE;
+}
+
+static bool receive_error(twai_node_handle_t node, const twai_error_event_data_t *event,
+                          void *context)
+{
+    (void)node;
+    (void)context;
+    atomic_store_explicit(&can_last_error, event->err_flags.val, memory_order_relaxed);
+    return false;
+}
+
+/** Separate controller-level reception from packet delivery. No bus transmission. */
+static void send_can_diagnostics(void)
+{
+    twai_node_status_t status = {0};
+    twai_node_record_t record = {0};
+    if (twai_node_get_info(can_node, &status, &record) != ESP_OK) {
+        return;
+    }
+    uint8_t reply[38] = {GVRET_START, GVRET_CAN_DIAGNOSTICS, 1, can_mode, status.state, 0};
+    put_le32(&reply[6], CONFIG_MT07_CAN_BITRATE_KBPS * 1000u);
+    put_le32(&reply[10], atomic_load_explicit(&can_received, memory_order_relaxed));
+    put_le32(&reply[14], atomic_load_explicit(&can_dropped, memory_order_relaxed));
+    put_le32(&reply[18], can_encoded);
+    put_le32(&reply[22], record.bus_err_num);
+    put_le32(&reply[26], atomic_load_explicit(&can_last_error, memory_order_relaxed));
+    put_le32(&reply[30], status.rx_error_count);
+    put_le32(&reply[34], status.tx_error_count);
+    gvret_transport_write(reply, sizeof(reply));
 }
 
 #ifdef CONFIG_MT07_CAN_MODE_NORMAL
@@ -187,11 +242,7 @@ static void handle_command(const gvret_parser_t *parser)
         length = 6;
         break;
     case GVRET_GET_BUS:
-#ifdef CONFIG_MT07_CAN_MODE_NORMAL
-        reply[2] = 0x01;
-#else
-        reply[2] = 0x11;
-#endif
+        reply[2] = can_mode == CAN_MODE_LISTEN_ONLY ? 0x11 : 0x01;
         put_le32(&reply[3], (CONFIG_MT07_CAN_BITRATE_KBPS * 1000));
         length = 12;
         break;
@@ -211,6 +262,9 @@ static void handle_command(const gvret_parser_t *parser)
     case GVRET_EXTRA_BUSES:
         length = sizeof(reply);
         break;
+    case GVRET_CAN_DIAGNOSTICS:
+        send_can_diagnostics();
+        return;
     default:
         return;
     }
@@ -316,7 +370,7 @@ void app_main(void)
             .no_receive_rtr = true,
         },
     };
-    const twai_event_callbacks_t callbacks = {.on_rx_done = receive_can};
+    const twai_event_callbacks_t callbacks = {.on_rx_done = receive_can, .on_error = receive_error};
     ESP_ERROR_CHECK(can_twai_new_node(can, &can_node));
     ESP_ERROR_CHECK(twai_node_register_event_callbacks(can_node, &callbacks, samples));
     ESP_ERROR_CHECK(twai_node_enable(can_node));
@@ -351,6 +405,7 @@ void app_main(void)
         for (unsigned i = 0; i < CAN_BATCH_SIZE && xQueueReceive(samples, &sample, 0); ++i) {
             if (parser.streaming) {
                 length += encode_sample(&output[length], &sample);
+                ++can_encoded;
             }
         }
         if (length) {
