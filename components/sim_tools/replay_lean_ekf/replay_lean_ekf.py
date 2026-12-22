@@ -19,7 +19,7 @@ if not getattr(sys, "frozen", False):
 from host.runtime import configure_console, data_path, native_engine
 from replay_lean_ekf.lean_replay_report import write_report
 NOTIFICATION = re.compile(
-    r"Notification received from 4d740700-92b6-4ceb-91e2-9214783b(000[2-68]),"
+    r"Notification received from 4d740700-92b6-4ceb-91e2-9214783b(000[2-68c]),"
     r"\s*value:\s*\(0x\)\s*([0-9a-f]{2}(?:[- ]+[0-9a-f]{2})*)",
     re.IGNORECASE,
 )
@@ -33,6 +33,7 @@ MT07_LAYOUTS = {
     5: GPS,
     6: struct.Struct("<IhhhB"),
     8: struct.Struct("<IHBB"),
+    12: struct.Struct("<IH5B4HB"),
 }
 POSITION_VALID = 1 << 31
 UPTIME_WRAP = 1 << 32

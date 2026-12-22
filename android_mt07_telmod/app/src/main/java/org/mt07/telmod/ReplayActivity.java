@@ -56,6 +56,8 @@ public final class ReplayActivity extends Activity {
     private Button backward;
     private Button forward;
     private RideGauges gauges;
+    private VehicleGauges vehicleGauges;
+    private LinearLayout vehicleCard;
     private RideMap map;
     private ReplayLog log;
     private int cursorMs;
@@ -113,9 +115,14 @@ public final class ReplayActivity extends Activity {
         content.addView(message);
 
         LinearLayout dashboard = card(content);
-        gauges = new RideGauges(this);
+        gauges = new RideGauges(this, true);
         gauges.setContentDescription("Recorded GPS speed and lean");
         dashboard.addView(gauges, LinearLayout.LayoutParams.MATCH_PARENT, dp(166));
+        vehicleCard = card(content);
+        vehicleCard.addView(label("Motorcycle CAN", 18, PRIMARY));
+        vehicleGauges = new VehicleGauges(this);
+        vehicleCard.addView(vehicleGauges, LinearLayout.LayoutParams.MATCH_PARENT, dp(VehicleGauges.HEIGHT_DP));
+        vehicleCard.setVisibility(View.GONE);
 
         LinearLayout timeline = card(content);
         clock = label("0:00.0 / 0:00.0", 18, PRIMARY);
@@ -293,6 +300,10 @@ public final class ReplayActivity extends Activity {
         slider.setEnabled(log.durationMs > 0);
         slider.setKeyProgressIncrement(1_000);
         gauges.setLeanAvailable(log.hasLean());
+        gauges.setEngineAvailable(log.hasEngine());
+        gauges.getLayoutParams().height = dp(RideGauges.HEIGHT_DP + (log.hasEngine() ? RideGauges.ENGINE_HEIGHT_DP : 0));
+        gauges.requestLayout();
+        vehicleCard.setVisibility(log.hasVehicle() ? View.VISIBLE : View.GONE);
         map.setReplayRoute(log.route);
         boolean hasMarks = !log.markerTimes.isEmpty();
         markers.setVisibility(hasMarks ? View.VISIBLE : View.GONE);
@@ -347,7 +358,8 @@ public final class ReplayActivity extends Activity {
             clock.setText(String.format(Locale.ROOT, "%s / %s", timeText(cursorMs), timeText(log.durationMs)));
         }
         ReplayLog.Frame sample = log.at(cursorMs);
-        gauges.show(sample.position(), sample.lean());
+        gauges.show(sample.position(), sample.lean(), sample.engine());
+        vehicleGauges.show(sample.vehicle(), sample.engine());
         map.showReplayPosition(sample.position());
         updateButtons();
     }

@@ -25,15 +25,34 @@ typedef struct {
     uint8_t gain[3];
 } bmi270_gyro_trim_t;
 
+/** ACC offset registers 0x71–0x73 and GYR offset registers 0x74–0x77.
+ * The last byte contains only the six packed gyro offset high bits.
+ */
+typedef struct {
+    uint8_t offsets[7];
+} bmi270_foc_trim_t;
+
 /** Start sampling with optional saved gyro gain registers restored after sensor reset. */
 esp_err_t bmi270_stream_trimmed_samples(bool (*stop_requested)(void),
                                        void (*on_sample)(const bmi270_sample_t *),
                                        const bmi270_gyro_trim_t *trim);
 
+/** Restore CRT gain and optional FOC offset registers before streaming. */
+esp_err_t bmi270_stream_calibrated_samples(bool (*stop_requested)(void),
+                                          void (*on_sample)(const bmi270_sample_t *),
+                                          const bmi270_gyro_trim_t *trim,
+                                          const bmi270_foc_trim_t *foc);
+
 /** Run blocking CRT while the sensor is stationary and streaming is stopped.
  * Return the new gain registers after verifying that they can be restored.
  */
 esp_err_t bmi270_calibrate_gyro(bmi270_gyro_trim_t *trim);
+
+/** Run blocking accelerometer and gyro FOC after CRT.
+ * The raw sensor Z axis must be vertical (+1g or -1g); keep the board level
+ * and motionless throughout. Verify the offsets can be restored after reset.
+ */
+esp_err_t bmi270_calibrate_foc(const bmi270_gyro_trim_t *trim, bmi270_foc_trim_t *foc);
 
 /**
  * @brief Register the SPI device and verify the BMI270 chip ID.

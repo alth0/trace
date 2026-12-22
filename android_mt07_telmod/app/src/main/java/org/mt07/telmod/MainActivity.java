@@ -72,6 +72,7 @@ public final class MainActivity extends Activity {
     private TextView captureStatus;
     private TextView calibrationStatus;
     private TextView gyroCalibrationStatus;
+    private TextView focCalibrationStatus;
     private TextView batteryVoltage;
     private Button connectionButton;
     private Switch canToggle;
@@ -87,7 +88,11 @@ public final class MainActivity extends Activity {
     private LinearLayout calibrationCard;
     private LinearLayout gyroCalibrationCard;
     private Button gyroCalibrationButton;
+    private LinearLayout focCalibrationCard;
+    private Button focCalibrationButton;
     private RideGauges gauges;
+    private VehicleGauges vehicleGauges;
+    private LinearLayout vehicleCard;
     private RideMap map;
     private File exporting;
 
@@ -181,6 +186,9 @@ public final class MainActivity extends Activity {
                 dp(RideGauges.HEIGHT_DP + RideGauges.ENGINE_HEIGHT_DP));
         batteryVoltage = label("Battery — V", 17, PRIMARY, true);
         dashboard.addView(batteryVoltage);
+        vehicleCard = card(content, "Motorcycle CAN");
+        vehicleGauges = new VehicleGauges(this);
+        vehicleCard.addView(vehicleGauges, LinearLayout.LayoutParams.MATCH_PARENT, dp(VehicleGauges.HEIGHT_DP));
 
         LinearLayout capture = card(content, "Recording");
         captureStatus = label("Connect to start recording.", 15, MUTED, false);
@@ -255,6 +263,12 @@ public final class MainActivity extends Activity {
         gyroCalibrationCard.addView(gyroCalibrationStatus);
         gyroCalibrationButton = button("Calibrate gyro (CRT)", this::confirmGyroCalibration);
         gyroCalibrationCard.addView(gyroCalibrationButton);
+        focCalibrationCard = card(content, "Fast offset compensation (FOC)");
+        focCalibrationCard.addView(label("Perform CRT first. FOC requires a stationary, truly level module (sensor Z vertical).", 15, MUTED, false));
+        focCalibrationStatus = label("FOC status unavailable", 15, MUTED, false);
+        focCalibrationCard.addView(focCalibrationStatus);
+        focCalibrationButton = button("Calibrate accel and gyro (FOC)", this::confirmFocCalibration);
+        focCalibrationCard.addView(focCalibrationButton);
 
         LinearLayout motion = card(content, "BMI270 motion");
         imuValues = label("Waiting for IMU data", 15, PRIMARY, false);
@@ -313,11 +327,23 @@ public final class MainActivity extends Activity {
     private void confirmGyroCalibration() {
         new AlertDialog.Builder(this).setTitle("Calibrate gyro (CRT)")
                 .setMessage("Park the motorcycle, switch off the engine and keep the module still. "
-                        + "The board will retrim the gyroscope and save the result to ESP32 flash.")
+                        + "The board will save CRT to ESP32 NVS. Perform FOC after CRT because a new CRT clears the previous FOC.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Start", (dialog, button) -> {
                     if (service != null) {
                         service.requestGyroCalibration();
+                        render();
+                    }
+                }).show();
+    }
+
+    private void confirmFocCalibration() {
+        new AlertDialog.Builder(this).setTitle("Calibrate accel and gyro (FOC)")
+                .setMessage("Complete CRT first. With the engine off, place the module on a truly level surface with its sensor Z axis vertical. Verify level physically and keep the device completely stationary throughout. Both offsets will be saved to ESP32 NVS.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Start", (dialog, button) -> {
+                    if (service != null) {
+                        service.requestFocCalibration();
                         render();
                     }
                 }).show();
@@ -480,6 +506,9 @@ public final class MainActivity extends Activity {
         Telemetry.Engine engine = state == null || !state.linkReady()
                 || now - state.engineReceived() >= 1_000 ? null : state.engine();
         gauges.show(positionFresh ? position : null, lean, engine);
+        Telemetry.Vehicle vehicle = state == null || !state.linkReady() || now - state.vehicleReceived() > 1000
+                ? null : state.vehicle();
+        vehicleGauges.show(vehicle, engine);
         Telemetry.Battery battery = state == null || !state.linkReady()
                 || now - state.batteryReceived() >= 2_000 ? null : state.battery();
         batteryVoltage.setText(battery == null ? "Battery — V"
@@ -668,15 +697,20 @@ public final class MainActivity extends Activity {
         recordButton.setText(recording ? "Stop recording"
                 : simulator ? "Record telemetry CSV" : "Record telemetry (.mt07)");
         dashboard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
+        vehicleCard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
         calibrationCard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
         gyroCalibrationCard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
+        focCalibrationCard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
         calibrationButton.setEnabled(local && state.canCalibrate());
         gyroCalibrationButton.setEnabled(local && state.canCalibrateGyro());
+        focCalibrationButton.setEnabled(local && state.canCalibrateFoc());
         if (local) {
             calibrationStatus.setText(state.calibrationStatus());
             gyroCalibrationStatus.setText(state.gyroCalibrationStatus());
+            focCalibrationStatus.setText(state.focCalibrationStatus());
         } else {
             gyroCalibrationStatus.setText("Park the motorcycle and switch off the engine.");
+            focCalibrationStatus.setText("FOC status unavailable");
         }
         canToggle.setVisibility(canContext ? View.VISIBLE : View.GONE);
         canToggle.setEnabled(!waiting && !anyRecording);

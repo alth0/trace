@@ -66,6 +66,16 @@ main { max-width: 1544px; padding: 15px 22px 10px; margin: auto; }
 .engine-gear span, .rpm-scale { color: var(--dim); font-size: 11px; }
 .engine-gear .neutral { color: var(--mint); }
 .engine-gear .unavailable { color: var(--dim); }
+.vehicle-card { margin-bottom: 12px; }
+.vehicle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 12px; padding: 4px 13px 15px; }
+.vehicle-metric { display: grid; gap: 5px; }
+.vehicle-metric span, .vehicle-bar span { color: var(--dim); font-size: 11px; }
+.vehicle-metric strong { font-size: 23px; font-variant-numeric: tabular-nums; }
+.vehicle-metric .active { color: var(--red); }
+.vehicle-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 0 13px 8px; }
+.vehicle-bar { display: grid; grid-template-columns: 1fr auto; gap: 7px; }
+.vehicle-bar progress { grid-column: 1 / -1; width: 100%; accent-color: var(--mint); height: 12px; }
+@media (max-width: 700px) { .vehicle-bars { grid-template-columns: 1fr; } }
 #engine-rpm.redline { color: var(--red); }
 .rpm-meter { position: relative; height: 12px; border-radius: 6px; overflow: hidden;
   background: linear-gradient(90deg, var(--border) var(--redline), #713845 var(--redline)); }

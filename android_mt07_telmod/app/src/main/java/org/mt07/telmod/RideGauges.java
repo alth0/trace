@@ -35,7 +35,7 @@ final class RideGauges extends View {
     private final Path horizonClip = new Path();
     private final Path rpmClip = new Path();
     private final float density;
-    private final boolean showEngine;
+    private boolean showEngine;
     private Telemetry.Position position;
     private Telemetry.Lean attitude;
     private boolean leanAvailable = true;
@@ -63,6 +63,11 @@ final class RideGauges extends View {
         invalidate();
     }
 
+    void setEngineAvailable(boolean available) {
+        showEngine = available;
+        invalidate();
+    }
+
     void show(Telemetry.Position fix, Telemetry.Lean estimate) {
         show(fix, estimate, null);
     }
@@ -76,7 +81,7 @@ final class RideGauges extends View {
         }
         boolean engineValid = showEngine && engine != null && engine.valid();
         int nextRpm = engineValid ? engine.rpm() : 0;
-        int nextGear = engineValid && engine.gear() >= 0 && engine.gear() <= 6 ? engine.gear() : -1;
+        int nextGear = engineValid && engine.gear() >= 0 && engine.gear() <= 7 ? engine.gear() : -1;
         if (Objects.equals(position, fix) && Objects.equals(attitude, estimate)
                 && rpm == nextRpm && gear == nextGear) {
             return;
@@ -92,7 +97,7 @@ final class RideGauges extends View {
     private void describeReadings() {
         String engineDescription = showEngine
                 ? "Engine speed " + rpm + " RPM. Gear "
-                        + (gear == 0 ? "neutral" : gear < 0 ? "unavailable" : Integer.toString(gear)) + ". "
+                        + (gear == 0 ? "neutral" : gear == 7 ? "between gears" : gear < 0 ? "unavailable" : Integer.toString(gear)) + ". "
                 : "";
         setContentDescription(engineDescription + "GPS speed " + speedText() + " kilometers per hour. "
                 + (attitude == null ? (leanAvailable ? "Waiting for lean estimate." : "No recorded lean.")
@@ -143,7 +148,7 @@ final class RideGauges extends View {
         text(canvas, Integer.toString(rpm), left, 46, 34, rpm >= REDLINE_RPM ? REDLINE : TEXT,
                 true, Paint.Align.LEFT);
         text(canvas, "GEAR", gearX, 12, 11, MUTED, false);
-        String gearText = gear == 0 ? "N" : gear < 0 ? "-" : Integer.toString(gear);
+        String gearText = gear == 0 ? "N" : gear == 7 ? "↔" : gear < 0 ? "-" : Integer.toString(gear);
         text(canvas, gearText, gearX, 46, 34, gear == 0 ? LEAN : gear < 0 ? MUTED : TEXT, true);
 
         float redline = left + barWidth * REDLINE_RPM / MAX_RPM;

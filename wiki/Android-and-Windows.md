@@ -12,6 +12,10 @@ The board supplies the GPS data. The live trail and recording work offline. In *
 
 ## Record from the board
 
+The vehicle CAN cockpit displays RPM, gear and ECU gear, TCS/PWR, brake, front and rear wheel speed, three throttle signals, temperatures, rear pulses and starter/neutral status. Freshness is shown independently for each CAN source. Both companions record these values in `.mt07` and show them during replay.
+
+The **Telemetry module** context has separate **Calibrate gyro (CRT)** and **Calibrate accel and gyro (FOC)** actions. Perform CRT first. FOC requires a truly level, stationary module with sensor Z vertical and the engine off. Both are saved to ESP32 NVS. A new successful CRT clears the previous FOC. [Calibration procedure](03-Hardware-Mounting-and-Calibration.md#bmi270-fast-offset-compensation)
+
 1. Flash [telemetry firmware](Telemetry-Firmware.md#set-up-the-board) or [bletest](BLE-Telemetry.md#connect-to-the-ble-test), then connect in the matching context.
 2. For optional CAN in **bletest**, enable **Include CAN (GVRET CSV)** before recording. The board needs the CAN capture characteristic, a compatible ATT MTU and traffic at the configured bitrate. Capture is listen-only and defaults to 500 kbit/s. [CAN notification](BLE-Telemetry.md#can-notification)
 3. Tap **Record telemetry (.mt07)**. Include an initial stationary interval for desktop replay. Tap **Mark event** to flag 100 ms of telemetry, starting at the next recorded sample's device timestamp. Overlapping marks extend the interval.
@@ -21,6 +25,12 @@ The board supplies the GPS data. The live trail and recording work offline. In *
 ### Screen-off capture
 
 Start the capture while the app is visible. The foreground service holds a CPU wake lock during recording and provides a stop action in its notification. Allow notifications if Android prompts for them. Under **Screen-off capture**, **Disable battery optimization** opens Android's exemption prompt. Approve it or set the app's exemption in system settings. Service availability still depends on the system and BLE link. Disconnecting ends the current recording. [Capture service](../android_mt07_telmod/app/src/main/java/org/mt07/telmod/CaptureService.java)
+
+## Windows companion
+
+The native Windows BLE central supports the same three connection contexts, recording formats, event marks and calibration commands as the Android app. It includes a live cockpit, an offline GPS trail with optional OpenStreetMap tiles, separate CAN capture in bletest and `.mt07` timeline replay.
+
+Open `windows_mt07_telmod/dist/Mt07Telemetry.exe` after publishing. Install the .NET 10 SDK to rebuild from source, then run `.\build.ps1 -SelfTest` in `windows_mt07_telmod`. The published folder contains the runtime dependencies. During recording, the Windows process requests that automatic system sleep be suppressed. [Windows companion build and usage](../windows_mt07_telmod/README.md)
 
 ## Test with the Windows BLE simulator
 

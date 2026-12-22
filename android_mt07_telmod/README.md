@@ -4,4 +4,8 @@ Select **Telemetry module** for live MT07-LEAN gauges, a GPS trail, mounting cal
 
 Use **Mark event** while recording to flag the next 100 ms of telemetry. Use **Export recording** to export each file. For a Telemetry module capture, **Replay recording** opens the timeline with the saved lean, speed and GPS trail. The phone can replay exported `.mt07` files through **Open .mt07 file…**. [Desktop replay and file format](../wiki/Replay-and-Simulation.md)
 
+In the Telemetry module context, perform **Calibrate gyro (CRT)** before **Calibrate accel and gyro (FOC)**. FOC requires a truly level, stationary module with sensor Z vertical and the engine off. Both are saved to ESP32 NVS. A new successful CRT clears the previous FOC. [Calibration procedure](../wiki/03-Hardware-Mounting-and-Calibration.md#bmi270-fast-offset-compensation)
+
+The Motorcycle CAN cockpit includes RPM, gear, ECU gear, TCS and power modes, front/rear wheel speeds, grip/actual/commanded throttle, brake, coolant and air temperatures, rear pulses and starter/neutral status. These signals are recorded and available in timeline replay. [CAN signals](../wiki/BLE-Telemetry.md#decoded-mt-07-can-telemetry)
+
 Build with JDK 17 and Android SDK 35. From this directory, run `./gradlew assembleDebug` on macOS/Linux or `.\gradlew.bat assembleDebug` on Windows. The debug APK appears in `app/build/outputs/apk/debug/`. [Host build instructions](../wiki/Android-and-Windows.md#build-the-host-applications)

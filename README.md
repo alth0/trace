@@ -1,6 +1,6 @@
 # MT-07 Telemetry Logger
 
-This repository contains an ESP32-S3 motorcycle telemetry module for the 2025 Yamaha MT-07 with a Bosch BMI270 IMU and a FOXEER M10Q-250 receiver based on u-blox M10. The telemetry firmware estimates roll and pitch with a four-state EKF and streams the estimate and raw sensor data to an Android recorder over BLE.
+This repository contains an ESP32-S3 motorcycle telemetry module for the 2025 Yamaha MT-07 with a Bosch BMI270 IMU and a FOXEER M10Q-250 receiver based on u-blox M10. The telemetry firmware estimates roll and pitch with a four-state EKF and streams the estimate and raw sensor data to Android and Windows companion apps over BLE.
 
 ## Hardware and wiring
 
@@ -50,6 +50,7 @@ Open `simulation-results/lean_ekf.png` and `lean_ekf_stress.png` in the same dir
 | [BLE sensor test](bletest_mt07_telmod/) | Raw IMU and GPS streams for replay, with optional listen-only CAN recording |
 | [GVRET bridge](gvret_mt07_telmod/) | Classic CAN capture in SavvyCAN over native USB or Wi-Fi TCP |
 | [Android app](android_mt07_telmod/) | Live gauges and GPS trail, mounting calibration, `.mt07` recording and timeline replay |
+| [Windows companion](windows_mt07_telmod/) | Native BLE central, live cockpit, calibration, compatible recordings and timeline replay |
 | [Windows BLE simulator](components/sim_tools/ble_simulator/) | Synthetic BLE sensor notifications for app development |
 | [Desktop simulation and replay](components/sim_tools/) | Live EKF cockpit, synthetic scenarios, and recording replay |
 | [KiCad design](kicad_mt07_telmod/) | Schematics, PCB layout, component libraries and parts lists |

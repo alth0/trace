@@ -24,9 +24,10 @@
 #define ENGINE_PACKET_SIZE 8
 #define ENGINE_PUBLISH_HZ 60u
 #define ENGINE_PUBLISH_INTERVAL_US ((1000000u + ENGINE_PUBLISH_HZ - 1u) / ENGINE_PUBLISH_HZ)
-#define ENGINE_CAN_TIMEOUT_MS 500u
+#define VEHICLE_PUBLISH_DIVIDER 3u
 #define CALIBRATION_PACKET_SIZE 11
 #define GYRO_CALIBRATION_PACKET_SIZE 9
+#define FOC_PACKET_SIZE 15
 #define BATTERY_PACKET_SIZE 7
 #define CALIBRATION_START 1
 #endif
@@ -56,15 +57,19 @@ static const ble_uuid128_t engine_uuid = TELEMETRY_UUID(0x08);
 static const ble_uuid128_t calibration_uuid = TELEMETRY_UUID(0x06);
 static const ble_uuid128_t gyro_calibration_uuid = TELEMETRY_UUID(0x09);
 static const ble_uuid128_t battery_uuid = TELEMETRY_UUID(0x0A);
+static const ble_uuid128_t foc_uuid = TELEMETRY_UUID(0x0B);
+static const ble_uuid128_t vehicle_uuid = TELEMETRY_UUID(0x0C);
 static QueueHandle_t lean_queue;
 /** ISR writes replace the pending engine reading. The BLE host consumes the newest one. */
-static QueueHandle_t engine_queue;
+static QueueHandle_t vehicle_queue;
 static esp_timer_handle_t engine_publish_timer;
 static struct ble_npl_event engine_publish_event;
 static QueueHandle_t calibration_status_queue;
 static QueueHandle_t calibration_requests;
 static QueueHandle_t gyro_calibration_status_queue;
 static QueueHandle_t gyro_calibration_requests;
+static QueueHandle_t foc_status_queue;
+static QueueHandle_t foc_requests;
 static QueueHandle_t battery_queue;
 #endif
 /** UUID of the GPS input for offline EKF replay. */
@@ -111,8 +116,10 @@ static characteristic_value_t gps_value = {.length = GPS_PACKET_SIZE};
 #ifdef CONFIG_MT07_PROJECT_ATTITUDE
 static characteristic_value_t lean_value = {.length = LEAN_PACKET_SIZE};
 static characteristic_value_t engine_value = {.length = ENGINE_PACKET_SIZE};
+static characteristic_value_t vehicle_value = {.length = VEHICLE_PACKET_SIZE};
 static characteristic_value_t calibration_value = {.length = CALIBRATION_PACKET_SIZE};
 static characteristic_value_t gyro_calibration_value = {.length = GYRO_CALIBRATION_PACKET_SIZE};
+static characteristic_value_t foc_value = {.length = FOC_PACKET_SIZE};
 static characteristic_value_t battery_value = {.length = BATTERY_PACKET_SIZE};
 #endif
 /** Most recently published GPS input for replay. */
@@ -167,7 +174,12 @@ static int access_calibration(uint16_t connection, uint16_t attribute,
          gyro_calibration_value.bytes[7] == BLE_GYRO_RETRIMMING)) {
         return BLE_ATT_ERR_UNLIKELY;
     }
-    QueueHandle_t requests = arg == &gyro_calibration_value ? gyro_calibration_requests : calibration_requests;
+    if (foc_value.available &&
+        (foc_value.bytes[13] == BLE_FOC_CHECKING || foc_value.bytes[13] == BLE_FOC_RUNNING)) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    QueueHandle_t requests = arg == &foc_value ? foc_requests :
+        arg == &gyro_calibration_value ? gyro_calibration_requests : calibration_requests;
     return xQueueSend(requests, &command, 0) == pdTRUE ? 0 : BLE_ATT_ERR_UNLIKELY;
 }
 #endif
@@ -266,6 +278,20 @@ static const struct ble_gatt_svc_def services[] = {
                 .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
                 .val_handle = &battery_value.handle,
             },
+            {
+                .uuid = &foc_uuid.u,
+                .access_cb = access_calibration,
+                .arg = &foc_value,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY | BLE_GATT_CHR_F_WRITE,
+                .val_handle = &foc_value.handle,
+            },
+            {
+                .uuid = &vehicle_uuid.u,
+                .access_cb = read_telemetry,
+                .arg = &vehicle_value,
+                .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
+                .val_handle = &vehicle_value.handle,
+            },
 #endif
             {0},
         },
@@ -292,24 +318,50 @@ static void publish_engine(struct ble_npl_event *event) {
         return;
     }
 
-    static ble_engine_sample_t engine = {.gear = BLE_ENGINE_GEAR_UNKNOWN};
-    bool updated = xQueueReceive(engine_queue, &engine, 0) == pdTRUE;
+    static vehicle_can_sample_t vehicle;
+    static uint32_t last_engine_timestamp;
+    static uint16_t last_vehicle_mask;
+    static bool engine_was_valid;
+    static unsigned vehicle_tick;
+    xQueueReceive(vehicle_queue, &vehicle, 0);
     const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
-    if ((!engine_value.available && !engine.valid) ||
-        (engine.valid && now_ms - engine.timestamp_ms >= ENGINE_CAN_TIMEOUT_MS)) {
-        engine = (ble_engine_sample_t){.timestamp_ms = now_ms, .gear = BLE_ENGINE_GEAR_UNKNOWN};
-        updated = true;
+    const uint16_t valid = vehicle_fresh_mask(&vehicle, now_ms);
+    const bool engine_valid = (valid & VEH_VALID(VEH_ENGINE)) != 0;
+    const uint32_t engine_timestamp = vehicle.timestamp_ms[VEH_ENGINE];
+    if (!engine_value.available || engine_valid != engine_was_valid ||
+        (engine_valid && engine_timestamp != last_engine_timestamp)) {
+        put_le32(engine_value.bytes, engine_valid ? engine_timestamp : now_ms);
+        put_le16(engine_value.bytes + 4, engine_valid ? vehicle.rpm : 0);
+        engine_value.bytes[6] = engine_valid ? vehicle.gear : BLE_ENGINE_GEAR_UNKNOWN;
+        engine_value.bytes[7] = engine_valid ? 1 : 0;
+        engine_value.available = true;
+        last_engine_timestamp = engine_timestamp;
+        engine_was_valid = engine_valid;
+        ble_gatts_chr_updated(engine_value.handle);
     }
-    if (!updated) {
-        return;
-    }
-
-    put_le32(engine_value.bytes, engine.timestamp_ms);
-    put_le16(engine_value.bytes + 4, engine.rpm);
-    engine_value.bytes[6] = engine.gear;
-    engine_value.bytes[7] = engine.valid ? 1 : 0;
-    engine_value.available = true;
-    ble_gatts_chr_updated(engine_value.handle);
+    // The additional CAN values use a 20 Hz snapshot, independent of the
+    // incoming frame rate. The legacy tachometer remains at up to 60 Hz.
+    if (++vehicle_tick < VEHICLE_PUBLISH_DIVIDER) return;
+    vehicle_tick = 0;
+    if (valid == 0 && last_vehicle_mask == 0 && vehicle_value.available) return;
+    last_vehicle_mask = valid;
+    uint8_t *bytes = vehicle_value.bytes;
+    put_le32(bytes, now_ms);
+    put_le16(bytes + 4, valid);
+    bytes[6] = vehicle.ecu_gear | (vehicle.tcs << 3);
+    bytes[7] = vehicle.pwr | (vehicle.pwr_dash << 2) |
+        (vehicle.starter ? 0x10 : 0) | (vehicle.first_start ? 0x20 : 0) |
+        (vehicle.brake ? 0x40 : 0) | (vehicle.neutral ? 0x80 : 0);
+    bytes[8] = vehicle.rear_pulses;
+    bytes[9] = vehicle.water_temp;
+    bytes[10] = vehicle.air_temp;
+    put_le16(bytes + 11, vehicle.rear_speed);
+    put_le16(bytes + 13, vehicle.front_speed);
+    put_le16(bytes + 15, vehicle.aps);
+    put_le16(bytes + 17, vehicle.tps);
+    bytes[19] = vehicle.commanded_tps;
+    vehicle_value.available = true;
+    ble_gatts_chr_updated(vehicle_value.handle);
 }
 #endif
 
@@ -379,6 +431,18 @@ static void publish_samples(struct ble_npl_event *event) {
         gyro_calibration_value.bytes[8] = gyro.trim_applied ? 1 : 0;
         gyro_calibration_value.available = true;
         ble_gatts_chr_updated(gyro_calibration_value.handle);
+    }
+    ble_foc_status_t foc;
+    if (xQueueReceive(foc_status_queue, &foc, 0) == pdTRUE) {
+        put_le32(foc_value.bytes, foc.timestamp_ms);
+        for (unsigned axis = 0; axis < 3; ++axis) {
+            foc_value.bytes[4 + axis] = (uint8_t)foc.accel[axis];
+            put_le16(foc_value.bytes + 7 + 2 * axis, (uint16_t)foc.gyro[axis]);
+        }
+        foc_value.bytes[13] = foc.state;
+        foc_value.bytes[14] = foc.applied ? 1 : 0;
+        foc_value.available = true;
+        ble_gatts_chr_updated(foc_value.handle);
     }
     ble_battery_sample_t battery;
     if (xQueueReceive(battery_queue, &battery, 0) == pdTRUE) {
@@ -548,9 +612,9 @@ void ble_telemetry_submit_lean(const ble_lean_sample_t *sample) {
     xQueueOverwrite(lean_queue, sample);
 }
 
-bool ble_telemetry_submit_engine_from_isr(const ble_engine_sample_t *sample) {
+bool ble_telemetry_submit_vehicle_from_isr(const vehicle_can_sample_t *sample) {
     BaseType_t woken = pdFALSE;
-    xQueueOverwriteFromISR(engine_queue, sample, &woken);
+    xQueueOverwriteFromISR(vehicle_queue, sample, &woken);
     return woken == pdTRUE;
 }
 
@@ -570,6 +634,15 @@ bool ble_telemetry_take_gyro_calibration_request(void) {
 
 void ble_telemetry_submit_gyro_calibration(const ble_gyro_calibration_status_t *status) {
     xQueueOverwrite(gyro_calibration_status_queue, status);
+}
+
+bool ble_telemetry_take_foc_request(void) {
+    uint8_t command;
+    return xQueueReceive(foc_requests, &command, 0) == pdTRUE;
+}
+
+void ble_telemetry_submit_foc(const ble_foc_status_t *status) {
+    xQueueOverwrite(foc_status_queue, status);
 }
 
 void ble_telemetry_submit_battery(const ble_battery_sample_t *sample) {
@@ -600,14 +673,16 @@ esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
     }
 #ifdef CONFIG_MT07_PROJECT_ATTITUDE
     lean_queue = xQueueCreate(1, sizeof(ble_lean_sample_t));
-    engine_queue = xQueueCreate(1, sizeof(ble_engine_sample_t));
+    vehicle_queue = xQueueCreate(1, sizeof(vehicle_can_sample_t));
     calibration_status_queue = xQueueCreate(1, sizeof(ble_calibration_status_t));
     calibration_requests = xQueueCreate(1, sizeof(uint8_t));
     gyro_calibration_status_queue = xQueueCreate(1, sizeof(ble_gyro_calibration_status_t));
     gyro_calibration_requests = xQueueCreate(1, sizeof(uint8_t));
+    foc_status_queue = xQueueCreate(1, sizeof(ble_foc_status_t));
+    foc_requests = xQueueCreate(1, sizeof(uint8_t));
     battery_queue = xQueueCreate(1, sizeof(ble_battery_sample_t));
-    if (!lean_queue || !engine_queue || !calibration_status_queue || !calibration_requests ||
-        !gyro_calibration_status_queue || !gyro_calibration_requests || !battery_queue) {
+    if (!lean_queue || !vehicle_queue || !calibration_status_queue || !calibration_requests ||
+        !gyro_calibration_status_queue || !gyro_calibration_requests || !foc_status_queue || !foc_requests || !battery_queue) {
         return ESP_ERR_NO_MEM;
     }
 #endif

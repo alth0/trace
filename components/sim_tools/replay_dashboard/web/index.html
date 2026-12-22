@@ -78,6 +78,26 @@
         <div class="gauge-footer"><span>Lat <b id="lat-g">—</b></span><span>Long <b id="long-g">—</b></span></div>
       </article>
     </section>
+    <article class="card vehicle-card" id="vehicle-card" hidden>
+      <div class="card-head"><h2>Motorcycle CAN</h2><span class="unit">Recorded</span></div>
+      <div class="vehicle-grid">
+        <div class="vehicle-metric"><span>FRONT km/h</span><strong id="can-front">—</strong></div>
+        <div class="vehicle-metric"><span>REAR km/h</span><strong id="can-rear">—</strong></div>
+        <div class="vehicle-metric"><span>ECU GEAR</span><strong id="can-ecu">—</strong></div>
+        <div class="vehicle-metric"><span>TCS</span><strong id="can-tcs">—</strong></div>
+        <div class="vehicle-metric"><span>PWR</span><strong id="can-pwr">—</strong></div>
+        <div class="vehicle-metric"><span>BRAKE</span><strong id="can-brake">—</strong></div>
+        <div class="vehicle-metric"><span>COOLANT °C</span><strong id="can-water">—</strong></div>
+        <div class="vehicle-metric"><span>AIR °C</span><strong id="can-air">—</strong></div>
+        <div class="vehicle-metric"><span>REAR PULSES</span><strong id="can-pulses">—</strong></div>
+      </div>
+      <div class="vehicle-bars">
+        <div class="vehicle-bar"><span>Throttle grip</span><strong id="can-aps">—</strong><progress id="can-aps-bar" max="100" value="0"></progress></div>
+        <div class="vehicle-bar"><span>Throttle valve</span><strong id="can-tps">—</strong><progress id="can-tps-bar" max="100" value="0"></progress></div>
+        <div class="vehicle-bar"><span>Commanded throttle</span><strong id="can-command">—</strong><progress id="can-command-bar" max="100" value="0"></progress></div>
+      </div>
+      <div class="map-footer"><span id="can-start">Starter — · First start —</span><span id="can-neutral">Neutral switch — · PWR dash —</span></div>
+    </article>
     <section class="analysis">
       <article class="card traces">
         <div class="card-head"><h2>Telemetry traces</h2><div class="actions">

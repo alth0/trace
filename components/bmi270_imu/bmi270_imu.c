@@ -4,6 +4,7 @@
  */
 
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdbool.h>
@@ -271,6 +272,49 @@ static int8_t restore_gyro_trim(struct bmi2_dev *imu, const bmi270_gyro_trim_t *
     return result;
 }
 
+/** Restore only the offset bits, preserving the CRT gain enable bit. */
+static int8_t restore_foc_trim(struct bmi2_dev *imu, const bmi270_foc_trim_t *foc) {
+    const uint8_t previous_aps = imu->aps_status;
+    uint8_t registers[7];
+    memcpy(registers, foc->offsets, sizeof(registers));
+    if (registers[6] & 0xC0u) {
+        return BMI2_E_INVALID_INPUT;
+    }
+    int8_t result = bmi2_set_adv_power_save(BMI2_DISABLE, imu);
+    uint8_t flags;
+    if (result == BMI2_OK) {
+        result = bmi2_get_regs(BMI2_GYR_OFF_COMP_6_ADDR, &flags, 1, imu);
+    }
+    if (result == BMI2_OK) {
+        registers[6] |= flags & 0xC0u;
+        result = bmi2_set_regs(BMI2_ACC_OFF_COMP_0_ADDR, registers, sizeof(registers), imu);
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_set_accel_offset_comp(BMI2_ENABLE, imu);
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_set_gyro_offset_comp(BMI2_ENABLE, imu);
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_get_regs(BMI2_ACC_OFF_COMP_0_ADDR, registers, sizeof(registers), imu);
+    }
+    if (result == BMI2_OK) {
+        const bool enabled = (registers[6] & BMI2_GYR_OFF_COMP_EN_MASK) != 0;
+        registers[6] &= 0x3Fu;
+        result = enabled && memcmp(registers, foc->offsets, sizeof(registers)) == 0 ? BMI2_OK : BMI2_E_COM_FAIL;
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_get_regs(BMI2_NV_CONF_ADDR, &flags, 1, imu);
+        if (result == BMI2_OK && !(flags & BMI2_NV_ACC_OFFSET_MASK)) {
+            result = BMI2_E_COM_FAIL;
+        }
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_set_adv_power_save(previous_aps, imu);
+    }
+    return result;
+}
+
 static struct bmi2_dev imu_device(void) {
     return (struct bmi2_dev){
         .intf = BMI2_SPI_INTF,
@@ -283,12 +327,14 @@ static struct bmi2_dev imu_device(void) {
 }
 
 /** Initialize the device, optionally restoring trim or performing the configured test CRT. */
-static esp_err_t initialize_imu(struct bmi2_dev *imu, const bmi270_gyro_trim_t *trim) {
+static esp_err_t initialize_imu(struct bmi2_dev *imu, const bmi270_gyro_trim_t *trim,
+                                const bmi270_foc_trim_t *foc) {
     if (check_bmi270_result(bmi270_init(imu), "initialization") != ESP_OK) {
         return ESP_FAIL;
     }
     if (trim) {
-        return check_bmi270_result(restore_gyro_trim(imu, trim), "restore gyro trim");
+        esp_err_t err = check_bmi270_result(restore_gyro_trim(imu, trim), "restore gyro trim");
+        return err == ESP_OK && foc ? check_bmi270_result(restore_foc_trim(imu, foc), "restore FOC offsets") : err;
     }
 
 #ifdef CONFIG_MT07_IMU_VOLATILE_CRT
@@ -330,9 +376,166 @@ esp_err_t bmi270_calibrate_gyro(bmi270_gyro_trim_t *trim) {
     }
     // Verify that the correction can be reloaded after a sensor reset before saving it.
     imu = imu_device();
-    esp_err_t err = initialize_imu(&imu, &measured);
+    esp_err_t err = initialize_imu(&imu, &measured, NULL);
     if (err == ESP_OK) {
         *trim = measured;
+    }
+    return err;
+}
+
+/* Use fixed FOC ranges so the motion checks match the raw data even while
+ * SensorAPI changes its ODR and gyro range internally. */
+#define FOC_ACCEL_SCALE (8.0f / 32768.0f)
+#define FOC_GYRO_SCALE (2000.0f / 32768.0f)
+#define FOC_MAX_HORIZONTAL_G 0.035f
+#define FOC_MAX_NORM_ERROR_G 0.05f
+#define FOC_MAX_GYRO_DPS 3.0f
+
+/* Accessed only by the IMU task, while the blocking FOC function owns SPI. */
+static int foc_z_sign;
+static bool foc_motion_detected;
+
+static bool foc_level(const float accel[3], const float gyro[3], int sign) {
+    const float horizontal = hypotf(accel[0], accel[1]);
+    return horizontal <= FOC_MAX_HORIZONTAL_G &&
+           fabsf(accel[2] * sign - 1.0f) <= FOC_MAX_NORM_ERROR_G &&
+           hypotf(hypotf(gyro[0], gyro[1]), gyro[2]) <= FOC_MAX_GYRO_DPS;
+}
+
+static void foc_decode_axes(const uint8_t *bytes, float scale, float axes[3]) {
+    for (unsigned axis = 0; axis < 3; ++axis) {
+        axes[axis] = (int16_t)((uint16_t)bytes[2 * axis] | ((uint16_t)bytes[2 * axis + 1] << 8)) * scale;
+    }
+}
+
+/** Check the actual samples consumed by SensorAPI throughout the FOC operation.
+ * A read of the other sensor's data does not consume the data-ready flag of
+ * the sensor being averaged by SensorAPI.
+ */
+static BMI2_INTF_RETURN_TYPE foc_spi_read(uint8_t reg_addr, uint8_t *data,
+                                        uint32_t len, void *intf_ptr) {
+    int8_t result = bmi270_spi_read(reg_addr, data, len, intf_ptr);
+    if (result != BMI2_OK || len < 7) {
+        return result;
+    }
+    const uint8_t address = reg_addr & 0x7Fu;
+    const uint32_t end = address + len - 1;
+    const bool has_accel = address <= BMI2_ACC_X_LSB_ADDR && end >= BMI2_ACC_X_LSB_ADDR + 6;
+    const bool has_gyro = address <= BMI2_GYR_X_LSB_ADDR && end >= BMI2_GYR_X_LSB_ADDR + 6;
+    if (!has_accel && !has_gyro) {
+        return result;
+    }
+    uint8_t other[7];
+    float accel[3], gyro[3];
+    if (has_accel) {
+        foc_decode_axes(data + 1 + BMI2_ACC_X_LSB_ADDR - address, FOC_ACCEL_SCALE, accel);
+    } else {
+        result = bmi270_spi_read(BMI2_ACC_X_LSB_ADDR, other, sizeof(other), intf_ptr);
+        if (result != BMI2_OK) return result;
+        foc_decode_axes(other + 1, FOC_ACCEL_SCALE, accel);
+    }
+    if (has_gyro) {
+        foc_decode_axes(data + 1 + BMI2_GYR_X_LSB_ADDR - address, FOC_GYRO_SCALE, gyro);
+    } else {
+        result = bmi270_spi_read(BMI2_GYR_X_LSB_ADDR, other, sizeof(other), intf_ptr);
+        if (result != BMI2_OK) return result;
+        foc_decode_axes(other + 1, FOC_GYRO_SCALE, gyro);
+    }
+    if (!foc_level(accel, gyro, foc_z_sign)) {
+        foc_motion_detected = true;
+        return BMI2_E_COM_FAIL;
+    }
+    return BMI2_OK;
+}
+
+static int8_t configure_foc(struct bmi2_dev *imu) {
+    struct bmi2_sens_config config[2] = {{.type = BMI2_ACCEL}, {.type = BMI2_GYRO}};
+    int8_t result = bmi2_get_sensor_config(config, 2, imu);
+    if (result == BMI2_OK) {
+        config[0].cfg.acc.odr = BMI2_ACC_ODR_100HZ;
+        config[0].cfg.acc.range = BMI2_ACC_RANGE_8G;
+        config[1].cfg.gyr.odr = BMI2_GYR_ODR_100HZ;
+        config[1].cfg.gyr.range = BMI2_GYR_RANGE_2000;
+        result = bmi2_set_sensor_config(config, 2, imu);
+    }
+    if (result == BMI2_OK) {
+        uint8_t sensors[] = {BMI2_ACCEL, BMI2_GYRO};
+        result = bmi2_sensor_enable(sensors, 2, imu);
+    }
+    return result;
+}
+
+esp_err_t bmi270_calibrate_foc(const bmi270_gyro_trim_t *trim, bmi270_foc_trim_t *foc) {
+    if (!imu_spi_ready) return ESP_ERR_INVALID_STATE;
+    if (!trim || !foc) return ESP_ERR_INVALID_ARG;
+    struct bmi2_dev imu = imu_device();
+    if (initialize_imu(&imu, trim, NULL) != ESP_OK) return ESP_FAIL;
+    int8_t result = bmi2_set_accel_offset_comp(BMI2_DISABLE, &imu);
+    if (result == BMI2_OK) result = bmi2_set_gyro_offset_comp(BMI2_DISABLE, &imu);
+    if (result == BMI2_OK) result = configure_foc(&imu);
+    if (result != BMI2_OK) return check_bmi270_result(result, "FOC configuration");
+    bmi270_delay_us(150000, imu.intf_ptr);
+    struct bmi2_sens_data data = {0};
+    result = bmi2_get_sensor_data(&data, &imu);
+    if (result != BMI2_OK) return check_bmi270_result(result, "FOC precheck");
+    foc_z_sign = data.acc.z < 0 ? -1 : 1;
+    foc_motion_detected = false;
+    imu.read = foc_spi_read;
+    /* Confirm a level, stationary raw sensor without any previous FOC offsets. */
+    for (unsigned i = 0; i < 20 && result == BMI2_OK; ++i) {
+        bmi270_delay_us(20000, imu.intf_ptr);
+        result = bmi2_get_sensor_data(&data, &imu);
+    }
+    if (result == BMI2_OK) {
+        const struct bmi2_accel_foc_g_value reference = {.z = 1, .sign = foc_z_sign < 0};
+        result = bmi2_perform_accel_foc(&reference, &imu);
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_perform_gyro_foc(&imu);
+    }
+    if (foc_motion_detected) {
+        ESP_LOGW(TAG, "FOC rejected: movement or sensor not level");
+        return ESP_ERR_INVALID_STATE;
+    }
+    imu.read = bmi270_spi_read;
+    bmi270_foc_trim_t measured;
+    if (result == BMI2_OK) {
+        result = bmi2_get_regs(BMI2_ACC_OFF_COMP_0_ADDR, measured.offsets, sizeof(measured.offsets), &imu);
+    }
+    if (check_bmi270_result(result, "FOC") != ESP_OK) return ESP_FAIL;
+    measured.offsets[6] &= 0x3Fu;
+    imu = imu_device();
+    esp_err_t err = initialize_imu(&imu, trim, &measured);
+    if (err == ESP_OK) {
+        err = check_bmi270_result(configure_foc(&imu), "FOC verification configuration");
+    }
+    if (err == ESP_OK) {
+        bmi270_delay_us(150000, imu.intf_ptr);
+        // Check the actual compensated readings after reset, including -Z mounting.
+        imu.read = foc_spi_read;
+        float accel[3] = {0}, gyro[3] = {0};
+        for (unsigned i = 0; i < 20 && result == BMI2_OK; ++i) {
+            bmi270_delay_us(20000, imu.intf_ptr);
+            result = bmi2_get_sensor_data(&data, &imu);
+            if (result == BMI2_OK) {
+                accel[0] += data.acc.x * (FOC_ACCEL_SCALE / 20);
+                accel[1] += data.acc.y * (FOC_ACCEL_SCALE / 20);
+                accel[2] += data.acc.z * (FOC_ACCEL_SCALE / 20);
+                gyro[0] += data.gyr.x * (FOC_GYRO_SCALE / 20);
+                gyro[1] += data.gyr.y * (FOC_GYRO_SCALE / 20);
+                gyro[2] += data.gyr.z * (FOC_GYRO_SCALE / 20);
+            }
+        }
+        if (result == BMI2_OK &&
+            (hypotf(accel[0], accel[1]) > 0.015f || fabsf(accel[2] * foc_z_sign - 1.0f) > 0.02f ||
+             hypotf(hypotf(gyro[0], gyro[1]), gyro[2]) > 1.0f)) {
+            ESP_LOGW(TAG, "FOC verification rejected residual acceleration or angular rate");
+            result = BMI2_E_INVALID_STATUS;
+        }
+        err = check_bmi270_result(result, "FOC verification");
+    }
+    if (err == ESP_OK) {
+        *foc = measured;
     }
     return err;
 }
@@ -360,7 +563,8 @@ static void print_sample(const bmi270_sample_t *sample) {
  */
 static esp_err_t stream_samples(bool (*stop_requested)(void),
                                 void (*on_sample)(const bmi270_sample_t *),
-                                bool print_csv_header, const bmi270_gyro_trim_t *trim) {
+                                bool print_csv_header, const bmi270_gyro_trim_t *trim,
+                                const bmi270_foc_trim_t *foc) {
     if (!imu_spi_ready) {
         ESP_LOGE(TAG, "Cannot start streaming before BMI270 SPI initialization");
         return ESP_ERR_INVALID_STATE;
@@ -368,7 +572,7 @@ static esp_err_t stream_samples(bool (*stop_requested)(void),
 
     struct bmi2_dev imu = imu_device();
 
-    if (initialize_imu(&imu, trim) != ESP_OK) {
+    if (initialize_imu(&imu, trim, foc) != ESP_OK) {
         return ESP_FAIL;
     }
 
@@ -473,15 +677,22 @@ static esp_err_t stream_samples(bool (*stop_requested)(void),
 
 esp_err_t bmi270_stream_samples(bool (*stop_requested)(void),
                                 void (*on_sample)(const bmi270_sample_t *)) {
-    return stream_samples(stop_requested, on_sample, false, NULL);
+    return stream_samples(stop_requested, on_sample, false, NULL, NULL);
 }
 
 esp_err_t bmi270_stream_trimmed_samples(bool (*stop_requested)(void),
                                        void (*on_sample)(const bmi270_sample_t *),
                                        const bmi270_gyro_trim_t *trim) {
-    return stream_samples(stop_requested, on_sample, false, trim);
+    return stream_samples(stop_requested, on_sample, false, trim, NULL);
+}
+
+esp_err_t bmi270_stream_calibrated_samples(bool (*stop_requested)(void),
+                                          void (*on_sample)(const bmi270_sample_t *),
+                                          const bmi270_gyro_trim_t *trim,
+                                          const bmi270_foc_trim_t *foc) {
+    return stream_samples(stop_requested, on_sample, false, trim, foc);
 }
 
 esp_err_t bmi270_start_stream(bool (*stop_requested)(void)) {
-    return stream_samples(stop_requested, print_sample, true, NULL);
+    return stream_samples(stop_requested, print_sample, true, NULL, NULL);
 }

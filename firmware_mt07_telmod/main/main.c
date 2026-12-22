@@ -52,6 +52,28 @@ static bool gyro_trim_applied;
 static bool gyro_crt_requested;
 static bool gyro_report_pending;
 static ble_gyro_calibration_state_t gyro_resume_state;
+static lean_mount_calibration_t foc_stationary;
+static bmi270_foc_trim_t foc_trim;
+static bool foc_applied;
+static bool foc_requested;
+static ble_foc_state_t foc_resume_state;
+
+static void report_foc(uint32_t timestamp_ms, ble_foc_state_t state) {
+    ble_foc_status_t status = {
+        .timestamp_ms = timestamp_ms,
+        .state = state,
+        .applied = foc_applied,
+    };
+    if (foc_applied) {
+        for (unsigned axis = 0; axis < 3; ++axis) {
+            status.accel[axis] = (int8_t)foc_trim.offsets[axis];
+            uint16_t offset = foc_trim.offsets[3 + axis] |
+                (((foc_trim.offsets[6] >> (2 * axis)) & 3u) << 8);
+            status.gyro[axis] = (int16_t)(offset >= 512 ? (int)offset - 1024 : offset);
+        }
+    }
+    ble_telemetry_submit_foc(&status);
+}
 
 static void report_gyro(uint32_t timestamp_ms, ble_gyro_calibration_state_t state) {
     const ble_gyro_calibration_status_t status = {
@@ -139,7 +161,7 @@ static bool func_released(uint32_t now_ms) {
 static void update_mount_calibration(const bmi270_sample_t *sample) {
     const bool local_request = func_released(sample->timestamp_ms);
     const bool remote_request = ble_telemetry_take_calibration_request();
-    if (gyro_stationary.active || gyro_crt_requested) {
+    if (gyro_stationary.active || gyro_crt_requested || foc_stationary.active || foc_requested) {
         if (remote_request) {
             report_calibration(sample->timestamp_ms, BLE_CALIBRATION_REJECTED);
         }
@@ -191,9 +213,10 @@ static void update_gyro_calibration(const bmi270_sample_t *sample) {
         gyro_report_pending = false;
         mt07_stat_set(false);
         report_gyro(sample->timestamp_ms, gyro_resume_state);
+        report_foc(sample->timestamp_ms, foc_resume_state);
     }
     if (ble_telemetry_take_gyro_calibration_request() && !gyro_stationary.active) {
-        if (calibration.active || calibration_reinitializing) {
+        if (calibration.active || calibration_reinitializing || foc_stationary.active || foc_requested) {
             report_gyro(sample->timestamp_ms, BLE_GYRO_REJECTED);
             return;
         }
@@ -212,6 +235,48 @@ static void update_gyro_calibration(const bmi270_sample_t *sample) {
         mt07_stat_set(false);
         report_gyro(sample->timestamp_ms, BLE_GYRO_REJECTED);
         ESP_LOGW(TAG, "Gyro calibration rejected due to motion or a sample gap");
+        break;
+    case LEAN_MOUNT_WAITING:
+        break;
+    }
+}
+
+/** Require stationary, level sensor readings before the blocking hardware FOC. */
+static void update_foc_calibration(const bmi270_sample_t *sample) {
+    if (ble_telemetry_take_foc_request() && !foc_stationary.active) {
+        if (!gyro_trim_applied) {
+            report_foc(sample->timestamp_ms, BLE_FOC_NEEDS_CRT);
+            return;
+        }
+        if (calibration.active || calibration_reinitializing || gyro_stationary.active || gyro_crt_requested) {
+            report_foc(sample->timestamp_ms, BLE_FOC_REJECTED);
+            return;
+        }
+        lean_mount_calibration_start(&foc_stationary, sample->timestamp_ms);
+        mt07_stat_set(true);
+        report_foc(sample->timestamp_ms, BLE_FOC_CHECKING);
+    }
+    float unused_angles[2];
+    switch (lean_mount_calibration_sample(&foc_stationary, sample->timestamp_ms,
+                                          sample->accel, sample->gyro, filter.gps_moving, unused_angles)) {
+    case LEAN_MOUNT_READY: {
+        // Check the sensor itself, before the software mounting rotation.
+        const float horizontal = hypotf(foc_stationary.sum[0], foc_stationary.sum[1]);
+        const float vertical = fabsf(foc_stationary.sum[2]);
+        if (horizontal > vertical * 0.035f) {
+            mt07_stat_set(false);
+            report_foc(sample->timestamp_ms, BLE_FOC_REJECTED);
+            ESP_LOGW(TAG, "FOC rejected: raw sensor Z axis is not vertical");
+            break;
+        }
+        foc_requested = true;
+        report_foc(sample->timestamp_ms, BLE_FOC_RUNNING);
+        break;
+    }
+    case LEAN_MOUNT_REJECTED:
+        mt07_stat_set(false);
+        report_foc(sample->timestamp_ms, BLE_FOC_REJECTED);
+        ESP_LOGW(TAG, "FOC rejected due to motion or a sample gap");
         break;
     case LEAN_MOUNT_WAITING:
         break;
@@ -240,8 +305,9 @@ static void on_imu(const bmi270_sample_t *sample) {
     }
 
     update_gyro_calibration(sample);
+    update_foc_calibration(sample);
     update_mount_calibration(sample);
-    if (gyro_crt_requested) {
+    if (gyro_crt_requested || foc_requested) {
         const ble_lean_sample_t unavailable = {.timestamp_ms = sample->timestamp_ms};
         ble_telemetry_submit_lean(&unavailable);
         return;
@@ -275,7 +341,7 @@ static void on_imu(const bmi270_sample_t *sample) {
 }
 
 static bool gyro_retrim_requested(void) {
-    return gyro_crt_requested;
+    return gyro_crt_requested || foc_requested;
 }
 
 /**
@@ -286,8 +352,14 @@ static void run_imu(void *arg) {
     (void)arg;
     esp_err_t err = bmi270_test_connection();
     if (err == ESP_OK) {
-        const esp_err_t load_err = gyro_trim_storage_load(&gyro_trim);
+        imu_calibration_record_t saved = {0};
+        const esp_err_t load_err = imu_calibration_storage_load(&saved);
         gyro_trim_applied = load_err == ESP_OK;
+        gyro_trim = saved.gyro;
+        foc_trim = saved.foc;
+        foc_applied = gyro_trim_applied && saved.foc_valid;
+        foc_resume_state = foc_applied ? BLE_FOC_RESTORED :
+            gyro_trim_applied ? BLE_FOC_IDLE : BLE_FOC_NEEDS_CRT;
         gyro_resume_state = gyro_trim_applied ? BLE_GYRO_RESTORED : BLE_GYRO_FACTORY;
         if (gyro_trim_applied) {
             ESP_LOGI(TAG, "Loaded gyro trim from ESP32 NVS (%u, %u, %u)",
@@ -298,15 +370,42 @@ static void run_imu(void *arg) {
         }
         for (;;) {
             gyro_report_pending = true;
-            err = bmi270_stream_trimmed_samples(gyro_retrim_requested, on_imu,
-                                                gyro_trim_applied ? &gyro_trim : NULL);
+            err = bmi270_stream_calibrated_samples(gyro_retrim_requested, on_imu,
+                                                   gyro_trim_applied ? &gyro_trim : NULL,
+                                                   foc_applied ? &foc_trim : NULL);
             if (err != ESP_OK) {
+                if (foc_applied) {
+                    ESP_LOGW(TAG, "Could not restore FOC offsets. Restarting with CRT only");
+                    foc_applied = false;
+                    foc_resume_state = BLE_FOC_REJECTED;
+                    continue;
+                }
                 if (!gyro_trim_applied) {
                     break;
                 }
                 ESP_LOGW(TAG, "Could not restore gyro trim. Restarting with factory settings");
                 gyro_trim_applied = false;
                 gyro_resume_state = BLE_GYRO_REJECTED;
+                foc_resume_state = BLE_FOC_NEEDS_CRT;
+                continue;
+            }
+            if (foc_requested) {
+                foc_requested = false;
+                lean_ekf_reset_attitude(&filter);
+                imu_calibration_record_t measured = {.gyro = gyro_trim, .foc_valid = 1};
+                esp_err_t foc_err = bmi270_calibrate_foc(&gyro_trim, &measured.foc);
+                if (foc_err == ESP_OK) {
+                    foc_err = imu_calibration_storage_save(&measured);
+                }
+                if (foc_err == ESP_OK) {
+                    foc_trim = measured.foc;
+                    foc_applied = true;
+                    foc_resume_state = BLE_FOC_SAVED;
+                    ESP_LOGI(TAG, "Accelerometer and gyro FOC saved to ESP32 NVS");
+                } else {
+                    foc_resume_state = BLE_FOC_REJECTED;
+                    ESP_LOGW(TAG, "FOC failed (%s). Retaining previous calibration", esp_err_to_name(foc_err));
+                }
                 continue;
             }
             if (!gyro_crt_requested) {
@@ -314,14 +413,19 @@ static void run_imu(void *arg) {
             }
             gyro_crt_requested = false;
             lean_ekf_reset_attitude(&filter);
-            bmi270_gyro_trim_t measured;
-            esp_err_t trim_err = bmi270_calibrate_gyro(&measured);
+            // A successful new CRT invalidates the old FOC. Save both in one
+            // record so a reset cannot restore offsets from the previous CRT.
+            imu_calibration_record_t measured = {0};
+            esp_err_t trim_err = bmi270_calibrate_gyro(&measured.gyro);
             if (trim_err == ESP_OK) {
-                trim_err = gyro_trim_storage_save(&measured);
+                trim_err = imu_calibration_storage_save(&measured);
             }
             if (trim_err == ESP_OK) {
-                gyro_trim = measured;
+                gyro_trim = measured.gyro;
                 gyro_trim_applied = true;
+                foc_applied = false;
+                foc_trim = measured.foc;
+                foc_resume_state = BLE_FOC_IDLE;
                 gyro_resume_state = BLE_GYRO_SAVED;
                 ESP_LOGI(TAG, "Gyro CRT saved to ESP32 NVS (%u, %u, %u)",
                          gyro_trim.gain[0], gyro_trim.gain[1], gyro_trim.gain[2]);
@@ -332,6 +436,7 @@ static void run_imu(void *arg) {
         }
     }
     report_gyro(esp_log_timestamp(), BLE_GYRO_REJECTED);
+    report_foc(esp_log_timestamp(), BLE_FOC_REJECTED);
     mt07_stat_set(false);
     ESP_LOGE(TAG, "IMU sampling stopped (%s)", esp_err_to_name(err));
     vTaskDelete(NULL);
@@ -361,7 +466,8 @@ void app_main(void) {
     ESP_ERROR_CHECK(ble_telemetry_start(NULL));
     report_calibration(0, BLE_CALIBRATION_IDLE);
 
-    if (xTaskCreate(run_imu, "lean_imu", 4096, NULL, 5, NULL) != pdPASS) {
+    // SensorAPI FOC averages 128 sensor samples on this task's stack.
+    if (xTaskCreate(run_imu, "lean_imu", 8192, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the IMU task");
     }
     if (xTaskCreate(run_gps, "lean_gps", 4096, NULL, 5, NULL) != pdPASS) {

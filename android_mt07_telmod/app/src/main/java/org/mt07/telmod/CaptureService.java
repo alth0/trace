@@ -47,8 +47,10 @@ public final class CaptureService extends Service implements BleLink.Listener {
                  BleLink.Source source, int linkGeneration,
                  Telemetry.Lean lean, long leanReceived, boolean canCalibrate,
                  Telemetry.Engine engine, long engineReceived,
+                 Telemetry.Vehicle vehicle, long vehicleReceived,
                  Telemetry.Battery battery, long batteryReceived,
                  boolean canCalibrateGyro, String gyroCalibrationStatus,
+                 boolean canCalibrateFoc, String focCalibrationStatus,
                  String calibrationStatus, boolean linkReady, boolean canCaptureCan,
                  String canStatus) {}
 
@@ -153,9 +155,18 @@ public final class CaptureService extends Service implements BleLink.Listener {
     private long leanReceived;
     private Telemetry.Engine engine;
     private long engineReceived;
+    private Telemetry.Vehicle vehicle;
+    private long vehicleReceived;
     private Telemetry.Battery battery;
     private long batteryReceived;
     private Telemetry.GyroCalibration gyroCalibration;
+    private Telemetry.Foc focCalibration;
+    private boolean focRequested;
+    private String focMessage;
+    private final Runnable focTimeout = () -> {
+        focRequested = false;
+        focMessage = "The board did not confirm FOC. Try again or reconnect.";
+    };
     private boolean gyroRequested;
     private String gyroMessage;
     private final Runnable gyroTimeout = () -> {
@@ -250,8 +261,13 @@ public final class CaptureService extends Service implements BleLink.Listener {
             gps = null;
             lean = null;
             engine = null;
+            vehicle = null;
             battery = null;
             gyroCalibration = null;
+            focCalibration = null;
+            focRequested = false;
+            focMessage = null;
+            main.removeCallbacks(focTimeout);
             gyroRequested = false;
             gyroMessage = null;
             main.removeCallbacks(gyroTimeout);
@@ -278,9 +294,18 @@ public final class CaptureService extends Service implements BleLink.Listener {
             gyroMessage = null;
             main.removeCallbacks(gyroTimeout);
             return;
+        } else if (sample instanceof Telemetry.Foc status) {
+            focCalibration = status;
+            focRequested = false;
+            focMessage = null;
+            main.removeCallbacks(focTimeout);
+            return;
         } else if (sample instanceof Telemetry.Engine reading) {
             engine = reading.valid() ? reading : null;
             engineReceived = now;
+        } else if (sample instanceof Telemetry.Vehicle reading) {
+            vehicle = reading;
+            vehicleReceived = now;
         } else if (sample instanceof Telemetry.Imu motion) {
             imu = motion;
             imuReceived = now;
@@ -365,9 +390,10 @@ public final class CaptureService extends Service implements BleLink.Listener {
     }
 
     private boolean calibrationBusy() {
-        return calibrationRequested || gyroRequested ||
+        return calibrationRequested || gyroRequested || focRequested ||
                 (calibrationPacket != null && ((Telemetry.Calibration) calibrationPacket.sample()).inProgress()) ||
-                (gyroCalibration != null && gyroCalibration.inProgress());
+                (gyroCalibration != null && gyroCalibration.inProgress()) ||
+                (focCalibration != null && focCalibration.inProgress());
     }
 
     private boolean canCalibrate() {
@@ -376,6 +402,18 @@ public final class CaptureService extends Service implements BleLink.Listener {
 
     private boolean canCalibrateGyro() {
         return linkReady && ble.canCalibrateGyro() && !calibrationBusy();
+    }
+
+    private boolean canCalibrateFoc() {
+        return linkReady && ble.canCalibrateFoc() && gyroCalibration != null &&
+                gyroCalibration.trimApplied() && !calibrationBusy();
+    }
+
+    void requestFocCalibration() {
+        if (!canCalibrateFoc()) return;
+        focRequested = ble.requestFocCalibration();
+        focMessage = focRequested ? "Waiting for the board…" : "Could not send FOC request.";
+        if (focRequested) main.postDelayed(focTimeout, 8_000);
     }
 
     void requestGyroCalibration() {
@@ -403,6 +441,14 @@ public final class CaptureService extends Service implements BleLink.Listener {
     }
 
     @Override public void onCalibrationWrite(UUID characteristic, boolean accepted) {
+        if (Telemetry.FOC.equals(characteristic)) {
+            if (!accepted && focRequested) {
+                focRequested = false;
+                main.removeCallbacks(focTimeout);
+                focMessage = "The board declined FOC. Perform CRT first and keep the module level and still.";
+            }
+            return;
+        }
         if (Telemetry.GYRO_CALIBRATION.equals(characteristic)) {
             if (!accepted && gyroRequested) {
                 gyroRequested = false;
@@ -461,13 +507,36 @@ public final class CaptureService extends Service implements BleLink.Listener {
         };
     }
 
+    private String focCalibrationStatus() {
+        if (focMessage != null) return focMessage;
+        if (focCalibration == null) {
+            return linkReady && !ble.canCalibrateFoc()
+                    ? "Update the board firmware to enable FOC."
+                    : "Perform CRT first. Keep the module stationary and truly level.";
+        }
+        String offsets = focCalibration.applied() ? String.format(Locale.ROOT,
+                "\nAccel offsets: %d / %d / %d\nGyro offsets: %d / %d / %d",
+                focCalibration.ax(), focCalibration.ay(), focCalibration.az(),
+                focCalibration.gx(), focCalibration.gy(), focCalibration.gz()) : "";
+        return switch (focCalibration.state()) {
+            case 1 -> "Checking stationarity and level.";
+            case 2 -> "Running FOC. Keep the module entirely still and level.";
+            case 3 -> "FOC saved to ESP32 NVS." + offsets;
+            case 4 -> "FOC rejected or failed. Check level and motion." + offsets;
+            case 5 -> "Saved FOC restored." + offsets;
+            case 6 -> "Perform CRT before FOC.";
+            default -> "FOC pending. Place the module on a truly level, stationary surface.";
+        };
+    }
+
     State state() {
         String detail = recording == null ? captureStatus
                 : String.format(Locale.ROOT, "Recording · %,d samples", captureRows);
         return new State(linkStatus, linkActive, canRecord, detail, recording != null, captureBusy,
                 savedCaptures, imu, imuReceived, position, positionReceived, gps, gpsReceived,
                 source, linkGeneration, lean, leanReceived, canCalibrate(),
-                engine, engineReceived, battery, batteryReceived, canCalibrateGyro(), gyroCalibrationStatus(),
+                engine, engineReceived, vehicle, vehicleReceived, battery, batteryReceived, canCalibrateGyro(), gyroCalibrationStatus(),
+                canCalibrateFoc(), focCalibrationStatus(),
                 calibrationStatus(),
                 linkReady, linkReady && ble.canCaptureCan(), canStatus());
     }

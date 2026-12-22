@@ -9,6 +9,7 @@
 #include "esp_err.h"
 #include "gps_ubx.h"
 #include "sdkconfig.h"
+#include "vehicle_telemetry.h"
 
 /** Application callbacks for the optional CAN notification characteristic. */
 typedef struct {
@@ -58,16 +59,8 @@ void ble_telemetry_submit_lean(const ble_lean_sample_t *sample);
 
 #define BLE_ENGINE_GEAR_UNKNOWN UINT8_MAX
 
-/** Latest decoded engine RPM and gear from the vehicle CAN bus. */
-typedef struct {
-    uint32_t timestamp_ms; /**< Device uptime of the sample or timeout. */
-    uint16_t rpm;          /**< Whole revolutions per minute. */
-    uint8_t gear;          /**< 0 for neutral, 1 to 6, or BLE_ENGINE_GEAR_UNKNOWN. */
-    bool valid;            /**< True while a matching frame is fresh. */
-} ble_engine_sample_t;
-
-/** Replace the pending engine sample from the CAN ISR. Returns true if a task was woken. */
-bool ble_telemetry_submit_engine_from_isr(const ble_engine_sample_t *sample);
+/** Replace the pending CAN snapshot from the ISR. Returns true if a task was woken. */
+bool ble_telemetry_submit_vehicle_from_isr(const vehicle_can_sample_t *sample);
 
 /** Mounting calibration states sent to the companion app. */
 typedef enum {
@@ -112,6 +105,28 @@ typedef struct {
 
 bool ble_telemetry_take_gyro_calibration_request(void);
 void ble_telemetry_submit_gyro_calibration(const ble_gyro_calibration_status_t *status);
+
+typedef enum {
+    BLE_FOC_IDLE,
+    BLE_FOC_CHECKING,
+    BLE_FOC_RUNNING,
+    BLE_FOC_SAVED,
+    BLE_FOC_REJECTED,
+    BLE_FOC_RESTORED,
+    BLE_FOC_NEEDS_CRT,
+} ble_foc_state_t;
+
+/** Hardware offset values in sensor register units, independent of mounting tare. */
+typedef struct {
+    uint32_t timestamp_ms;
+    int8_t accel[3];
+    int16_t gyro[3];
+    ble_foc_state_t state;
+    bool applied;
+} ble_foc_status_t;
+
+bool ble_telemetry_take_foc_request(void);
+void ble_telemetry_submit_foc(const ble_foc_status_t *status);
 
 /** Battery voltage after calibrated ADC conversion and voltage-divider scaling. */
 typedef struct {

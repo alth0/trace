@@ -67,7 +67,25 @@ def processed_rows(rows):
 
 def engine_row(t, rpm, gear):
     return [t, rpm if rpm is not None and rpm >= 0 else None,
-            int(gear) if gear is not None and gear in range(7) else None]
+            int(gear) if gear is not None and gear in range(8) else None]
+
+
+def vehicle_row(t, fields):
+    mask, gear_tcs, flags, pulses, water, air, rear, front, aps, tps, command = fields
+
+    def valid(bit, value):
+        return value if mask & (1 << bit) else None
+
+    return [t, dict(
+        ecu_gear=valid(0, gear_tcs & 7), tcs=valid(0, (gear_tcs >> 3) & 15),
+        pwr=valid(0, (flags & 3) + 1), pwr_dash=valid(10, ((flags >> 2) & 3) + 1),
+        pulses=valid(0, pulses), starter=valid(0, bool(flags & 16)),
+        first_start=valid(1, bool(flags & 32)), brake=valid(2, bool(flags & 64)),
+        neutral=valid(4, bool(flags & 128)),
+        water=valid(3, water * .625 - 30), air=valid(3, air * .625 - 30),
+        rear=valid(5, rear / 100), front=valid(9, front / 100),
+        aps=valid(6, aps * 100 / 31672), tps=valid(7, tps * 100 / 2310.4),
+        command=valid(8, command * 100 / 144.4))]
 
 
 def raw_records(path):
@@ -225,8 +243,9 @@ def native_attitude(events, cc, mount, accel_range):
 
 
 def finish_ride(name, attitude, speed, force, route, engine, marks, wheelies, compare,
-                raw, details):
-    if not any((attitude, speed, force, route, engine)):
+                raw, details, vehicle=None):
+    vehicle = vehicle or []
+    if not any((attitude, speed, force, route, engine, vehicle)):
         raise ValueError("No ride telemetry was found")
     marks_sorted = sorted(set(marks))
     markers = [{"t": t, "label": "Recorded marker", "kind": "mark", "detail": ""}
@@ -243,10 +262,10 @@ def finish_ride(name, attitude, speed, force, route, engine, marks, wheelies, co
         extrema.append(value)
         if point:
             markers.append({"t": point[0], "label": label, "detail": f"{value:.2f}{units}", "kind": kind})
-    tracks = (attitude, speed, force, route, compare, engine)
+    tracks = (attitude, speed, force, route, compare, engine, vehicle)
     end = max((track[-1][0] for track in tracks if track), default=0)
     return dict(name=name, duration=end, attitude=attitude, speed=speed, force=force, route=route,
-                compare=compare, engine=engine, markers=sorted(markers, key=lambda m: m["t"]),
+                compare=compare, engine=engine, vehicle=vehicle, markers=sorted(markers, key=lambda m: m["t"]),
                 maxima=extrema, raw=raw, details=details)
 
 
@@ -266,7 +285,7 @@ def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8):
                                    "Processed CSV · wheelies inferred from pitch and speed")
     start = None
     velocity_fields_encoded = path.suffix.lower() != ".csv"
-    attitude, route, speed, engine, marks, imu, gps = [], [], [], [], [], [], []
+    attitude, route, speed, engine, vehicle, marks, imu, gps = [], [], [], [], [], [], [], []
     for t_ms, kind, fields, marked in raw_records(path):
         if start is None and kind != 6:
             start = t_ms
@@ -292,11 +311,14 @@ def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8):
         elif kind == 8:
             rpm, gear, valid = fields
             engine.append(engine_row(t, rpm, gear) if valid == 1 else [t, None, None])
+        elif kind == 12:
+            vehicle.append(vehicle_row(t, fields))
     imu.sort(key=lambda row: row[0])
     gps.sort(key=lambda row: row[0])
     attitude.sort(key=lambda row: row[0])
     route.sort(key=lambda row: row[0])
     engine.sort(key=lambda row: row[0])
+    vehicle.sort(key=lambda row: row[0])
     if not speed:
         speed = [[t / 1000, math.hypot(f[1], f[2]) * 0.0036] for t, f in gps if f[4]]
     speed.sort(key=lambda row: row[0])
@@ -323,7 +345,7 @@ def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8):
         force_source = "G from GPS velocity differences"
     if force:
         details += " · " + force_source
-    return finish_ride(name, attitude, speed, force, route, engine, marks, wheelies, comparison, raw, details)
+    return finish_ride(name, attitude, speed, force, route, engine, marks, wheelies, comparison, raw, details, vehicle)
 
 
 def smooth_profile(t, points):
@@ -383,4 +405,11 @@ def sample_capture():
             gear = bisect.bisect_right(shift_speed_m_s, speed) + 1 if speed > 0.3 else 0
             rpm = max(1200, round(speed * rpm_per_m_s[gear - 1])) if gear else 1200
             append(8, t_ms, rpm, gear, 1)
+            throttle = max(0, min(1, .2 + forward / 5))
+            wheel = round(speed * 360)
+            mask = 0x7ff & ~(1 << 4)
+            flags = 1 | (1 << 2) | (32 if t > 1 else 0) | (64 if forward < -.6 else 0)
+            append(12, t_ms, mask, gear | (2 << 3), flags, min(255, round(speed * .23)),
+                   192, 88, wheel, wheel, round(throttle * 31672),
+                   round(throttle * 2310.4), round(throttle * 144.4))
     return bytes(log)

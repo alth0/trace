@@ -322,12 +322,42 @@ function renderEngine() {
     const sweep = clamp(rpm ?? 0, 0, maxRpm);
     reading.textContent = number(rpm ?? 0, 0);
     reading.classList.toggle("redline", rpm >= redlineRpm);
-    indicator.textContent = gear === 0 ? "N" : gear ?? "–";
+    indicator.textContent = gear === 0 ? "N" : gear === 7 ? "↔" : gear ?? "–";
     indicator.classList.toggle("neutral", gear === 0);
     indicator.classList.toggle("unavailable", gear === null);
     meter.style.setProperty("--rpm-fill", `${100 * sweep / maxRpm}%`);
     meter.setAttribute("aria-valuenow", sweep);
     meter.setAttribute("aria-valuetext", rpm === null ? "No engine data" : `${number(rpm, 0)} RPM`);
+}
+
+function renderVehicle() {
+    const track = ride.vehicle || [];
+    $("vehicle-card").hidden = !track.length;
+    if (!track.length) return;
+    const sample = track[indexAfter(track, position) - 1];
+    const v = sample && position - sample[0] <= 1 ? sample[1] : {};
+    const show = (id, value, digits = 0) => $(id).textContent = value == null ? "—" : number(value, digits);
+    show("can-front", v.front, 1);
+    show("can-rear", v.rear, 1);
+    $("can-ecu").textContent = v.ecu_gear === 0 ? "N" : v.ecu_gear === 7 ? "↔" : v.ecu_gear ?? "—";
+    show("can-tcs", v.tcs);
+    show("can-pwr", v.pwr ?? v.pwr_dash);
+    $("can-brake").textContent = v.brake == null ? "—" : v.brake ? "ON" : "OFF";
+    $("can-brake").classList.toggle("active", v.brake === true);
+    show("can-water", v.water, 1);
+    show("can-air", v.air, 1);
+    show("can-pulses", v.pulses);
+    for (const key of ["aps", "tps", "command"]) {
+        $("can-" + key).textContent = v[key] == null ? "—" : number(v[key], 1) + "%";
+        $("can-" + key + "-bar").value = clamp(v[key] ?? 0, 0, 100);
+    }
+    const onOff = value => value == null ? "—" : value ? "active" : "idle";
+    const yesNo = value => value == null ? "—" : value ? "yes" : "no";
+    $("can-start").textContent = "Starter " + onOff(v.starter) + " · First start " + yesNo(v.first_start);
+    const engine = ride.engine[indexAfter(ride.engine, position) - 1];
+    const neutral = engine && position - engine[0] <= 0.5 && engine[1] === 0 && v.neutral != null
+        ? v.neutral ? "N" : "in gear" : "—";
+    $("can-neutral").textContent = "Neutral switch " + neutral + " · PWR dash " + (v.pwr_dash ?? "—");
 }
 
 function render() {
@@ -350,6 +380,7 @@ function render() {
     drawHorizon(roll, pitch);
     drawFriction(forward, right);
     renderEngine();
+    renderVehicle();
 
     const [east, north] = at(routePoints, position, [1, 2], 2);
     $("bike").hidden = !mapPixels || east === null || north === null;

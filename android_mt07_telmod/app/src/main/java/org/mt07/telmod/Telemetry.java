@@ -18,6 +18,8 @@ final class Telemetry {
     static final UUID ENGINE = UUID.fromString(UUID_PREFIX + "0008");
     static final UUID GYRO_CALIBRATION = UUID.fromString(UUID_PREFIX + "0009");
     static final UUID BATTERY = UUID.fromString(UUID_PREFIX + "000a");
+    static final UUID FOC = UUID.fromString(UUID_PREFIX + "000b");
+    static final UUID VEHICLE = UUID.fromString(UUID_PREFIX + "000c");
     static final String CSV_HEADER = "kind,timestamp_ms,ax_raw,ay_raw,az_raw,gx_raw,gy_raw,gz_raw,"
             + "gps_epoch_ms,north_mm_s,east_mm_s,speed_accuracy_mm_s,position_valid,"
             + "latitude_e7,longitude_e7,altitude_mm,ground_speed_cm_s,fix_type,satellites";
@@ -55,8 +57,33 @@ final class Telemetry {
     record Lean(long timestamp, int roll, int pitch, int aiding) implements Sample {}
 
     record Engine(long timestamp, int rpm, int gear, boolean valid) implements Sample {}
+    /** Extended CAN snapshot. Each validity bit represents an independently timed-out source. */
+    record Vehicle(long timestamp, int mask, int gearTcs, int flags, int rearPulses,
+                   int waterRaw, int airRaw, int rearRaw, int frontRaw,
+                   int apsRaw, int tpsRaw, int commandRaw) implements Sample {
+        boolean has(int signal) { return (mask & (1 << signal)) != 0; }
+        int ecuGear() { return gearTcs & 7; }
+        int tcs() { return (gearTcs >> 3) & 15; }
+        int pwr() { return (flags & 3) + 1; }
+        int pwrDash() { return ((flags >> 2) & 3) + 1; }
+        boolean starter() { return (flags & 16) != 0; }
+        boolean firstStart() { return (flags & 32) != 0; }
+        boolean brake() { return (flags & 64) != 0; }
+        boolean neutral() { return (flags & 128) != 0; }
+        double water() { return waterRaw * .625 - 30; }
+        double air() { return airRaw * .625 - 30; }
+        double rearKmh() { return rearRaw / 100.0; }
+        double frontKmh() { return frontRaw / 100.0; }
+        double aps() { return apsRaw * 100.0 / 31672; }
+        double tps() { return tpsRaw * 100.0 / 2310.4; }
+        double commandedTps() { return commandRaw * 100.0 / 144.4; }
+    }
 
     record Battery(long timestamp, int millivolts, boolean valid) implements Sample {}
+    record Foc(long timestamp, int ax, int ay, int az, int gx, int gy, int gz,
+               int state, boolean applied) implements Sample {
+        boolean inProgress() { return state == 1 || state == 2; }
+    }
 
     record GyroCalibration(long timestamp, int x, int y, int z, int state,
                            boolean trimApplied) implements Sample {
@@ -115,6 +142,14 @@ final class Telemetry {
             return new Engine(unsignedInt(data), Short.toUnsignedInt(data.getShort()),
                     Byte.toUnsignedInt(data.get()), data.get() == 1);
         }
+        if (VEHICLE.equals(characteristic) && length == 20) {
+            return new Vehicle(unsignedInt(data), Short.toUnsignedInt(data.getShort()),
+                    Byte.toUnsignedInt(data.get()), Byte.toUnsignedInt(data.get()),
+                    Byte.toUnsignedInt(data.get()), Byte.toUnsignedInt(data.get()),
+                    Byte.toUnsignedInt(data.get()), Short.toUnsignedInt(data.getShort()),
+                    Short.toUnsignedInt(data.getShort()), Short.toUnsignedInt(data.getShort()),
+                    Short.toUnsignedInt(data.getShort()), Byte.toUnsignedInt(data.get()));
+        }
         if (GYRO_CALIBRATION.equals(characteristic) && length == 9) {
             return new GyroCalibration(unsignedInt(data), Byte.toUnsignedInt(data.get()),
                     Byte.toUnsignedInt(data.get()), Byte.toUnsignedInt(data.get()),
@@ -122,6 +157,10 @@ final class Telemetry {
         }
         if (BATTERY.equals(characteristic) && length == 7) {
             return new Battery(unsignedInt(data), Short.toUnsignedInt(data.getShort()), data.get() == 1);
+        }
+        if (FOC.equals(characteristic) && length == 15) {
+            return new Foc(unsignedInt(data), data.get(), data.get(), data.get(),
+                    data.getShort(), data.getShort(), data.getShort(), Byte.toUnsignedInt(data.get()), data.get() == 1);
         }
         if (CALIBRATION.equals(characteristic) && length == 11) {
             return new Calibration(unsignedInt(data), data.getShort(), data.getShort(),

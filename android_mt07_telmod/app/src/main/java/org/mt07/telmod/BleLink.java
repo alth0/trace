@@ -63,6 +63,7 @@ final class BleLink {
     private BluetoothGattCharacteristic readingCalibration;
     private BluetoothGattCharacteristic calibration;
     private BluetoothGattCharacteristic gyroCalibration;
+    private BluetoothGattCharacteristic focCalibration;
     private BluetoothGattCharacteristic writingCalibration;
     private BluetoothGattCharacteristic can;
     private int mtu = 23;
@@ -189,6 +190,10 @@ final class BleLink {
                     if (engine != null) {
                         subscriptions.add(engine);
                     }
+                    BluetoothGattCharacteristic vehicle = service.getCharacteristic(Telemetry.VEHICLE);
+                    if (vehicle != null) {
+                        subscriptions.add(vehicle);
+                    }
                     calibration = service.getCharacteristic(Telemetry.CALIBRATION);
                     if (calibration != null) {
                         subscriptions.add(calibration);
@@ -196,6 +201,10 @@ final class BleLink {
                     gyroCalibration = service.getCharacteristic(Telemetry.GYRO_CALIBRATION);
                     if (gyroCalibration != null) {
                         subscriptions.add(gyroCalibration);
+                    }
+                    focCalibration = service.getCharacteristic(Telemetry.FOC);
+                    if (focCalibration != null) {
+                        subscriptions.add(focCalibration);
                     }
                     BluetoothGattCharacteristic battery = service.getCharacteristic(Telemetry.BATTERY);
                     if (battery != null) {
@@ -298,8 +307,8 @@ final class BleLink {
             if (status == BluetoothGatt.GATT_SUCCESS && value != null) {
                 deliver(uuid, value);
             }
-            if (link == gatt && (!Telemetry.CALIBRATION.equals(uuid) || !readCalibration(gyroCalibration))) {
-                ready();
+            if (link == gatt) {
+                readRemainingCalibration(uuid);
             }
         });
     }
@@ -339,6 +348,10 @@ final class BleLink {
 
     boolean canCalibrateGyro() {
         return canWriteCalibration(gyroCalibration);
+    }
+
+    boolean canCalibrateFoc() {
+        return canWriteCalibration(focCalibration);
     }
 
     private boolean canWriteCalibration(BluetoothGattCharacteristic characteristic) {
@@ -416,6 +429,10 @@ final class BleLink {
         return requestCalibration(gyroCalibration);
     }
 
+    boolean requestFocCalibration() {
+        return requestCalibration(focCalibration);
+    }
+
     @SuppressWarnings("deprecation")
     private boolean requestCalibration(BluetoothGattCharacteristic characteristic) {
         if (!canWriteCalibration(characteristic)) {
@@ -447,13 +464,18 @@ final class BleLink {
         return false;
     }
 
+    private void readRemainingCalibration(UUID completed) {
+        if (completed == null && readCalibration(calibration)) return;
+        if ((completed == null || Telemetry.CALIBRATION.equals(completed)) && readCalibration(gyroCalibration)) return;
+        if (!Telemetry.FOC.equals(completed) && readCalibration(focCalibration)) return;
+        ready();
+    }
+
     private void subscribeNext() {
         BluetoothGattCharacteristic characteristic = subscriptions.poll();
         if (characteristic == null) {
             pendingDescriptor = null;
-            if (!readCalibration(calibration) && !readCalibration(gyroCalibration)) {
-                ready();
-            }
+            readRemainingCalibration(null);
             return;
         }
         pendingDescriptor = characteristic.getDescriptor(CCCD);
@@ -500,6 +522,7 @@ final class BleLink {
         pendingDescriptor = null;
         calibration = null;
         gyroCalibration = null;
+        focCalibration = null;
         readingCalibration = null;
         writingCalibration = null;
         can = null;

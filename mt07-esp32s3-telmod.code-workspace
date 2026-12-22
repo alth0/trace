@@ -25,6 +25,10 @@
 			"path": "android_mt07_telmod"
 		},
 		{
+			"name": "windows_mt07_telmod",
+			"path": "windows_mt07_telmod"
+		},
+		{
 			"name": "kicad_mt07_telmod",
 			"path": "kicad_mt07_telmod"
 		}
@@ -35,6 +39,7 @@
 		"cmake.exclude": [
 			"${workspaceFolder:components}",
 			"${workspaceFolder:android_mt07_telmod}",
+			"${workspaceFolder:windows_mt07_telmod}",
 			"${workspaceFolder:kicad_mt07_telmod}"
 		],
 		"clangd.path": "C:\\Espressif\\tools\\esp-clangd\\esp-21.1.3_20260408\\esp-clangd\\bin\\clangd.exe",

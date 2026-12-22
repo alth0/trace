@@ -25,8 +25,9 @@ final class ReplayLog {
     private static final int GPS = 5;
     private static final int CALIBRATION = 6;
     private static final int ENGINE = 8;
+    private static final int VEHICLE = 12;
 
-    record Frame(Telemetry.Position position, Telemetry.Lean lean) {}
+    record Frame(Telemetry.Position position, Telemetry.Lean lean, Telemetry.Engine engine, Telemetry.Vehicle vehicle) {}
 
     // Keep wire payloads in packed arrays so long recordings do not allocate one object per sample.
     private static final class Track {
@@ -57,6 +58,10 @@ final class ReplayLog {
         }
 
         Telemetry.Sample sampleAt(int time) {
+            return sampleAt(time, STALE_MS);
+        }
+
+        Telemetry.Sample sampleAt(int time, int staleMs) {
             int low = 0;
             int high = size;
             while (low < high) {
@@ -68,7 +73,7 @@ final class ReplayLog {
                 }
             }
             int index = low - 1;
-            return index < 0 || (long) time - times[index] > STALE_MS ? null : sample(index);
+            return index < 0 || (long) time - times[index] > staleMs ? null : sample(index);
         }
 
         Telemetry.Sample sample(int index) {
@@ -78,16 +83,20 @@ final class ReplayLog {
 
     private final Track lean;
     private final Track position;
+    private final Track engine;
+    private final Track vehicle;
     private final int origin;
     final int durationMs;
     final boolean partial;
     final List<Integer> markerTimes;
     final List<Telemetry.Position> route;
 
-    private ReplayLog(Track lean, Track position, int origin, int durationMs, boolean partial,
+    private ReplayLog(Track lean, Track position, Track engine, Track vehicle, int origin, int durationMs, boolean partial,
                       List<Integer> markers, List<Integer> unmarkedNearEvents) {
         this.lean = lean;
         this.position = position;
+        this.engine = engine;
+        this.vehicle = vehicle;
         this.origin = origin;
         this.durationMs = durationMs;
         this.partial = partial;
@@ -98,6 +107,8 @@ final class ReplayLog {
     static ReplayLog read(InputStream source) throws IOException {
         Track lean = new Track(Telemetry.LEAN, 9);
         Track position = new Track(Telemetry.POSITION, 20);
+        Track engine = new Track(Telemetry.ENGINE, 8);
+        Track vehicle = new Track(Telemetry.VEHICLE, 20);
         List<Integer> markers = new ArrayList<>();
         List<Integer> unmarkedNearEvents = new ArrayList<>();
         long latestMark = Long.MIN_VALUE / 2;
@@ -129,7 +140,8 @@ final class ReplayLog {
                 case LEAN -> lean.width;
                 case GPS -> 20;
                 case CALIBRATION -> 11;
-                case ENGINE -> 8;
+                case ENGINE -> engine.width;
+                case VEHICLE -> vehicle.width;
                 default -> throw new IOException("Unexpected packet type in the MT07 recording.");
             };
             try {
@@ -163,6 +175,10 @@ final class ReplayLog {
                 lean.append((int) time, payload);
             } else if (kind == POSITION) {
                 position.append((int) time, payload);
+            } else if (kind == ENGINE) {
+                engine.append((int) time, payload);
+            } else if (kind == VEHICLE) {
+                vehicle.append((int) time, payload);
             }
             if (marked) {
                 markers.add((int) time);
@@ -174,18 +190,21 @@ final class ReplayLog {
         if (lean.size == 0 && position.size == 0) {
             throw new IOException("This recording has no lean or GPS position samples.");
         }
-        return new ReplayLog(lean, position, origin, (int) (latest - origin), partial,
+        return new ReplayLog(lean, position, engine, vehicle, origin, (int) (latest - origin), partial,
                 markers, unmarkedNearEvents);
     }
 
     Frame at(int playbackTimeMs) {
         int time = Math.max(0, Math.min(durationMs, playbackTimeMs)) + origin;
-        return new Frame((Telemetry.Position) position.sampleAt(time), (Telemetry.Lean) lean.sampleAt(time));
+        return new Frame((Telemetry.Position) position.sampleAt(time), (Telemetry.Lean) lean.sampleAt(time),
+                (Telemetry.Engine) engine.sampleAt(time, 1000), (Telemetry.Vehicle) vehicle.sampleAt(time, 1000));
     }
 
     boolean hasLean() {
         return lean.size != 0;
     }
+    boolean hasEngine() { return engine.size != 0; }
+    boolean hasVehicle() { return vehicle.size != 0; }
 
     private List<Integer> markerEvents(List<Integer> samples, List<Integer> unmarked) {
         Collections.sort(samples);

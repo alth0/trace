@@ -9,6 +9,7 @@ import time
 START = 0xF1
 DIAGNOSTICS = 0x7E
 STATUS = struct.Struct("<6B8I")
+PROBE_SIZES = {0x0C: 3, 0x06: 12, 0x07: 8}
 MODES = ("Listen-only", "Normal", "Acknowledged receive")
 STATES = ("Error active", "Error warning", "Error passive", "Bus off")
 ERRORS = ("arbitration", "bit", "form", "stuff", "ACK")
@@ -30,6 +31,8 @@ def packets(connection):
                     raise ValueError("Invalid Classic CAN payload length")
             elif opcode == DIAGNOSTICS:
                 size = STATUS.size
+            elif opcode in PROBE_SIZES:
+                size = PROBE_SIZES[opcode]
             else:
                 raise ValueError(f"Unexpected GVRET opcode 0x{opcode:02X}")
             if len(buffer) < size:
@@ -47,17 +50,45 @@ def packets(connection):
         buffer.extend(data)
 
 
+def probe(connection, stream):
+    """Query the standard GVRET handshake without starting capture."""
+    connection.sendall(bytes((START, 0x0C, START, 0x06, START, 0x07)))
+    replies = {}
+    deadline = time.monotonic() + 3
+    while len(replies) < len(PROBE_SIZES):
+        opcode, packet = next(stream)
+        if time.monotonic() >= deadline:
+            missing = PROBE_SIZES.keys() - replies.keys()
+            raise TimeoutError("Missing GVRET reply: " + ", ".join(f"0x{x:02X}" for x in sorted(missing)))
+        if opcode in PROBE_SIZES:
+            replies[opcode] = packet
+    for opcode in PROBE_SIZES:
+        print(f"GVRET 0x{opcode:02X}: {replies[opcode].hex(' ').upper()}")
+    bus_count = replies[0x0C][2]
+    flags = replies[0x06][2]
+    bitrate = struct.unpack_from("<I", replies[0x06], 3)[0]
+    build = struct.unpack_from("<H", replies[0x07], 2)[0]
+    print(f"Reported buses: {bus_count}")
+    print(f"Bus 0: {'enabled' if flags & 1 else 'disabled'}, "
+          f"{'listen-only' if flags & 0x10 else 'active'}, {bitrate} bit/s")
+    print(f"Firmware build: {build}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="192.168.4.1", help="Bridge IP address")
     parser.add_argument("--port", type=int, default=23, help="Bridge TCP port")
     parser.add_argument("--duration", type=int, default=20, help="Number of seconds to monitor")
+    parser.add_argument("--probe", action="store_true", help="Read standard GVRET bus settings and exit")
     args = parser.parse_args()
 
     try:
         with socket.create_connection((args.host, args.port), timeout=3) as connection:
             connection.settimeout(0.1)
             stream = packets(connection)
+            if args.probe:
+                probe(connection, stream)
+                return
             # Enable capture and request diagnostic snapshots. Neither command sends a CAN frame.
             connection.sendall(bytes((0xE7, START, DIAGNOSTICS)))
             previous = None

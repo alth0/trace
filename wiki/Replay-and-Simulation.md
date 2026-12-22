@@ -26,7 +26,7 @@ Both commands produce `time_s,roll_deg,pitch_deg,aiding,marked`. Empty angles in
 
 ### Binary capture format
 
-A version 1 file starts with the ASCII bytes `MT07LOG` and byte `01`. Each record has a one-byte tag followed by the corresponding fixed-length little-endian BLE payload. The tag's high bit flags an event marker, and the low seven bits are the characteristic's final byte. Tags are `02` IMU, `03` GPS position, `04` lean, `05` GPS replay, `06` calibration, and `08` engine RPM and gear. When available, calibration metadata is written at recording start and when it changes. Use updated readers to open recordings containing tag `08`. [Wire layouts](BLE-Telemetry.md#wire-fields) · [Android writer](../android_mt07_telmod/app/src/main/java/org/mt07/telmod/CaptureFile.java)
+A version 1 file starts with the ASCII bytes `MT07LOG` and byte `01`. Each record has a one-byte tag followed by the corresponding fixed-length little-endian BLE payload. The tag's high bit flags an event marker, and the low seven bits are the characteristic's final byte. Tags are `02` IMU, `03` GPS position, `04` lean, `05` GPS replay, `06` calibration, `08` engine RPM and gear, and `0c` extended vehicle CAN. When available, calibration metadata is written at recording start and when it changes. Updated readers support these tags and previous recordings. [Wire layouts](BLE-Telemetry.md#wire-fields) · [Android writer](../android_mt07_telmod/app/src/main/java/org/mt07/telmod/CaptureFile.java)
 
 ### Android CSV fields
 
@@ -41,9 +41,9 @@ The telemetry CSV has `kind`, `timestamp_ms` and `marked` columns, alongside the
 ## Dashboard and interactive report
 
 Run the packaged `mt07-replay.exe` to browse the sample or a recorded ride.
-The dashboard synchronizes RPM, gear, attitude, charts, GPS and local video.
+The dashboard synchronizes RPM, gear, extended vehicle CAN, attitude, charts, GPS and local video.
 For engine readings, record a new `.mt07` in the updated Android app's
-**Telemetry module** context, include `783b0008` in an nRF Connect log,
+**Telemetry module** context, include `783b0008` and `783b000c` in an nRF Connect log,
 or supply `rpm` and `gear` columns in a processed `time_s` CSV. The
 dashboard shows gear as unavailable when engine readings expire. Choose
 **Run production EKF** to recompute raw captures with the included C engine.
