@@ -21,6 +21,10 @@
 			"path": "firmware_mt07_telmod"
 		},
 		{
+			"name": "hil_mt07_telmod",
+			"path": "hil_mt07_telmod"
+		},
+		{
 			"name": "android_mt07_telmod",
 			"path": "android_mt07_telmod"
 		},

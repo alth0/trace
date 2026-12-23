@@ -38,7 +38,7 @@ RESET pulls `CHIP_PU` low. The three sensor applications default to UART1 and us
 
 ## CAN jumpers
 
-- **TX_EN1** open lets R13 pull the SN65HVD230's RS pin high for hardware receive-only operation. Bridging it grounds RS and enables the driver. On an isolated bench bus, transmitting also requires the bridge's **Active CAN for bench use** setting. [CAN schematic](../kicad_mt07_telmod/can_transceiver.kicad_sch) · [SN65HVD230 datasheet, §10.4](https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf) · [GVRET setup](GVRET-Bridge.md)
+- **TX_EN1** open lets R13 pull the SN65HVD230's RS pin high for hardware receive-only operation. Bridging it grounds RS and enables the driver. For physical CAN acknowledgments, bridge `TX_EN1` and select **Acknowledged receive** (the telemetry firmware default). GVRET data frame transmission requires **Normal (active bench bus)**. [CAN schematic](../kicad_mt07_telmod/can_transceiver.kicad_sch) · [SN65HVD230 datasheet, §10.4](https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf) · [GVRET setup](GVRET-Bridge.md)
 - **TERM1** pins 1–2 add the board's 120 Ω resistor between CAN H and CAN L. Leave the jumper open when the board is a tap on an already terminated bus. Pin 3 is unconnected in the PCB layout. [PCB layout](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb)
 
 [Mounting and calibration](03-Hardware-Mounting-and-Calibration.md) · [Home](Home.md)

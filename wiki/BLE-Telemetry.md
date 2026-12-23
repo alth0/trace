@@ -47,7 +47,7 @@ All multi-byte fields are little-endian. The fixed-size telemetry packets below 
 
 ### Decoded MT-07 CAN telemetry
 
-The telemetry firmware receives standard Classic CAN frames in listen-only mode. The decoder updates the latest values from each matching frame in the receive ISR. The RPM/gear characteristic remains capped at 60 Hz and the extended snapshot at 20 Hz, regardless of received frame rate. The snapshot timestamp is the publication time. Each signal's validity bit clears when its source times out. [CAN decoder](../firmware_mt07_telmod/main/vehicle_can_decode.c)
+The telemetry firmware receives standard Classic CAN frames in acknowledged receive mode by default. Bridge `TX_EN1` for physical acknowledgments. Select Listen-only in menuconfig for passive capture. The decoder updates the latest values from each matching frame in the receive ISR. The RPM/gear characteristic remains capped at 60 Hz and the extended snapshot at 20 Hz, regardless of received frame rate. The snapshot timestamp is the publication time. Each signal's validity bit clears when its source times out. [CAN decoder](../firmware_mt07_telmod/main/vehicle_can_decode.c)
 
 | CAN ID | Signal | Decoding | Snapshot validity bit |
 | --- | --- | --- | --- |

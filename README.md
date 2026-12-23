@@ -4,7 +4,7 @@ This repository contains an ESP32-S3 motorcycle telemetry module for the 2025 Ya
 
 ## Hardware and wiring
 
-The PCB uses an ESP32-S3-WROOM-1U with an external antenna connector. The four ESP-IDF projects are configured for 16 MB flash and no PSRAM. The board powers the IMU from a dedicated 3.3 V rail and uses an SN65HVD230 for Classic CAN. [KiCad schematic](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_sch) · [PCB layout](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb)
+The PCB uses an ESP32-S3-WROOM-1U with an external antenna connector. The five ESP-IDF projects are configured for 16 MB flash and no PSRAM. The board powers the IMU from a dedicated 3.3 V rail and uses an SN65HVD230 for Classic CAN. [KiCad schematic](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_sch) · [PCB layout](kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb)
 
 The table lists the stock wiring. GPIO numbers and UART directions are relative to the ESP32-S3. Connector numbers refer to the PCB connectors.
 
@@ -17,7 +17,7 @@ The table lists the stock wiring. GPIO numbers and UART directions are relative 
 | CAN and vehicle power | J2 pins 1 / 2 / 3 / 4 | `MT_12V` / GND / CAN H (`CAN_P`) / CAN L (`CAN_N`). This is the PCB pinout. Verify the vehicle-side harness separately. |
 | Controls | GPIO14 / GPIO21 | FUNC input, active low / STAT output, active high. BOOT pulls GPIO0 low and RESET pulls `CHIP_PU` low. |
 
-The telemetry firmware probes 230400 baud first and moves receivers found at a fallback rate to 230400. The hardware test and bletest use the configured baud rate (default 115200). Select the swapped TX/RX setting in `idf.py menuconfig` if the wiring requires it. For passive CAN capture, leave `TX_EN1` open. Use `TERM1` pins 1–2 only when the board is meant to provide a 120 Ω end termination. [Hardware and connector reference](wiki/Hardware.md)
+The telemetry firmware probes 230400 baud first and moves receivers found at a fallback rate to 230400. The hardware test and bletest use the configured baud rate (default 115200). Select the swapped TX/RX setting in `idf.py menuconfig` if the wiring requires it. The telemetry firmware defaults to acknowledged receive; bridge `TX_EN1` for physical acknowledgments. For passive CAN capture, select Listen-only and leave `TX_EN1` open. Use `TERM1` pins 1–2 only when the board is meant to provide a 120 Ω end termination. [Hardware and connector reference](wiki/Hardware.md)
 
 ## Quick start
 
@@ -49,6 +49,7 @@ Open `simulation-results/lean_ekf.png` and `lean_ekf_stress.png` in the same dir
 | [Hardware test](hwtest_mt07_telmod/) | BMI270 SPI and TWAI boot checks, IMU CSV and UBX GPS bring-up |
 | [BLE sensor test](bletest_mt07_telmod/) | Raw IMU and GPS streams for replay, with optional listen-only CAN recording |
 | [GVRET bridge](gvret_mt07_telmod/) | Classic CAN capture in SavvyCAN over native USB or Wi-Fi TCP |
+| [CAN HiL simulator](hil_mt07_telmod/) | Second ESP32-S3 board generates the nine MT-07 CAN IDs on an isolated bench, controlled by a Windows USB serial companion |
 | [Android app](android_mt07_telmod/) | Live gauges and GPS trail, mounting calibration, `.mt07` recording and timeline replay |
 | [Windows companion](windows_mt07_telmod/) | Native BLE central, live cockpit, calibration, compatible recordings and timeline replay |
 | [Windows BLE simulator](components/sim_tools/ble_simulator/) | Synthetic BLE sensor notifications for app development |
@@ -59,15 +60,15 @@ Open the multi-root workspace to browse the projects together. [VS Code workspac
 
 ## Shared firmware components
 
-The four ESP-IDF projects resolve shared modules under [`components/`](components/).
+The five ESP-IDF projects resolve shared modules under [`components/`](components/).
 Each app's `main/` declares its dependencies by component name. Configure board and application settings through the [shared MT07 menu](wiki/Menuconfig.md).
 
 | Component | Used by |
 | --- | --- |
 | [`bmi270_imu`](components/bmi270_imu/) and [`gps_ubx`](components/gps_ubx/) | Telemetry firmware, bletest, hwtest |
 | [`ble_telemetry`](components/ble_telemetry/) | Telemetry firmware, bletest |
-| [`can_twai`](components/can_twai/) | Hwtest, GVRET, and bletest CAN capture |
-| [`mt07_config`](components/mt07_config/) | Shared menu for all four ESP-IDF projects and FUNC/STAT setup |
+| [`can_twai`](components/can_twai/) | Telemetry firmware, hwtest, GVRET, bletest CAN capture, and CAN HiL simulator |
+| [`mt07_config`](components/mt07_config/) | Shared menu for all five ESP-IDF projects and FUNC/STAT setup |
 
 ## Wiki
 

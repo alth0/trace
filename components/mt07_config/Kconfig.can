@@ -39,13 +39,45 @@ config MT07_CAN_BITRATE_KBPS
     help
         Numeric setting selected by classic can bitrate.
 
+choice MT07_HIL_ACK_MODE
+    prompt "HiL transmission acknowledgement"
+    depends on MT07_PROJECT_KIND = "hil"
+    default MT07_HIL_NO_ACK
+    help
+        The simulator is intended for an isolated bench CAN bus.
+
+config MT07_HIL_NO_ACK
+    bool "No-ACK self-test (passive device under test)"
+    help
+        Transmit once without requiring an ACK. Use when the telemetry
+        receiver operates in listen-only mode.
+
+config MT07_HIL_NORMAL
+    bool "Normal (acknowledging bench receiver)"
+    help
+        Require an ACK from another active bench node. Failed frames
+        are dropped without automatic retransmission.
+
+endchoice
+
+config MT07_HIL_HEARTBEAT_MS
+    int "Serial command watchdog (ms)"
+    depends on MT07_PROJECT_KIND = "hil"
+    range 500 10000
+    default 2000
+    help
+        Stop scheduling CAN frames if the serial companion stops sending
+        valid parameter commands for this duration.
+
 choice MT07_CAN_MODE
     prompt "TWAI operating mode"
+    default MT07_CAN_MODE_ACK_RECEIVE if MT07_PROJECT_KIND = "firmware"
     default MT07_CAN_MODE_LISTEN_ONLY
-    depends on MT07_PROJECT_KIND = "bletest" || MT07_PROJECT_KIND = "gvret"
+    depends on MT07_PROJECT_KIND = "firmware" || MT07_PROJECT_KIND = "bletest" || MT07_PROJECT_KIND = "gvret"
     help
-        Listen-only is the default for passive capture. Use Normal only on a
-        bus you intend to participate in.
+        Firmware defaults to acknowledged receive. Bletest and GVRET default
+        to listen-only for passive capture. Active modes participate in CAN
+        acknowledgments and controller error signaling.
 
 config MT07_CAN_MODE_LISTEN_ONLY
     bool "Listen-only"
@@ -54,14 +86,15 @@ config MT07_CAN_MODE_LISTEN_ONLY
 
 config MT07_CAN_MODE_ACK_RECEIVE
     bool "Acknowledged receive (no host frame transmission)"
-    depends on MT07_PROJECT_KIND = "gvret"
+    depends on MT07_PROJECT_KIND = "firmware" || MT07_PROJECT_KIND = "gvret"
     help
         Enable the controller's normal CAN acknowledgments and error
-        signaling, but discard all GVRET host frame transmission requests.
-        For a diagnostic bus requiring an acknowledging receiver.
+        signaling. Firmware only decodes incoming data; GVRET discards host
+        frame transmission requests. Bridge TX_EN1 to enable physical ACKs.
 
 config MT07_CAN_MODE_NORMAL
     bool "Normal (active bench bus)"
+    depends on MT07_PROJECT_KIND = "bletest" || MT07_PROJECT_KIND = "gvret"
     help
         Acknowledge frames. The GVRET bridge can also transmit host-supplied
         frames.

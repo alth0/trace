@@ -24,7 +24,7 @@ config MT07_PROJECT_BUTTON
 
 config MT07_PROJECT_CAN
     bool
-    default y if MT07_PROJECT_KIND = "firmware" || MT07_PROJECT_KIND = "hwtest" || MT07_PROJECT_KIND = "bletest" || MT07_PROJECT_KIND = "gvret"
+    default y if MT07_PROJECT_KIND = "firmware" || MT07_PROJECT_KIND = "hwtest" || MT07_PROJECT_KIND = "bletest" || MT07_PROJECT_KIND = "gvret" || MT07_PROJECT_KIND = "hil"
     help
         This app constructs an on-chip TWAI node.
 

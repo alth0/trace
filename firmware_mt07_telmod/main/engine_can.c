@@ -33,7 +33,12 @@ esp_err_t engine_can_start(void) {
     const twai_onchip_node_config_t config = {
         .bit_timing = {.bitrate = CONFIG_MT07_CAN_BITRATE_KBPS * 1000},
         .tx_queue_depth = 1,
-        .flags = {.enable_listen_only = true, .no_receive_rtr = true},
+        .flags = {
+#ifdef CONFIG_MT07_CAN_MODE_LISTEN_ONLY
+            .enable_listen_only = true,
+#endif
+            .no_receive_rtr = true,
+        },
     };
     twai_node_handle_t node = NULL;
     esp_err_t err = can_twai_new_node(config, &node);
@@ -51,7 +56,8 @@ esp_err_t engine_can_start(void) {
         ESP_ERROR_CHECK_WITHOUT_ABORT(twai_node_delete(node));
         return err;
     }
-    ESP_LOGI(TAG, "Listening for MT-07 vehicle CAN signals at %d kbit/s",
-             CONFIG_MT07_CAN_BITRATE_KBPS);
+    ESP_LOGI(TAG, "Receiving MT-07 vehicle CAN signals at %d kbit/s (%s)",
+             CONFIG_MT07_CAN_BITRATE_KBPS,
+             config.flags.enable_listen_only ? "listen-only" : "ACK enabled");
     return ESP_OK;
 }
