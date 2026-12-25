@@ -11,6 +11,7 @@ adapter with peripheral role support.
 | [EKF scenario simulator](simulate_lean_ekf/) | `simulate_lean_ekf.exe` | Run nominal, dropout, stress, and wheelie scenarios. Writes CSVs and PNGs to `simulation-results/` in the working directory. Use `--output-dir` to select another destination. |
 | [EKF replay and report](replay_lean_ekf/) | `replay_lean_ekf.exe` | Double-click to replay the bundled sample. Pass a capture path or drop a capture on the executable to replay it. |
 | [Telemetry dashboard](replay_dashboard/) | `mt07-replay.exe` | Browse the sample or open an MT07, telemetry CSV, or nRF Connect capture. **Run production EKF** uses the C engine beside the executable. GPS, charts, and optional MP4 stay local. |
+| [Video overlay studio](overlay_builder/) | `mt07-overlay.exe` | Place and customize MT07 widgets on onboard video, synchronize telemetry and export MP4 or transparent QuickTime PNG (MOV). |
 | [Windows BLE simulator](ble_simulator/) | `Mt07BleSimulator.exe` | Provide synthetic sensor notifications to the Android app. Run with `--self-test` to check packet output without Bluetooth. |
 
 ## Build the Windows distributions
@@ -65,3 +66,5 @@ stock ranges, and the command-line replay accepts `--accel-range` in g and
 [EKF simulation](../../wiki/04-Simulation-and-Validation.md) ·
 [Recording replay](../../wiki/Replay-and-Simulation.md) ·
 [Android and Windows BLE](../../wiki/Android-and-Windows.md)
+
+The web replay dashboard includes the Street cockpit for captures with engine or vehicle CAN data, synchronized to the playback cursor. It displays the latest valid wheel speed, GPS fallback, RPM, gear, DECEL, temperatures, PWR and TCS.

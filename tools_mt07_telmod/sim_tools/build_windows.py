@@ -18,7 +18,7 @@ from replay_dashboard.replay_dashboard_data import sample_capture
 
 
 TOOLS = Path(__file__).resolve().parent
-PACKAGES = ("live_ekf", "simulate_lean_ekf", "replay_lean_ekf", "replay_dashboard", "ble_simulator")
+PACKAGES = ("live_ekf", "simulate_lean_ekf", "replay_lean_ekf", "replay_dashboard", "ble_simulator", "overlay_builder")
 RUNTIME_PREFIXES = ("vcruntime", "msvcp", "msvcr", "concrt", "vcomp")
 REDISTRIBUTABLE_DLLS = {"opengl32sw.dll", "d3dcompiler_47.dll"}
 
@@ -34,7 +34,7 @@ def imported_dlls(path):
                 yield entry.dll.decode("ascii").lower()
 
 
-def audit_dlls(dist, compiler, extra):
+def audit_dlls(dist, compiler, extra, preserve_nested=False):
     system = Path(os.environ["SystemRoot"]) / "System32"
     search = [*extra, compiler.parent, Path(sys.base_prefix),
               Path(sys.base_prefix) / "DLLs", system]
@@ -59,6 +59,9 @@ def audit_dlls(dist, compiler, extra):
             if dll not in bundled and not external_runtime and (system / dll).is_file():
                 system_imports.add(dll)
                 continue
+            if preserve_nested and dll in bundled:
+                # Qt/PyInstaller configures its own application-local DLL directories.
+                continue
             src = bundled.get(dll)
             if src is None:
                 located = subprocess.check_output(
@@ -81,13 +84,14 @@ def audit_dlls(dist, compiler, extra):
     print(f"{dist.name}: audited {len(inspected)} PE binaries, {len(roots)} local DLLs", flush=True)
 
 
-def freeze(work, tool, name, data):
+def freeze(work, tool, name, data, extra=()):
     command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir",
                "--contents-directory", ".", "--name", name, "--log-level", "WARN",
                "--distpath", work / "packages", "--specpath", work / "spec",
                "--workpath", work / "pyinstaller", "--paths", TOOLS]
     for source, dest in data:
         command.extend(["--add-data", f"{source}:{dest}"])
+    command.extend(extra)
     command.append(TOOLS / tool / f"{tool}.py")
     subprocess.run(command, cwd=work, check=True)
     return work / "packages" / name
@@ -138,7 +142,7 @@ def build(args):
         work = Path(temp)
         (work / "packages").mkdir()
         targets = {target for tool, target in zip(
-            PACKAGES, ("live_ekf", "simulate_engine", "replay_engine", "replay_engine", "mt07_ble_payload")
+            PACKAGES, ("live_ekf", "simulate_engine", "replay_engine", "replay_engine", "mt07_ble_payload", "replay_engine")
         ) if tool in selected}
         native = build_native(work / "native", compiler, *sorted(targets))
         sample = work / "sample.mt07"
@@ -161,10 +165,18 @@ def build(args):
             elif tool == "replay_dashboard":
                 dist = freeze(work, tool, "mt07-replay", [(TOOLS / tool / "web", "web"), (sample, ".")])
                 shutil.copy2(native / "replay_engine.exe", dist)
+            elif tool == "overlay_builder":
+                import imageio_ffmpeg
+                dist = freeze(work, tool, "mt07-overlay", [(sample, ".")],
+                              extra=("--windowed", "--exclude-module", "imageio_ffmpeg"))
+                shutil.copy2(imageio_ffmpeg.get_ffmpeg_exe(), dist / "ffmpeg.exe")
+                shutil.copy2(native / "replay_engine.exe", dist)
+                license_run = subprocess.run([dist / "ffmpeg.exe", "-L"], capture_output=True, text=True, check=True)
+                (dist / "FFmpeg-license.txt").write_text(license_run.stdout + license_run.stderr, encoding="utf-8")
             else:
                 dist = publish_ble(work, args.dotnet)
                 shutil.copy2(native / "mt07_ble_payload.dll", dist)
-            audit_dlls(dist, compiler, args.dll_dir)
+            audit_dlls(dist, compiler, args.dll_dir, preserve_nested=tool == "overlay_builder")
             packages[tool] = dist
         for tool, path in packages.items():
             install_package(path, tool, work)

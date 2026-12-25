@@ -127,3 +127,48 @@ footer { padding: 11px 2px; font-size: 11px; } a { color: var(--dim); }
   .chart-stack { grid-template-columns: 1fr; }
   .trace:nth-child(odd) { border-right: 0; }
 }
+
+/* Street cockpit, matching the HiL display's segment and tile treatment. */
+.street-card { margin: 0 auto 12px; max-width: 960px; padding: 14px 18px; background: #08141b;
+  border-color: #304450; container-type: inline-size; font-family: Bahnschrift, "Segoe UI", sans-serif; }
+.street-card span, .street-card small { color: #8baab8; font-size: clamp(9px, 1.65cqw, 15px); }
+.street-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.street-head strong { color: #53e4d9; font-size: clamp(13px, 2.8cqw, 25px); }
+.street-head strong.redline { color: #ff5d62; }
+.street-tach { display: grid; grid-template-columns: repeat(48, minmax(0, 1fr)); gap: 2px; align-items: end;
+  height: clamp(23px, 7cqw, 65px); padding: 0 2px; margin-top: 6px; }
+.street-tach i { display: block; position: relative; height: var(--segment-height); background: #28404d; transform: skewX(-12deg); overflow: hidden; }
+.street-tach i::before { content: ""; position: absolute; inset: 0; background: #53e4d9; clip-path: inset(0 calc(100% - var(--fill, 0%)) 0 0); }
+.street-tach i.redline { background: #65333d; }
+.street-tach i.redline::before { background: #ff5d62; }
+.street-scale { display: flex; justify-content: space-between; margin: 2px 0 5px; }
+.street-scale span { font-size: clamp(8px, 1.5cqw, 13px); }
+.street-scale .redline { color: #ff868a; }
+.street-main { display: grid; grid-template-columns: 1fr 2.3fr 1.2fr; align-items: stretch; gap: 10px; margin: 8px 0; }
+.street-decel { display: grid; align-content: center; gap: 3px; justify-items: start; }
+.street-decel > strong { display: grid; place-items: center; width: clamp(22px, 4.7cqw, 42px); aspect-ratio: 1; border-radius: 50%;
+  background: #152d32; color: #64878b; font-size: clamp(13px, 2.6cqw, 25px); }
+.street-decel > strong.neutral { background: #164b38; color: #68f3a3; }
+.street-decel > span { color: #53e4d9; }
+.street-decel-body { display: flex; align-items: center; gap: 4px; }
+.street-decel-body strong { display: block; font-size: clamp(12px, 2.6cqw, 23px); }
+.street-decel-body small { display: block; }
+.street-decel-bars { height: clamp(34px, 7cqw, 65px); display: grid; grid-template-rows: repeat(12, 1fr); gap: 1px; width: clamp(13px, 3.4cqw, 30px); }
+.street-decel-bars i { background: #28404d; border-radius: 1px; }
+.street-decel-bars i.lit { background: #53e4d9; }
+.street-decel-scale { height: clamp(34px, 7cqw, 65px); display: flex; flex-direction: column; justify-content: space-between; }
+.street-decel-scale span { font-size: clamp(7px, 1.2cqw, 10px); line-height: 1; }
+.street-speed, .street-gear { display: grid; justify-items: center; align-content: center; text-align: center; gap: 3px; }
+.street-speed strong { font-size: clamp(41px, 13cqw, 120px); line-height: .96; letter-spacing: -.05em; font-weight: 500; font-variant-numeric: tabular-nums; }
+.street-gear { background: #112630; border: 1px solid #37515b; border-radius: 9px; padding: 6px; }
+.street-gear strong { font-size: clamp(32px, 9.5cqw, 91px); line-height: 1; font-weight: 500; }
+.street-gear strong.neutral { color: #68f3a3; }
+.street-gear small { font-size: clamp(8px, 1.35cqw, 12px); }
+.street-info, .street-modes { display: grid; gap: 6px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.street-info > div, .street-modes > div { background: #142630; border: 1px solid #29424e; border-radius: 6px; padding: clamp(5px, 1cqw, 11px); min-width: 0; }
+.street-info > div { display: grid; gap: 2px; }
+.street-info strong { font-size: clamp(12px, 2.9cqw, 27px); font-weight: 500; }
+.street-modes { grid-template-columns: 1.5fr 1fr 1fr; margin-top: 6px; }
+.street-modes > div { display: flex; align-items: center; justify-content: space-between; font-size: clamp(13px, 3cqw, 29px); }
+.street-modes > div:first-child { background: #123d40; border-color: #39837f; color: #53e4d9; border-left: 4px solid #53e4d9; font-weight: 700; }
+@media (max-width: 480px) { .street-card { padding: 10px; } .street-tach { gap: 1px; } .street-main { gap: 5px; } }

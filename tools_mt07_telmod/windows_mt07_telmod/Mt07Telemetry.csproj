@@ -8,4 +8,7 @@
     <AssemblyName>Mt07Telemetry</AssemblyName>
     <RootNamespace>Mt07</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../shared_ui/StreetTachometer.cs" Link="Shared/StreetTachometer.cs" />
+  </ItemGroup>
 </Project>

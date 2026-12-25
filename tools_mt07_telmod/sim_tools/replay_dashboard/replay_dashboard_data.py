@@ -158,6 +158,7 @@ def gps_forces(gps):
 
 def wheelie_marker(t, peak, duration, distance):
     return {"t": t, "kind": "wheelie", "label": "Wheelie",
+            "peak_deg": peak, "duration_s": duration, "distance_m": distance,
             "detail": f"{peak:.1f}° peak · {duration:.2f} s · {distance:.1f} m"}
 
 

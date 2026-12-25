@@ -1,5 +1,5 @@
 <Window x:Class="Mt07Hil.StreetWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Mt07Hil"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Mt07.Dashboard"
         Title="MT-07 Street cockpit" Style="{StaticResource DarkWindow}" Width="1080" Height="695"
         MinWidth="760" MinHeight="500" WindowStartupLocation="CenterOwner">
   <Window.Resources>

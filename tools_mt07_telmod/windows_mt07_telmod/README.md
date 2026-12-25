@@ -39,3 +39,5 @@ The script publishes a self-contained executable and its runtime dependencies in
 The ESP-IDF projects are independent of this host application.
 
 [BLE protocol](../../wiki/BLE-Telemetry.md) · [Android and Windows](../../wiki/Android-and-Windows.md) · [Offline EKF replay](../../wiki/Replay-and-Simulation.md)
+
+The Street dashboard appears in the live telemetry and replay views. It combines the segmented 0–12,000 RPM tachometer, gear, front/rear wheel speed (GPS fallback), wheel-speed-derived DECEL, coolant, air temperature, PWR and TCS. Odometer and fuel are displayed as unavailable.

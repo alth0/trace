@@ -57,6 +57,8 @@ public final class ReplayActivity extends Activity {
     private Button forward;
     private RideGauges gauges;
     private VehicleGauges vehicleGauges;
+    private StreetDash streetDash;
+    private LinearLayout streetCard;
     private LinearLayout vehicleCard;
     private RideMap map;
     private ReplayLog log;
@@ -113,6 +115,11 @@ public final class ReplayActivity extends Activity {
         content.addView(title);
         message = label("Reading recording…", 15, MUTED);
         content.addView(message);
+
+        streetCard = card(content);
+        streetDash = new StreetDash(this);
+        streetCard.addView(streetDash, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        streetCard.setVisibility(View.GONE);
 
         LinearLayout dashboard = card(content);
         gauges = new RideGauges(this, true);
@@ -303,6 +310,7 @@ public final class ReplayActivity extends Activity {
         gauges.setEngineAvailable(log.hasEngine());
         gauges.getLayoutParams().height = dp(RideGauges.HEIGHT_DP + (log.hasEngine() ? RideGauges.ENGINE_HEIGHT_DP : 0));
         gauges.requestLayout();
+        streetCard.setVisibility(log.hasEngine() || log.hasVehicle() ? View.VISIBLE : View.GONE);
         vehicleCard.setVisibility(log.hasVehicle() ? View.VISIBLE : View.GONE);
         map.setReplayRoute(log.route);
         boolean hasMarks = !log.markerTimes.isEmpty();
@@ -360,6 +368,7 @@ public final class ReplayActivity extends Activity {
         ReplayLog.Frame sample = log.at(cursorMs);
         gauges.show(sample.position(), sample.lean(), sample.engine());
         vehicleGauges.show(sample.vehicle(), sample.engine(), sample.decel());
+        streetDash.show(sample.position(), sample.engine(), sample.vehicle(), sample.decel());
         map.showReplayPosition(sample.position());
         updateButtons();
     }

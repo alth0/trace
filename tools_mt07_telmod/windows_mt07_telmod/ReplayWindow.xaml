@@ -26,6 +26,8 @@
       </StackPanel>
     </Border>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+        <local:StreetDashboard x:Name="StreetDash" MaxWidth="1010" Margin="0,0,0,14" />
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
       <StackPanel Grid.Column="0" Margin="0,0,12,0">
@@ -48,6 +50,7 @@
         </DockPanel>
       </Border>
     </Grid>
+      </StackPanel>
     </ScrollViewer>
   </DockPanel>
 </Window>

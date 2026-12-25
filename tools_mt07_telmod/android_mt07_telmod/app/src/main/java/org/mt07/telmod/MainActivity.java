@@ -92,6 +92,8 @@ public final class MainActivity extends Activity {
     private Button focCalibrationButton;
     private RideGauges gauges;
     private VehicleGauges vehicleGauges;
+    private StreetDash streetDash;
+    private LinearLayout streetCard;
     private LinearLayout vehicleCard;
     private RideMap map;
     private File exporting;
@@ -179,6 +181,10 @@ public final class MainActivity extends Activity {
             render();
         });
         connection.addView(connectionButton);
+
+        streetCard = card(content, null);
+        streetDash = new StreetDash(this);
+        streetCard.addView(streetDash, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
 
         dashboard = card(content, null);
         gauges = new RideGauges(this, true);
@@ -509,6 +515,7 @@ public final class MainActivity extends Activity {
         Telemetry.Vehicle vehicle = state == null || !state.linkReady() || now - state.vehicleReceived() > 1000
                 ? null : state.vehicle();
         vehicleGauges.show(vehicle, engine);
+        streetDash.show(positionFresh ? position : null, engine, vehicle, vehicleGauges.decelReading());
         Telemetry.Battery battery = state == null || !state.linkReady()
                 || now - state.batteryReceived() >= 2_000 ? null : state.battery();
         batteryVoltage.setText(battery == null ? "Battery — V"
@@ -696,6 +703,7 @@ public final class MainActivity extends Activity {
         boolean simulator = connectSource == BleLink.Source.SIMULATOR;
         recordButton.setText(recording ? "Stop recording"
                 : simulator ? "Record telemetry CSV" : "Record telemetry (.mt07)");
+        streetCard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
         dashboard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
         vehicleCard.setVisibility(leanSource ? View.VISIBLE : View.GONE);
         calibrationCard.setVisibility(leanSource ? View.VISIBLE : View.GONE);

@@ -10,6 +10,7 @@ internal sealed class ReplayLog
     private readonly List<(long Time, Vehicle Data)> vehicles = [];
     private sealed record DecelSample(double? Value);
     private readonly List<(long Time, DecelSample Data)> decel = [];
+    public bool HasEngine => engines.Count > 0;
     public bool HasVehicle => vehicles.Count > 0;
     private long origin;
     public long Duration { get; private set; }

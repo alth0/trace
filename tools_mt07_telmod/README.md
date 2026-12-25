@@ -8,6 +8,7 @@ Standalone host applications, test equipment and development tools are organized
 | [windows_mt07_telmod](windows_mt07_telmod/) | Windows BLE telemetry companion | `build.ps1 -SelfTest` from the project directory, then `dist/Mt07Telemetry.exe` |
 | [hil_mt07_telmod](hil_mt07_telmod/) | ESP32-S3 CAN HiL generator, serial/BLE companion and automated validation | `idf.py build` from the project directory; build the Windows application with `dotnet publish companion/Mt07Hil.csproj -c Release -r win-x64 --self-contained true -o dist/companion` |
 | [sim_tools](sim_tools/) | Standalone EKF simulator, live cockpit, raw and graphical replay, Windows BLE simulator | See the [desktop build guide](sim_tools/README.md) |
+| [shared_ui](shared_ui/) | Shared Windows/HiL tachometer control | Compiled into the companion apps |
 | [diagnostics](diagnostics/) | GVRET CAN diagnostics and BMI270 serial plotter | `python diagnostics/check_can.py --help` or `python diagnostics/plot_bmi270.py --help` |
 | [maintenance](maintenance/) | GitHub Wiki exporter and Doxygen math filter | See [documentation maintenance](../wiki/Documentation.md) |
 

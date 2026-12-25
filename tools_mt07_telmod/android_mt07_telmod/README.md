@@ -9,3 +9,5 @@ In the Telemetry module context, perform **Calibrate gyro (CRT)** before **Calib
 The Motorcycle CAN cockpit includes RPM, gear, ECU gear, TCS and power modes, front/rear wheel speeds, grip/actual/commanded throttle, wheel-speed-derived DECEL (m/s²), coolant and air temperatures, rear pulses and starter/neutral status. The source signals are recorded; DECEL is recomputed during timeline replay. [CAN signals](../../wiki/BLE-Telemetry.md#decoded-mt-07-can-telemetry)
 
 Build with JDK 17 and Android SDK 35. From this directory, run `./gradlew assembleDebug` on macOS/Linux or `.\gradlew.bat assembleDebug` on Windows. The debug APK appears in `app/build/outputs/apk/debug/`. [Host build instructions](../../wiki/Android-and-Windows.md#build-the-host-applications)
+
+The Street dashboard is shown with live telemetry and compatible recorded rides. It combines the segmented 0–12,000 RPM tachometer, gear, front/rear wheel speed (GPS fallback), wheel-speed-derived DECEL, coolant, air temperature, PWR and TCS. Odometer and fuel are displayed as unavailable.

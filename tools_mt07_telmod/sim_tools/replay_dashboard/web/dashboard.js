@@ -310,6 +310,63 @@ function syncVideo(force = false) {
     }
 }
 
+function renderStreet(gpsSpeed) {
+    const engineTrack = ride.engine || [];
+    const vehicleTrack = ride.vehicle || [];
+    $("street-card").hidden = !engineTrack.length && !vehicleTrack.length;
+    if ($("street-card").hidden) return;
+    const engine = engineTrack[indexAfter(engineTrack, position) - 1];
+    const fresh = engine && position - engine[0] <= 0.5;
+    const rpm = fresh ? engine[1] : null;
+    const gear = fresh ? engine[2] : null;
+    const sample = vehicleTrack[indexAfter(vehicleTrack, position) - 1];
+    const vehicle = sample && position - sample[0] <= 1 ? sample[1] : {};
+    const speed = vehicle.front ?? vehicle.rear ?? gpsSpeed;
+    const source = vehicle.front != null ? "FRONT WHEEL" : vehicle.rear != null ? "REAR WHEEL"
+        : gpsSpeed != null ? "GPS SPEED" : "WHEEL SPEED";
+    $("street-rpm").textContent = number(rpm, 0) + " RPM";
+    $("street-rpm").classList.toggle("redline", rpm >= redlineRpm);
+    $("street-speed").textContent = number(speed, 0);
+    $("street-speed-source").textContent = source;
+    $("street-gear").textContent = gear === 0 ? "N" : gear >= 1 && gear <= 6 ? gear : "—";
+    $("street-gear").classList.toggle("neutral", gear === 0);
+    $("street-neutral").classList.toggle("neutral", gear === 0);
+    $("street-gear-state").textContent = gear === 0 ? "NEUTRAL" : gear === 7 ? "SHIFTING"
+        : gear >= 1 && gear <= 6 ? "ENGAGED" : "UNAVAILABLE";
+    $("street-coolant").textContent = number(vehicle.water, 0) + " °C";
+    $("street-air").textContent = number(vehicle.air, 0) + " °C";
+    $("street-power").textContent = number(vehicle.pwr_dash ?? vehicle.pwr, 0);
+    $("street-tcs").textContent = number(vehicle.tcs, 0);
+    $("street-decel").textContent = number(vehicle.decel, 1);
+    const tach = $("street-tach");
+    const sweep = clamp(rpm ?? 0, 0, maxRpm);
+    tach.setAttribute("aria-valuenow", sweep);
+    tach.setAttribute("aria-valuetext", rpm == null ? "No engine data" : number(rpm, 0) + " RPM");
+    for (let i = 0; i < tach.children.length; i++) {
+        tach.children[i].style.setProperty("--fill", clamp((sweep - i * 250) / 250, 0, 1) * 100 + "%");
+    }
+    const bars = $("street-decel-bars").children;
+    for (let i = 0; i < bars.length; i++) bars[i].classList.toggle("lit", vehicle.decel != null && vehicle.decel >= 11.5 - i);
+}
+
+function initStreet() {
+    for (let i = 0; i < 48; i++) {
+        const segment = document.createElement("i");
+        segment.style.setProperty("--segment-height", 66 + Math.min(i / 12, 1) * 34 + "%");
+        segment.classList.toggle("redline", i >= 42);
+        $("street-tach").append(segment);
+    }
+    for (let i = 0; i <= 12; i++) {
+        const label = document.createElement("span");
+        label.textContent = i;
+        label.classList.toggle("redline", i >= 11);
+        $("street-scale").append(label);
+    }
+    for (let i = 0; i < 12; i++) $("street-decel-bars").append(document.createElement("i"));
+}
+initStreet();
+
+
 function renderEngine() {
     const track = ride.engine;
     const sample = track[indexAfter(track, position) - 1];
@@ -381,6 +438,7 @@ function render() {
     drawFriction(forward, right);
     renderEngine();
     renderVehicle();
+    renderStreet(speed);
 
     const [east, north] = at(routePoints, position, [1, 2], 2);
     $("bike").hidden = !mapPixels || east === null || north === null;

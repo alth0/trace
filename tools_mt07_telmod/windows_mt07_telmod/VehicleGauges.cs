@@ -25,6 +25,8 @@ public sealed class VehicleGauges : FrameworkElement
         InvalidateVisual();
     }
 
+    internal double? DecelReading => decel;
+
     private bool Has(int signal) => vehicle?.Has(signal) == true;
     private string Value(int signal, double value, string format) => Has(signal) ? value.ToString(format, CultureInfo.CurrentCulture) : "–";
     private void Text(DrawingContext dc, string value, double x, double y, double size, Brush color, bool bold = false, TextAlignment alignment = TextAlignment.Left)

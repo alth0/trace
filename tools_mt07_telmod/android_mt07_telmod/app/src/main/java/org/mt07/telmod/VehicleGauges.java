@@ -39,6 +39,8 @@ final class VehicleGauges extends View {
         invalidate();
     }
 
+    Double decelReading() { return decel; }
+
     private boolean has(int signal) { return vehicle != null && vehicle.has(signal); }
     private String value(int signal, double value, String format) {
         return has(signal) ? String.format(Locale.ROOT, format, value) : "—";

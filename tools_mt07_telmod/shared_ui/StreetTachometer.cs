@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 
-namespace Mt07Hil;
+namespace Mt07.Dashboard;
 
 public sealed class StreetTachometer : FrameworkElement
 {

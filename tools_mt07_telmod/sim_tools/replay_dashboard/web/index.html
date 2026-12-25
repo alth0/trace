@@ -44,6 +44,31 @@
       </div>
       <div class="highlights" id="highlights"></div>
     </section>
+    <article id="street-card" class="card street-card" aria-label="Street dashboard" hidden>
+      <div class="street-head"><span>ENGINE SPEED / ×1000 r/min</span><strong id="street-rpm">— RPM</strong></div>
+      <div class="street-tach" id="street-tach" role="meter" aria-label="Engine speed" aria-valuemin="0" aria-valuemax="12000"></div>
+      <div class="street-scale" id="street-scale" aria-hidden="true"></div>
+      <div class="street-main">
+        <div class="street-decel">
+          <strong id="street-neutral" aria-label="Neutral">N</strong>
+          <span>DECEL</span>
+          <div class="street-decel-body">
+            <div class="street-decel-bars" id="street-decel-bars" aria-hidden="true"></div>
+            <div class="street-decel-scale" aria-hidden="true"><span>12</span><span>8</span><span>4</span><span>0</span></div>
+            <div><strong id="street-decel">—</strong><small>m/s²</small></div>
+          </div>
+        </div>
+        <div class="street-speed"><strong id="street-speed">—</strong><span>km/h · <span id="street-speed-source">WHEEL SPEED</span></span></div>
+        <div class="street-gear"><span>GEAR</span><strong id="street-gear">—</strong><small id="street-gear-state">UNAVAILABLE</small></div>
+      </div>
+      <div class="street-info">
+        <div><span>COOLANT</span><strong id="street-coolant">— °C</strong></div>
+        <div><span>AIR</span><strong id="street-air">— °C</strong></div>
+        <div><span>ODO</span><strong>— km</strong></div>
+        <div><span>FUEL</span><strong>—</strong></div>
+      </div>
+      <div class="street-modes"><div>STREET</div><div><span>PWR</span><strong id="street-power">—</strong></div><div><span>TCS</span><strong id="street-tcs">—</strong></div></div>
+    </article>
     <section class="cockpit" aria-label="Cockpit">
       <article class="card engine-card">
         <div class="card-head"><h2>Engine</h2></div>

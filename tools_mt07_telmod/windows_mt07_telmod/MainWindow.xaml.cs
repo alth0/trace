@@ -49,7 +49,7 @@ public partial class MainWindow : Window
             button.IsEnabled = link == null;
         }
         bool telemetry = source == Source.Telemetry;
-        CockpitCard.Visibility = MountCard.Visibility = GyroCard.Visibility = FocCard.Visibility = VehicleCard.Visibility = telemetry ? Visibility.Visible : Visibility.Collapsed;
+        StreetDash.Visibility = CockpitCard.Visibility = MountCard.Visibility = GyroCard.Visibility = FocCard.Visibility = VehicleCard.Visibility = telemetry ? Visibility.Visible : Visibility.Collapsed;
         CanCaptureBox.Visibility = source == Source.BleTest ? Visibility.Visible : Visibility.Collapsed;
         CaptureFormat.Text = source == Source.Simulator ? "Raw IMU + GNSS CSV for offline EKF simulation" : "MT07 binary recording";
     }
@@ -141,6 +141,7 @@ public partial class MainWindow : Window
         }
         Gauges.Update(lean, position, engine, battery);
         VehicleGauges.Update(vehicle, engine);
+        StreetDash.Update(position, engine, vehicle, VehicleGauges.DecelReading);
         Map.Update(position, true);
         ImuText.Text = imu == null ? "Waiting for IMU data" :
             $"          X        Y        Z\nAccel {imu.Ax * 8.0 / 32768,8:F3} {imu.Ay * 8.0 / 32768,8:F3} {imu.Az * 8.0 / 32768,8:F3}\nGyro  {imu.Gx * 1000.0 / 32768,8:F2} {imu.Gy * 1000.0 / 32768,8:F2} {imu.Gz * 1000.0 / 32768,8:F2}";

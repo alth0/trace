@@ -22,6 +22,7 @@ public partial class ReplayWindow : Window
         FileLabel.Text = name + (log.Partial ? " · incomplete final packet ignored" : "");
         Timeline.Maximum = Math.Max(1, log.Duration);
         Map.SetRoute(log.Route);
+        StreetDash.Visibility = log.HasEngine || log.HasVehicle ? Visibility.Visible : Visibility.Collapsed;
         VehicleCard.Visibility = log.HasVehicle ? Visibility.Visible : Visibility.Collapsed;
         MarkerLabel.Text = $"{log.Markers.Count} marked events";
         timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
@@ -60,6 +61,7 @@ public partial class ReplayWindow : Window
         var (position, lean, engine, vehicle, decel) = log.Frame(time);
         Gauges.Update(lean, position, engine, null);
         VehicleGauges.Update(vehicle, engine, decel);
+        StreetDash.Update(position, engine, vehicle, decel);
         Map.Update(position, false);
         PlaybackTime.Text = $"{TimeSpan.FromMilliseconds(time):hh\\:mm\\:ss\\.fff} / {TimeSpan.FromMilliseconds(log.Duration):hh\\:mm\\:ss}";
         PositionText.Text = position?.Valid == true ? $"{position.Lat:F7}, {position.Lon:F7}  ·  {position.Kmh:F1} km/h" : "No valid GPS position";

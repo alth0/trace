@@ -107,6 +107,20 @@ internal static class SelfTest
             var bitmap = new RenderTargetBitmap(500, 430, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(gauge);
             Check(bitmap.PixelWidth == 500, "Native cockpit rendering");
+            // Verify the Street view follows replay data and clears unavailable values.
+            replay.Timeline.Value = 82;
+            Check(replay.StreetDash.RpmValue.Text == "9000" && replay.StreetDash.GearValue.Text == "2"
+                && replay.StreetDash.SpeedValue.Text == "87" && replay.StreetDash.PowerValue.Text == "3",
+                "Street cockpit follows the replay cursor and prefers front wheel speed and dash PWR");
+            replay.StreetDash.Update(new Position(100, 0, 0, 0, 2600, 0x83, 12),
+                new Engine(100, 11000, 7, true), null, null);
+            Check(replay.StreetDash.SpeedValue.Text == "94" && replay.StreetDash.SpeedSource.Text == "GPS SPEED"
+                && replay.StreetDash.GearState.Text == "SHIFTING" && replay.StreetDash.Tachometer.Rpm == 11000,
+                "Street cockpit GPS fallback and shift status");
+            replay.StreetDash.Update(null, null, null, null);
+            Check(replay.StreetDash.RpmValue.Text == "—" && replay.StreetDash.SpeedValue.Text == "—"
+                && replay.StreetDash.GearValue.Text == "—" && replay.StreetDash.Tachometer.Rpm < 0,
+                "Street cockpit clears unavailable telemetry");
             replay.Close();
         }
         finally

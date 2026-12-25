@@ -10,6 +10,7 @@
     <Mt07WindowsSource Condition="'$(Mt07WindowsSource)' == ''">$(MSBuildProjectDirectory)/../../windows_mt07_telmod</Mt07WindowsSource>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../shared_ui/StreetTachometer.cs" Link="Shared/StreetTachometer.cs" />
     <PackageReference Include="System.IO.Ports" Version="10.0.0" />
     <Compile Include="$(Mt07WindowsSource)/BleLink.cs" Link="Shared/BleLink.cs" />
     <Compile Include="$(Mt07WindowsSource)/Protocol.cs" Link="Shared/Protocol.cs" />
