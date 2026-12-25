@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Mt07Hil</AssemblyName>
+    <RootNamespace>Mt07Hil</RootNamespace>
+    <Mt07WindowsSource Condition="'$(Mt07WindowsSource)' == ''">$(MSBuildProjectDirectory)/../../windows_mt07_telmod</Mt07WindowsSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IO.Ports" Version="10.0.0" />
+    <Compile Include="$(Mt07WindowsSource)/BleLink.cs" Link="Shared/BleLink.cs" />
+    <Compile Include="$(Mt07WindowsSource)/Protocol.cs" Link="Shared/Protocol.cs" />
+    <Compile Include="$(Mt07WindowsSource)/BleDiagnostics.cs" Link="Shared/BleDiagnostics.cs" />
+  </ItemGroup>
+</Project>

@@ -55,6 +55,7 @@ Each ESP-IDF project builds a separate image. Its top-level CMake file registers
 | `bletest_mt07_telmod` | Raw sensor GATT notifications. Optional TWAI listen-only CAN feed goes to Android as a separate GVRET Native CSV. [BLE telemetry](BLE-Telemetry.md) |
 | `firmware_mt07_telmod` | Raw and estimated GATT values, with FUNC or BLE mounting calibration. [Telemetry firmware](Telemetry-Firmware.md) |
 | `gvret_mt07_telmod` | TWAI ↔ GVRET binary stream over native USB Serial/JTAG or Wi-Fi TCP. [GVRET bridge](GVRET-Bridge.md) |
+| `tools_mt07_telmod/hil_mt07_telmod` | Second ESP32-S3 board generates CAN traffic on a bench, controlled over USB serial with BLE validation in its Windows companion. [HiL simulator](../tools_mt07_telmod/hil_mt07_telmod/README.md) |
 | Android and Windows | Android records the board's BLE payloads to `.mt07`. The Windows simulator advertises its own GATT service for the Android CSV workflow. [Android and Windows](Android-and-Windows.md) |
 | Native tools | The synthetic simulator and sensor-log replay compile the same EKF C source as the firmware. [Simulation and validation](04-Simulation-and-Validation.md) · [Replay](Replay-and-Simulation.md) |
 

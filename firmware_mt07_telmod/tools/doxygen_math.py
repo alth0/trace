@@ -1,25 +1,9 @@
-"""Convert GitHub display-math delimiters for Doxygen's Markdown parser."""
+"""Compatibility entry point for tools_mt07_telmod/maintenance/doxygen_math.py."""
 
-import sys
 from pathlib import Path
-
-
-def main():
-    source = Path(sys.argv[1]).read_text(encoding="utf-8")
-    in_math = False
-    output = []
-    for line in source.splitlines(keepends=True):
-        if line.strip() == "$$":
-            delimiter = r"\f]" if in_math else r"\f["
-            output.append(delimiter + ("\n" if line.endswith("\n") else ""))
-            in_math = not in_math
-        else:
-            output.append(line)
-
-    if in_math:
-        raise ValueError(f"Unclosed display math block in {sys.argv[1]}")
-    sys.stdout.buffer.write("".join(output).encode("utf-8"))
+import runpy
 
 
 if __name__ == "__main__":
-    main()
+    root = Path(__file__).resolve().parents[2]
+    runpy.run_path(str(root / "tools_mt07_telmod/maintenance/doxygen_math.py"), run_name="__main__")

@@ -351,7 +351,7 @@ static void publish_engine(struct ble_npl_event *event) {
     bytes[6] = vehicle.ecu_gear | (vehicle.tcs << 3);
     bytes[7] = vehicle.pwr | (vehicle.pwr_dash << 2) |
         (vehicle.starter ? 0x10 : 0) | (vehicle.first_start ? 0x20 : 0) |
-        (vehicle.brake ? 0x40 : 0) | (vehicle.neutral ? 0x80 : 0);
+        (vehicle.neutral ? 0x80 : 0);
     bytes[8] = vehicle.rear_pulses;
     bytes[9] = vehicle.water_temp;
     bytes[10] = vehicle.air_temp;

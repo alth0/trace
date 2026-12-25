@@ -53,7 +53,7 @@ The telemetry firmware receives standard Classic CAN frames in acknowledged rece
 | --- | --- | --- | --- |
 | `0x27C` | RPM, gear, ECU gear, TCS, PWR, rear pulses, starter | RPM as above. Gear byte 4 & 7, ECU gear byte 3 >> 5, TCS (byte 3 >> 1) & 15, PWR (byte 4 >> 6) + 1, pulses byte 2 (per 10 ms, 46/revolution), starter byte 3 bit 0 | 0 |
 | `0x27C` | First start | Byte 6 bit 7, when present | 1 |
-| `0x383` | Brake | Byte 4 bit 3 | 2 |
+| `0x383` | Legacy brake | Ignored by current firmware (unavailable on the tested MT-07) | 2 reserved |
 | `0x512` | Coolant, air | Bytes 0 and 1 respectively, raw × 0.625 − 30 °C | 3 |
 | `0x751` | Neutral switch | Byte 6: 0x60/0x70 neutral, 0x00 in gear. Displayed when RPM is zero | 4 |
 | `0x756` | Rear wheel speed | ((b3 >> 4) << 12) \| ((b1 & 15) << 8) \| (b0 & 240) \| (b2 >> 4), raw / 100 km/h | 5 |
@@ -63,9 +63,11 @@ The telemetry firmware receives standard Classic CAN frames in acknowledged rece
 | `0x765` | Front wheel speed | ((b0 >> 4) << 12) \| ((b2 >> 4) << 8) \| ((b6 >> 4) << 4) \| (b3 & 15), raw / 100 km/h | 9 |
 | `0x76E` | Dash PWR | Byte 1 + 1 for valid mode 1–4 | 10 |
 
-The validity mask is little-endian uint16 at offset 4. Byte 6 holds ECU gear (bits 0–2) and TCS (bits 3–6). Byte 7 holds PWR minus one (bits 0–1), dash PWR minus one (bits 2–3), starter, first start, brake and neutral (bits 4–7). Bytes 8–10 hold pulses, raw coolant and raw air. Unsigned little-endian 16-bit values at offsets 11, 13, 15 and 17 hold rear speed, front speed, APS and TPS. Byte 19 holds commanded TPS. Data with a cleared validity bit is unavailable. Timeout is 500 ms for the fast signals, 3500 ms for temperatures and 2000 ms for dash PWR.
+The validity mask is little-endian uint16 at offset 4. Byte 6 holds ECU gear (bits 0–2) and TCS (bits 3–6). Byte 7 holds PWR minus one (bits 0–1), dash PWR minus one (bits 2–3), starter (bit 4), first start (bit 5), reserved legacy brake (bit 6, zero in new recordings) and neutral (bit 7). Bytes 8–10 hold pulses, raw coolant and raw air. Unsigned little-endian 16-bit values at offsets 11, 13, 15 and 17 hold rear speed, front speed, APS and TPS. Byte 19 holds commanded TPS. Data with a cleared validity bit is unavailable. The companions derive DECEL in m/s² from successive wheel-speed snapshots over approximately 200 ms. Timeout is 500 ms for the fast signals, 3500 ms for temperatures and 2000 ms for dash PWR.
 
 Invalid GPS position packets zero the position, altitude and speed fields. Fix type, satellite count and GPS replay metadata remain available. Calibration states are 0 idle, 1 collecting, 2 applied and reinitializing, 3 complete and 4 rejected. Uninitialized lean output carries zero angles and aiding code 0. [Aiding codes](02-Sensor-Fusion-and-EKF.md#aiding-codes) · [Sensor serializers](../components/ble_telemetry/telemetry_payload.c) · [Mounting calibration](03-Hardware-Mounting-and-Calibration.md)
+
+For the seven characteristic payload types stored in binary ride recordings, see the [.mt07 binary format specification](MT07-Binary-Format.md).
 
 ### CAN notification
 

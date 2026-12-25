@@ -20,7 +20,7 @@ python -m pip install pyserial matplotlib
 python tools/plot_bmi270.py --port COM5
 ```
 
-[IMU driver](../components/bmi270_imu/bmi270_imu.c) · [Serial plotter](../hwtest_mt07_telmod/tools/plot_bmi270.py)
+[IMU driver](../components/bmi270_imu/bmi270_imu.c) · [Serial plotter](../tools_mt07_telmod/diagnostics/plot_bmi270.py)
 
 ## GPS test
 

@@ -1,6 +1,6 @@
 # ESP-IDF menu configuration
 
-Run these commands from any of the four ESP-IDF project directories. On a
+Run these commands from any of the five ESP-IDF project directories, including [the HiL project](../tools_mt07_telmod/hil_mt07_telmod/). On a
 fresh checkout, select the target with `idf.py set-target esp32s3` first.
 
 ```sh

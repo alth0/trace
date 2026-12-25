@@ -22,6 +22,7 @@ Use the ESP32-S3 board for BMI270 and u-blox M10 telemetry, live roll and pitch 
 | Capture CAN in SavvyCAN | [GVRET bridge](GVRET-Bridge.md) · [GVRET protocol](GVRET-Protocol.md) |
 | Use the phone recorder or synthetic BLE peripheral | [Android and Windows](Android-and-Windows.md) |
 | Re-run a recorded session through the filter | [Replay and simulation](Replay-and-Simulation.md) |
+| Implement an MT07LOG binary reader or writer | [.mt07 binary format specification](MT07-Binary-Format.md) |
 | Diagnose toolchain, hardware or recording problems | [Troubleshooting](Troubleshooting.md) |
 | Generate the API docs or export the native Wiki | [Documentation maintenance](Documentation.md) |
 

@@ -15,7 +15,7 @@ Select **Telemetry module** and tap **Connect** in MT07 Telemetry. The app displ
 From this directory, extract the saved device estimate and generate an interactive HTML report with the following command.
 
 ```sh
-python ../components/sim_tools/replay_lean_ekf/replay_lean_ekf.py ride.mt07 --device-estimate --output board_lean.csv
+python ../tools_mt07_telmod/sim_tools/replay_lean_ekf/replay_lean_ekf.py ride.mt07 --device-estimate --output board_lean.csv
 ```
 
 To recompute from raw IMU and GPS, omit `--device-estimate`, use a native C17 compiler and pass the active mounting angles with `--mount ROLL PITCH YAW`. [Replay guide](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/Replay-and-Simulation.md)
@@ -23,9 +23,9 @@ To recompute from raw IMU and GPS, omit `--device-estimate`, use a native C17 co
 ## Desktop simulation and replay
 
 The live cockpit, synthetic scenarios, replay CLI, and dashboard live
-under [components/sim_tools](../components/sim_tools/). The Windows
+under [tools_mt07_telmod/sim_tools](../tools_mt07_telmod/sim_tools/). The Windows
 distributions include the required native engines and runtime DLLs.
-The [desktop tools guide](../components/sim_tools/README.md) covers builds,
+The [desktop tools guide](../tools_mt07_telmod/sim_tools/README.md) covers builds,
 portable launch paths, and source commands.
 
 The live cockpit updates the production EKF at 100 Hz and draws the last

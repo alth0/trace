@@ -8,11 +8,11 @@
 | **bletest** | `MT07-BLE` | `.mt07` with raw IMU and GPS. Optional separate SavvyCAN GVRET Native `-gvret.csv`. |
 | **Simulator** | Windows BLE peripheral | Raw IMU and GPS in the telemetry CSV layout used by desktop replay. |
 
-The board supplies the GPS data. The live trail and recording work offline. In **Telemetry module**, **Load OpenStreetMap** enables online basemap tiles. [Android project](../android_mt07_telmod) · [BLE layouts](BLE-Telemetry.md#wire-fields)
+The board supplies the GPS data. The live trail and recording work offline. In **Telemetry module**, **Load OpenStreetMap** enables online basemap tiles. [Android project](../tools_mt07_telmod/android_mt07_telmod) · [BLE layouts](BLE-Telemetry.md#wire-fields)
 
 ## Record from the board
 
-The vehicle CAN cockpit displays RPM, gear and ECU gear, TCS/PWR, brake, front and rear wheel speed, three throttle signals, temperatures, rear pulses and starter/neutral status. Freshness is shown independently for each CAN source. Both companions record these values in `.mt07` and show them during replay.
+The vehicle CAN cockpit displays RPM, gear and ECU gear, TCS/PWR, DECEL (m/s²), front and rear wheel speed, three throttle signals, temperatures, rear pulses and starter/neutral status. DECEL is the positive magnitude of speed loss over approximately 200 ms, using rear wheel speed with front wheel speed as a fallback. It also appears during replay. Freshness is shown independently for each CAN source. Both companions record these values in `.mt07` and show them during replay.
 
 The **Telemetry module** context has separate **Calibrate gyro (CRT)** and **Calibrate accel and gyro (FOC)** actions. Perform CRT first. FOC requires a truly level, stationary module with sensor Z vertical and the engine off. Both are saved to ESP32 NVS. A new successful CRT clears the previous FOC. [Calibration procedure](03-Hardware-Mounting-and-Calibration.md#bmi270-fast-offset-compensation)
 
@@ -24,29 +24,29 @@ The **Telemetry module** context has separate **Calibrate gyro (CRT)** and **Cal
 
 ### Screen-off capture
 
-Start the capture while the app is visible. The foreground service holds a CPU wake lock during recording and provides a stop action in its notification. Allow notifications if Android prompts for them. Under **Screen-off capture**, **Disable battery optimization** opens Android's exemption prompt. Approve it or set the app's exemption in system settings. Service availability still depends on the system and BLE link. Disconnecting ends the current recording. [Capture service](../android_mt07_telmod/app/src/main/java/org/mt07/telmod/CaptureService.java)
+Start the capture while the app is visible. The foreground service holds a CPU wake lock during recording and provides a stop action in its notification. Allow notifications if Android prompts for them. Under **Screen-off capture**, **Disable battery optimization** opens Android's exemption prompt. Approve it or set the app's exemption in system settings. Service availability still depends on the system and BLE link. Disconnecting ends the current recording. [Capture service](../tools_mt07_telmod/android_mt07_telmod/app/src/main/java/org/mt07/telmod/CaptureService.java)
 
 ## Windows companion
 
 The native Windows BLE central supports the same three connection contexts, recording formats, event marks and calibration commands as the Android app. It includes a live cockpit, an offline GPS trail with optional OpenStreetMap tiles, separate CAN capture in bletest and `.mt07` timeline replay.
 
-Open `windows_mt07_telmod/dist/Mt07Telemetry.exe` after publishing. Install the .NET 10 SDK to rebuild from source, then run `.\build.ps1 -SelfTest` in `windows_mt07_telmod`. The published folder contains the runtime dependencies. During recording, the Windows process requests that automatic system sleep be suppressed. [Windows companion build and usage](../windows_mt07_telmod/README.md)
+Open `tools_mt07_telmod/windows_mt07_telmod/dist/Mt07Telemetry.exe` after publishing. Install the .NET 10 SDK to rebuild from source, then run `.\build.ps1 -SelfTest` in `tools_mt07_telmod/windows_mt07_telmod`. The published folder contains the runtime dependencies. During recording, the Windows process requests that automatic system sleep be suppressed. [Windows companion build and usage](../tools_mt07_telmod/windows_mt07_telmod/README.md)
 
 ## Test with the Windows BLE simulator
 
 Use a Windows version supported by .NET 10 and an enabled Bluetooth LE adapter with peripheral role support. The project targets the Windows 19041 API level. Run `Mt07BleSimulator.exe`, then use **Simulator → Connect** on the phone. Start recording during the first eight seconds at rest. The 36-second ride includes acceleration, quick roll changes and a temporary invalid GPS fix. Disconnect and reconnect to restart the ride. Press Ctrl+C on Windows to stop the peripheral. [Microsoft .NET Windows support](https://learn.microsoft.com/en-us/dotnet/core/install/windows#supported-versions)
 
-The simulated service UUID is `4d740700-92b6-4ceb-91e2-9214783b0101`. It reuses the `783b0002`, `783b0003` and `783b0005` characteristic layouts. Nominal rates are 60 Hz IMU and 10 Hz GPS. [BLE server](../components/sim_tools/ble_simulator/BleServer.cs) · [Simulated ride](../components/sim_tools/ble_simulator/SimulatedRide.cs)
+The simulated service UUID is `4d740700-92b6-4ceb-91e2-9214783b0101`. It reuses the `783b0002`, `783b0003` and `783b0005` characteristic layouts. Nominal rates are 60 Hz IMU and 10 Hz GPS. [BLE server](../tools_mt07_telmod/sim_tools/ble_simulator/BleServer.cs) · [Simulated ride](../tools_mt07_telmod/sim_tools/ble_simulator/SimulatedRide.cs)
 
 ## Build the host applications
 
-Install JDK 17 and Android SDK 35. The app builds with the included Gradle wrapper and targets API 35. It supports Android 8.0 (API 26) and above. From `android_mt07_telmod`, run `./gradlew assembleDebug` on macOS/Linux or `.\gradlew.bat assembleDebug` on Windows. The APK is `app/build/outputs/apk/debug/app-debug.apk`. [Android build settings](../android_mt07_telmod/app/build.gradle)
+Install JDK 17 and Android SDK 35. The app builds with the included Gradle wrapper and targets API 35. It supports Android 8.0 (API 26) and above. From `tools_mt07_telmod/android_mt07_telmod`, run `./gradlew assembleDebug` on macOS/Linux or `.\gradlew.bat assembleDebug` on Windows. The APK is `app/build/outputs/apk/debug/app-debug.apk`. [Android build settings](../tools_mt07_telmod/android_mt07_telmod/app/build.gradle)
 
 Build the Windows x64 BLE simulator with
-`python components/sim_tools/build_windows.py --only ble_simulator` from
+`python tools_mt07_telmod/sim_tools/build_windows.py --only ble_simulator` from
 the repository root. The packager publishes the .NET runtime and a DLL
 compiled from the firmware packet encoder. Pass `--self-test` to the
 packaged executable to validate the packets and ride model without Bluetooth.
-[Desktop tools build guide](../components/sim_tools/)
+[Desktop tools build guide](../tools_mt07_telmod/sim_tools/)
 
 [Home](Home.md) · [Troubleshooting](Troubleshooting.md)

@@ -18,6 +18,7 @@
 - [GVRET protocol](GVRET-Protocol.md)
 - [Android and Windows](Android-and-Windows.md)
 - [Replay and simulation](Replay-and-Simulation.md)
+- [.mt07 binary format specification](MT07-Binary-Format.md)
 - [Troubleshooting](Troubleshooting.md)
 - [Documentation maintenance](Documentation.md)
 

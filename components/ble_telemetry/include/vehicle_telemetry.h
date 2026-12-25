@@ -7,7 +7,7 @@
 typedef enum {
     VEH_ENGINE,
     VEH_FIRST_START,
-    VEH_BRAKE,
+    VEH_RESERVED_BRAKE, /**< Legacy validity bit, unused in current firmware. */
     VEH_TEMPERATURES,
     VEH_NEUTRAL,
     VEH_REAR_SPEED,
@@ -42,7 +42,6 @@ typedef struct {
     uint8_t commanded_tps;
     bool starter;
     bool first_start;
-    bool brake;
     bool neutral;
 } vehicle_can_sample_t;
 

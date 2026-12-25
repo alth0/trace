@@ -44,7 +44,7 @@ The Wi-Fi AP accepts one associated station and the bridge handles one TCP clien
 Connect to the GVRET Wi-Fi access point and close SavvyCAN. From the repository root run:
 
 ```powershell
-python gvret_mt07_telmod/tools/check_can.py --duration 20
+python tools_mt07_telmod/diagnostics/check_can.py --duration 20
 ```
 
 The checker enables capture and requests controller status once per second. It reports received and encoded frames, frames parsed from the wire, queue drops, bus error events, receiver and transmitter error counters, and the last error flags. Rising receive errors with no received frames indicate a CAN-layer problem. Received frames with no encoded or wire frames indicate a capture or transport problem. A listen-only receiver may have frozen hardware error counters. [TWAI documentation](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/peripherals/twai.html)

@@ -21,16 +21,12 @@
 			"path": "firmware_mt07_telmod"
 		},
 		{
+			"name": "tools_mt07_telmod",
+			"path": "tools_mt07_telmod"
+		},
+		{
 			"name": "hil_mt07_telmod",
-			"path": "hil_mt07_telmod"
-		},
-		{
-			"name": "android_mt07_telmod",
-			"path": "android_mt07_telmod"
-		},
-		{
-			"name": "windows_mt07_telmod",
-			"path": "windows_mt07_telmod"
+			"path": "tools_mt07_telmod/hil_mt07_telmod"
 		},
 		{
 			"name": "kicad_mt07_telmod",
@@ -42,8 +38,7 @@
 		"cmake.configureOnEdit": false,
 		"cmake.exclude": [
 			"${workspaceFolder:components}",
-			"${workspaceFolder:android_mt07_telmod}",
-			"${workspaceFolder:windows_mt07_telmod}",
+			"${workspaceFolder:tools_mt07_telmod}",
 			"${workspaceFolder:kicad_mt07_telmod}"
 		],
 		"clangd.path": "C:\\Espressif\\tools\\esp-clangd\\esp-21.1.3_20260408\\esp-clangd\\bin\\clangd.exe",

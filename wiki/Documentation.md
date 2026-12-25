@@ -10,17 +10,17 @@ Run this from any one of the four ESP-IDF projects (`hwtest_mt07_telmod`, `gvret
 doxygen Doxyfile
 ```
 
-Open `doc/html/index.html` in that project. The Doxygen Awesome assets are under `doxygen-theme/`, and generated output in `doc/` is ignored. The telemetry firmware's Markdown filter requires Python and its HTML uses MathJax for equations. [Telemetry Doxyfile](../firmware_mt07_telmod/Doxyfile) · [Markdown filter](../firmware_mt07_telmod/tools/doxygen_math.py)
+Open `doc/html/index.html` in that project. The Doxygen Awesome assets are under `doxygen-theme/`, and generated output in `doc/` is ignored. The telemetry firmware's Markdown filter requires Python and its HTML uses MathJax for equations. [Telemetry Doxyfile](../firmware_mt07_telmod/Doxyfile) · [Markdown filter](../tools_mt07_telmod/maintenance/doxygen_math.py)
 
 ## Export the GitHub Wiki
 
 From the repository root, export to a folder outside `wiki/` to review the resulting Markdown.
 
 ```sh
-python firmware_mt07_telmod/tools/export_wiki.py firmware_mt07_telmod/build-sim/wiki-export
+python tools_mt07_telmod/maintenance/export_wiki.py firmware_mt07_telmod/build-sim/wiki-export
 ```
 
-The exporter rewrites links between Wiki pages to their GitHub Wiki URLs. It rewrites links to source paths as GitHub repository links on `main` and includes `_Sidebar.md`. A missing relative target fails the export. [Exporter](../firmware_mt07_telmod/tools/export_wiki.py)
+The exporter rewrites links between Wiki pages to their GitHub Wiki URLs. It rewrites links to source paths as GitHub repository links on `main` and includes `_Sidebar.md`. A missing relative target fails the export. [Exporter](../tools_mt07_telmod/maintenance/export_wiki.py)
 
 ## Publish the GitHub Wiki
 
@@ -28,7 +28,7 @@ The native Wiki has a separate Git repository. Once the main repository's change
 
 ```sh
 git clone https://github.com/alth0/mt07-esp32s3-telmod.wiki.git ../mt07-esp32s3-telmod.wiki
-python firmware_mt07_telmod/tools/export_wiki.py ../mt07-esp32s3-telmod.wiki
+python tools_mt07_telmod/maintenance/export_wiki.py ../mt07-esp32s3-telmod.wiki
 git -C ../mt07-esp32s3-telmod.wiki status --short
 ```
 

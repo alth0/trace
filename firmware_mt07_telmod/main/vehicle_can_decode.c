@@ -25,11 +25,6 @@ bool vehicle_can_decode(vehicle_can_sample_t *sample, uint32_t id,
             sample->observed &= ~VEH_VALID(VEH_FIRST_START);
         }
         return true;
-    case 0x383:
-        if (length < 5) return false;
-        sample->brake = ((b[4] >> 3) & 1) != 0;
-        observed(sample, VEH_BRAKE, now);
-        return true;
     case 0x512:
         if (length < 2) return false;
         sample->water_temp = b[0];

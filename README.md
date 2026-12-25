@@ -36,7 +36,7 @@ Run these commands from the repository root in a Python environment with a GCC-c
 
 ```sh
 python -m pip install matplotlib
-python components/sim_tools/simulate_lean_ekf/simulate_lean_ekf.py
+python tools_mt07_telmod/sim_tools/simulate_lean_ekf/simulate_lean_ekf.py
 ```
 
 Open `simulation-results/lean_ekf.png` and `lean_ekf_stress.png` in the same directory. Use `--cc` to select a native compiler by path. [Simulation and validation](wiki/04-Simulation-and-Validation.md)
@@ -49,14 +49,14 @@ Open `simulation-results/lean_ekf.png` and `lean_ekf_stress.png` in the same dir
 | [Hardware test](hwtest_mt07_telmod/) | BMI270 SPI and TWAI boot checks, IMU CSV and UBX GPS bring-up |
 | [BLE sensor test](bletest_mt07_telmod/) | Raw IMU and GPS streams for replay, with optional listen-only CAN recording |
 | [GVRET bridge](gvret_mt07_telmod/) | Classic CAN capture in SavvyCAN over native USB or Wi-Fi TCP |
-| [CAN HiL simulator](hil_mt07_telmod/) | Second ESP32-S3 board generates the nine MT-07 CAN IDs on an isolated bench, controlled by a Windows USB serial companion |
-| [Android app](android_mt07_telmod/) | Live gauges and GPS trail, mounting calibration, `.mt07` recording and timeline replay |
-| [Windows companion](windows_mt07_telmod/) | Native BLE central, live cockpit, calibration, compatible recordings and timeline replay |
-| [Windows BLE simulator](components/sim_tools/ble_simulator/) | Synthetic BLE sensor notifications for app development |
-| [Desktop simulation and replay](components/sim_tools/) | Live EKF cockpit, synthetic scenarios, and recording replay |
+| [CAN HiL simulator](tools_mt07_telmod/hil_mt07_telmod/) | Second ESP32-S3 board generates the nine MT-07 CAN IDs on an isolated bench, controlled by a Windows USB serial companion |
+| [Android app](tools_mt07_telmod/android_mt07_telmod/) | Live gauges and GPS trail, mounting calibration, `.mt07` recording and timeline replay |
+| [Windows companion](tools_mt07_telmod/windows_mt07_telmod/) | Native BLE central, live cockpit, calibration, compatible recordings and timeline replay |
+| [Windows BLE simulator](tools_mt07_telmod/sim_tools/ble_simulator/) | Synthetic BLE sensor notifications for app development |
+| [Desktop simulation and replay](tools_mt07_telmod/sim_tools/) | Live EKF cockpit, synthetic scenarios, and recording replay |
 | [KiCad design](kicad_mt07_telmod/) | Schematics, PCB layout, component libraries and parts lists |
 
-Open the multi-root workspace to browse the projects together. [VS Code workspace](mt07-esp32s3-telmod.code-workspace)
+Open the multi-root workspace to browse the projects together. All standalone applications, simulation, replay and diagnostic tools are collected in [`tools_mt07_telmod`](tools_mt07_telmod/). [VS Code workspace](mt07-esp32s3-telmod.code-workspace)
 
 ## Shared firmware components
 
@@ -85,7 +85,7 @@ Start with the four engineering guides. These links open the versioned Wiki sour
 | Wire or bring up the board | [Hardware reference](wiki/Hardware.md) · [Hardware test](wiki/Hardware-Test.md) |
 | Capture CAN | [GVRET bridge](wiki/GVRET-Bridge.md) · [GVRET protocol](wiki/GVRET-Protocol.md) |
 | Stream or record | [BLE packet reference](wiki/BLE-Telemetry.md) · [Android and Windows](wiki/Android-and-Windows.md) |
-| Reprocess recordings | [Replay and simulation](wiki/Replay-and-Simulation.md) |
+| Reprocess recordings | [Replay and simulation](wiki/Replay-and-Simulation.md) · [.mt07 binary format specification](wiki/MT07-Binary-Format.md) |
 | Maintain or diagnose | [Troubleshooting](wiki/Troubleshooting.md) · [Documentation and Doxygen](wiki/Documentation.md) |
 
 Previous entry points remain available for existing links. [Architecture](wiki/Architecture.md) · [Telemetry firmware guide](wiki/Telemetry-Firmware.md)
