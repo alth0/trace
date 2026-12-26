@@ -1,12 +1,13 @@
 """Time-aligned MT07 data and portable widget layout descriptions."""
 from bisect import bisect_right
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 import json
 import math
 from pathlib import Path
 import tempfile
 
 from replay_dashboard.replay_dashboard_data import load_ride, sample_capture
+from gauge_model import GaugeDefinition, RACE_MODULES, race_hud_definition
 
 
 WIDGETS = {
@@ -22,7 +23,9 @@ WIDGETS = {
     "throttle": ("Throttle", 320, 240),
     "wheelie": ("Wheelie", 350, 190),
     "street": ("Street dashboard", 750, 405),
+    "race_hud": ("Race HUD", 1400, 320),
     "temps": ("Temperatures & modes", 340, 180),
+    "custom": ("Custom gauge", 640, 300),
 }
 SPEED_SOURCES = ("Auto", "GPS", "Front wheel", "Rear wheel")
 
@@ -46,19 +49,58 @@ class Widget:
     source: str = "Auto"
     maximum: int = 12000
     redline: int = 10500
+    gauge: GaugeDefinition | None = None
+    hidden_race_modules: list[str] = field(default_factory=list)
+
+    def __post_init__(self):
+        if self.kind == "custom" and self.gauge is None:
+            self.gauge = GaugeDefinition.example()
+            self.panel = False
+
+    def dimensions(self):
+        if self.kind == "custom":
+            return self.gauge.width, self.gauge.height
+        return WIDGETS[self.kind][1:]
+
+    def editable_gauge(self):
+        if self.kind == "race_hud":
+            return race_hud_definition(self.color, self.text_color, self.background,
+                                       self.panel, self.panel_opacity, self.font, self.font_scale,
+                                       self.source, self.maximum, self.redline, tuple(sorted(self.hidden_race_modules)))
+        return self.gauge
+
+    def display_name(self):
+        return self.gauge.name if self.kind == "custom" else WIDGETS[self.kind][0]
 
     @classmethod
     def create(cls, kind, aspect=16 / 9):
         _, width, height = WIDGETS[kind]
         w = min(.56, width / 1600)
-        return cls(kind, .05, .05, w, min(.82, w * aspect * height / width))
+        widget = cls(kind, .05, .05, w, min(.82, w * aspect * height / width))
+        if kind == "race_hud":
+            widget.color = "#00e8d0"
+            widget.background = "#11171c"
+            widget.panel_opacity = .92
+        return widget
 
     @classmethod
     def from_dict(cls, data):
         if not isinstance(data, dict) or data.get("kind") not in WIDGETS:
             raise ValueError("Unknown widget type")
         allowed = {f.name for f in fields(cls)}
-        widget = cls(**{k: v for k, v in data.items() if k in allowed})
+        values = {k: v for k, v in data.items() if k in allowed}
+        if data["kind"] == "custom":
+            values["gauge"] = GaugeDefinition.from_dict(data["gauge"]) if data.get("gauge") is not None else GaugeDefinition.example()
+        else:
+            values["gauge"] = None
+        widget = cls(**values)
+        if widget.kind == "race_hud":
+            hidden = widget.hidden_race_modules
+            if not isinstance(hidden, list) or any(not isinstance(key, str) or key not in RACE_MODULES for key in hidden):
+                raise ValueError("Invalid hidden Race HUD modules")
+            widget.hidden_race_modules = sorted(set(hidden))
+        else:
+            widget.hidden_race_modules = []
         for key in ("x", "y", "w", "h", "rotation", "opacity", "panel_opacity", "font_scale"):
             value = getattr(widget, key)
             if not isinstance(value, (int, float)) or not math.isfinite(value):
@@ -84,6 +126,10 @@ class Widget:
 
 
 def preset(name):
+    if name == "Race HUD":
+        widget = Widget.create("race_hud")
+        widget.x, widget.y, widget.w, widget.h = .11, .66, .78, .78*(16/9)*320/1400
+        return [widget]
     if name == "Street":
         return [Widget("street", .22, .58, .56, .38), Widget("horizon", .83, .06, .14, .25)]
     if name == "Minimal":
@@ -163,7 +209,7 @@ class Ride:
         self.details = data["details"]
         self.markers = data["markers"]
         self.tracks = {key: Track(data.get(key, [])) for key in
-                       ("attitude", "speed", "force", "route", "engine", "vehicle")}
+                       ("attitude", "speed", "force", "route", "engine", "vehicle", "imu", "gps", "position")}
         self.wheelies = [m for m in self.markers if m["kind"] == "wheelie"]
         self.wheelie_times = [m["t"] for m in self.wheelies]
         self.distance = [0.0]
@@ -193,14 +239,14 @@ class Ride:
         path = Path(path)
         if path.suffix.lower() != ".mt07":
             raise ValueError("Choose an MT07LOG version 1 (.mt07) capture")
-        return cls(load_ride(path, path.name, cc))
+        return cls(load_ride(path, path.name, cc, include_raw=True))
 
     @classmethod
     def sample(cls):
         with tempfile.TemporaryDirectory(prefix="mt07-overlay-sample-") as directory:
             path = Path(directory) / "sample.mt07"
             path.write_bytes(sample_capture())
-            return cls(load_ride(path, "Sample ride · Rhine loop"))
+            return cls(load_ride(path, "Sample ride · Rhine loop", include_raw=True))
 
     def frame(self, t):
         if not 0 <= t <= self.duration:

@@ -2,6 +2,7 @@
 import argparse
 import os
 from copy import deepcopy
+from dataclasses import asdict
 from pathlib import Path
 import sys
 import threading
@@ -16,10 +17,13 @@ from PySide6.QtWidgets import (
     QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QListWidget, QMainWindow, QMessageBox, QProgressDialog, QPushButton, QScrollArea,
-    QSizePolicy, QSlider, QSpinBox, QSplitter, QVBoxLayout, QWidget,
+    QSizePolicy, QSlider, QSpinBox, QSplitter, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from model import Ride, SPEED_SOURCES, WIDGETS, Widget, load_layout, preset, save_layout
+from gauge_builder import GaugeBuilder
+from alignment import NO_GUIDES, draw_guides, snap_move, snap_resize
+from gauge_model import GaugeDefinition, RACE_MODULES
 from render import clamp, draw_layout, rotation_point, widget_rect
 from video_export import ExportSettings, RESOLUTIONS, export_video
 from video_encoders import (BACKENDS, BACKEND_LABELS, CODEC_LABELS, encoder_label, probe_encoder)
@@ -39,9 +43,12 @@ QPushButton:pressed { background: #385868; }
 QPushButton:disabled { background: #1b2832; color: #657784; border-color: #283945; }
 QPushButton#primary { background: #58f0ca; color: #092520; font-weight: 700; border-color: #58f0ca; }
 QPushButton#widget { padding: 9px 5px; background: #1a2c39; text-align: left; }
-QListWidget, QComboBox, QSpinBox, QDoubleSpinBox { background: #0c151e; border: 1px solid #344956; border-radius: 5px; padding: 5px; selection-background-color: #23594f; }
+QListWidget, QComboBox, QSpinBox, QDoubleSpinBox, QLineEdit { background: #0c151e; border: 1px solid #344956; border-radius: 5px; padding: 5px; selection-background-color: #23594f; }
 QListWidget::item { padding: 7px; border-radius: 3px; }
 QListWidget::item:selected { background: #214e4a; color: #8af7da; }
+QTabWidget::pane { border: 1px solid #293b4a; border-radius: 6px; }
+QTabBar::tab { background: #172630; color: #9db2c1; padding: 9px 18px; border: 1px solid #293b4a; border-radius: 5px; }
+QTabBar::tab:selected { background: #214e4a; color: #9ef9df; font-weight: 700; }
 QScrollArea { border: none; background: transparent; }
 QScrollBar:vertical { width: 9px; background: #111d26; margin: 0; }
 QScrollBar:horizontal { height: 9px; background: #111d26; margin: 0; }
@@ -101,6 +108,7 @@ class Preview(QWidget):
         self.studio = studio
         self.image = QImage()
         self.drag = None
+        self.alignment_guides = NO_GUIDES
         self.setMinimumSize(420, 270)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -149,6 +157,7 @@ class Preview(QWidget):
         if 0 <= index < len(self.studio.widgets):
             widget = self.studio.widgets[index]
             rect = widget_rect(widget, canvas)
+            p.save()
             p.translate(rect.center())
             p.rotate(widget.rotation)
             p.translate(-rect.center())
@@ -157,6 +166,8 @@ class Preview(QWidget):
             p.drawRect(rect)
             p.setBrush(QColor("#55f1d0"))
             p.drawRect(QRectF(rect.right()-5, rect.bottom()-5, 10, 10))
+            p.restore()
+        draw_guides(p, canvas, self.alignment_guides)
         p.restore()
         p.end()
 
@@ -164,6 +175,7 @@ class Preview(QWidget):
         if event.button() != Qt.MouseButton.LeftButton:
             return
         self.setFocus()
+        self.alignment_guides = NO_GUIDES
         canvas = self.canvas()
         point = event.position()
         for index in reversed(range(len(self.studio.widgets))):
@@ -184,8 +196,12 @@ class Preview(QWidget):
         if index >= len(self.studio.widgets):
             return
         canvas = self.canvas()
+        if canvas.isEmpty():
+            return
         delta = event.position()-start
         widget = self.studio.widgets[index]
+        self.alignment_guides = NO_GUIDES
+        snapping = self.studio.snapping.isChecked() and not event.modifiers() & Qt.KeyboardModifier.ControlModifier
         if resize:
             local = rotation_point(delta, QPointF(0, 0), -original.rotation)
             dw, dh = local.x()/canvas.width(), local.y()/canvas.height()
@@ -193,14 +209,20 @@ class Preview(QWidget):
                 dh = dw * original.h/original.w
             widget.w = clamp(original.w+dw, .025, 1-original.x)
             widget.h = clamp(original.h+dh, .025, 1-original.y)
+            if snapping and original.rotation == 0 and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                self.alignment_guides = snap_resize(widget, self.studio.widgets, canvas, .025)
         else:
             widget.x = clamp(original.x+delta.x()/canvas.width(), 0, 1-widget.w)
             widget.y = clamp(original.y+delta.y()/canvas.height(), 0, 1-widget.h)
+            if snapping:
+                self.alignment_guides = snap_move(widget, self.studio.widgets, canvas)
         self.edited.emit()
         self.update()
 
     def mouseReleaseEvent(self, event):
         self.drag = None
+        self.alignment_guides = NO_GUIDES
+        self.update()
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Delete:
@@ -428,12 +450,17 @@ class Studio(QMainWindow):
         outer.addWidget(header)
         splitter = QSplitter()
         splitter.setChildrenCollapsible(False)
-        outer.addWidget(splitter, 1)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(splitter, "Overlay Studio")
+        outer.addWidget(self.tabs, 1)
         splitter.addWidget(self.build_library())
         splitter.addWidget(self.build_center())
         splitter.addWidget(self.build_inspector())
         splitter.setSizes([255, 970, 265])
         splitter.setStretchFactor(1, 1)
+        self.gauge_builder = GaugeBuilder(self)
+        self.tabs.addTab(self.gauge_builder, "Gauge Builder")
+        self.tabs.currentChanged.connect(self.tab_changed)
         self.status = label(self.ride.details)
         self.status.setWordWrap(True)
         outer.addWidget(self.status)
@@ -456,6 +483,12 @@ class Studio(QMainWindow):
         self.refresh_layers()
         self.select(0)
         self.encoder_probe.start()
+
+    def tab_changed(self, index):
+        if index == 1:
+            self.gauge_builder.update_target_actions()
+        else:
+            self.gauge_builder.pause()
 
     def encoder_result(self, result):
         self.encoder_results[(result.codec, result.backend)] = result
@@ -482,7 +515,7 @@ class Studio(QMainWindow):
         line = QHBoxLayout()
         line.addWidget(label("LAYOUT", "section"))
         self.presets = QComboBox()
-        self.presets.addItems(["Track", "Minimal", "Street", "Empty"])
+        self.presets.addItems(["Track", "Minimal", "Street", "Race HUD", "Empty"])
         line.addWidget(self.presets, 1)
         layout.addLayout(line)
         layout.addWidget(button("Apply preset", self.apply_preset))
@@ -515,6 +548,10 @@ class Studio(QMainWindow):
         self.guides.setChecked(True)
         self.guides.toggled.connect(lambda _: self.preview.update())
         top.addWidget(self.guides)
+        self.snapping = QCheckBox("Snap to alignment")
+        self.snapping.setChecked(True)
+        self.snapping.setToolTip("Align overlay edges and centers. Hold Ctrl while dragging to bypass.")
+        top.addWidget(self.snapping)
         layout.addLayout(top)
         self.preview = Preview(self)
         self.preview.selected.connect(self.select)
@@ -610,6 +647,20 @@ class Studio(QMainWindow):
         self.redline.setSingleStep(250)
         self.redline.valueChanged.connect(lambda value: self.set_property("redline", value))
         form.addRow("Redline", self.redline)
+        self.race_sections = QWidget()
+        sections = QGridLayout(self.race_sections)
+        sections.setContentsMargins(0, 6, 0, 0)
+        sections.addWidget(label("VISIBLE RACE SECTIONS", "section"), 0, 0, 1, 2)
+        self.race_checks = {}
+        for i, key in enumerate(("gear", "rpm_strip", "speed", "rpm_readout", "lean", "throttle", "decel")):
+            title = {"rpm_strip": "Shift lights", "rpm_readout": "RPM"}.get(key, RACE_MODULES[key][0])
+            checkbox = QCheckBox(title)
+            checkbox.toggled.connect(lambda checked, k=key: self.set_race_visibility(k, checked))
+            self.race_checks[key] = checkbox
+            sections.addWidget(checkbox, 1+i//2, i%2)
+        form.addRow(self.race_sections)
+        self.custom_edit = button("Edit custom gauge", lambda: self.gauge_builder.edit_selected())
+        form.addRow(self.custom_edit)
         scroll.setWidget(self.inspector)
         layout.addWidget(scroll, 1)
         return panel
@@ -745,6 +796,7 @@ class Studio(QMainWindow):
         self.ride, self.ride_path = ride, path
         self.ride_label.setText(ride.name)
         self.status.setText(ride.details)
+        self.gauge_builder.set_ride(ride, self.time+self.offset.value())
         self.update_duration()
         self.preview.update()
 
@@ -756,7 +808,7 @@ class Studio(QMainWindow):
         with QSignalBlocker(self.layers):
             self.layers.clear()
             for w in reversed(self.widgets):
-                self.layers.addItem(WIDGETS[w.kind][0])
+                self.layers.addItem(w.display_name())
             self.layers.setCurrentRow(len(self.widgets)-1-self.selection if self.selection >= 0 else -1)
         self.refresh_inspector()
         self.preview.update()
@@ -773,27 +825,54 @@ class Studio(QMainWindow):
         try:
             widget = self.widgets[self.selection] if 0 <= self.selection < len(self.widgets) else None
             self.inspector.setEnabled(widget is not None)
-            self.inspector_title.setText(WIDGETS[widget.kind][0].upper() if widget else "WIDGET PROPERTIES")
+            self.race_sections.setVisible(widget is not None and widget.kind == "race_hud")
+            if widget is None:
+                self.custom_edit.setVisible(False)
+            self.inspector_title.setText(widget.display_name().upper() if widget else "WIDGET PROPERTIES")
             if widget is None:
                 return
             for key, control in self.geometry.items():
                 value = getattr(widget, key)
                 control.setValue(value if key == "rotation" else value*100)
             self.panel.setChecked(widget.panel)
+            if widget.kind == "race_hud":
+                for key, checkbox in self.race_checks.items():
+                    checkbox.setChecked(key not in widget.hidden_race_modules)
             for key, control in self.colors.items():
                 color = getattr(widget, key)
                 control.setText(color.upper())
                 control.setStyleSheet(f"background: {color}; color: {'#0b1720' if QColor(color).lightness() > 120 else '#f3fbff'}")
             self.font.setCurrentText(widget.font)
             self.speed_source.setCurrentText(widget.source)
-            self.speed_source.setEnabled(widget.kind in ("speed", "street"))
+            self.speed_source.setEnabled(widget.kind in ("speed", "street", "race_hud"))
             self.maximum.setValue(widget.maximum)
             self.redline.setMaximum(widget.maximum)
             self.redline.setValue(widget.redline)
-            self.maximum.setEnabled(widget.kind in ("rpm", "rpm_bar", "street"))
+            self.maximum.setEnabled(widget.kind in ("rpm", "rpm_bar", "street", "race_hud"))
             self.redline.setEnabled(self.maximum.isEnabled())
+            custom = widget.kind == "custom"
+            self.custom_edit.setVisible(custom or widget.kind == "race_hud")
+            self.custom_edit.setText("Edit Race HUD modules" if widget.kind == "race_hud" else "Edit custom gauge")
+            self.font.setEnabled(not custom)
+            self.geometry["font_scale"].setEnabled(not custom)
+            for key, control in self.colors.items():
+                control.setEnabled(not custom or key == "background")
         finally:
             self.inspector_busy = False
+
+    def set_race_visibility(self, key, checked):
+        if self.inspector_busy or not 0 <= self.selection < len(self.widgets):
+            return
+        widget = self.widgets[self.selection]
+        if widget.kind != "race_hud":
+            return
+        hidden = set(widget.hidden_race_modules)
+        if checked:
+            hidden.discard(key)
+        else:
+            hidden.add(key)
+        widget.hidden_race_modules = sorted(hidden)
+        self.preview.update()
 
     def set_property(self, key, value):
         if self.inspector_busy or not 0 <= self.selection < len(self.widgets):
@@ -820,6 +899,9 @@ class Studio(QMainWindow):
             self.preview.update()
 
     def add_widget(self, kind):
+        if kind == "custom":
+            self.tabs.setCurrentWidget(self.gauge_builder)
+            return
         w, h = self.resolution()
         widget = Widget.create(kind, w/h)
         widget.x = max(0, .5-widget.w/2)
@@ -827,6 +909,32 @@ class Studio(QMainWindow):
         self.widgets.append(widget)
         self.selection = len(self.widgets)-1
         self.refresh_layers()
+
+    def insert_custom_gauge(self, definition):
+        gauge = GaugeDefinition.from_dict(asdict(definition))
+        w, h = self.resolution()
+        widget = Widget.create("custom", w/h)
+        widget.gauge = gauge
+        widget.w = clamp(gauge.width/1600, .05, .75)
+        widget.h = clamp(widget.w*(w/h)*gauge.height/gauge.width, .025, .82)
+        widget.x, widget.y = .5-widget.w/2, .5-widget.h/2
+        self.widgets.append(widget)
+        self.selection = len(self.widgets)-1
+        self.refresh_layers()
+        self.tabs.setCurrentIndex(0)
+
+    def replace_custom_gauge(self, target, definition):
+        if target is None or target.kind not in ("custom", "race_hud") or not any(w is target for w in self.widgets):
+            return False
+        gauge = GaugeDefinition.from_dict(asdict(definition))
+        if target.kind == "race_hud":
+            # The editable template includes its own background layer.
+            target.kind = "custom"
+            target.panel = False
+            target.hidden_race_modules = []
+        target.gauge = gauge
+        self.refresh_layers()
+        return True
 
     def duplicate(self):
         if self.selection < 0:
@@ -935,6 +1043,7 @@ class Studio(QMainWindow):
             self.status.setText("Wait for the capture to finish loading.")
             event.ignore()
         else:
+            self.gauge_builder.pause()
             self.encoder_probe.cancel.set()
             self.encoder_probe.wait()
             self.player.stop()

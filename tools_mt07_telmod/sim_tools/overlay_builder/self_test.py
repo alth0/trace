@@ -1,18 +1,109 @@
 """Local smoke test of layout persistence, preview rendering and video formats."""
 import json
+from copy import deepcopy
 from pathlib import Path
 import subprocess
 import time
 from unittest.mock import patch
 
-from PySide6.QtCore import QRectF, QUrl
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QUrl
+from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter
 
-from model import Ride, WIDGETS, Widget, load_layout, preset, save_layout
-from render import draw_layout
+from model import Frame, Ride, WIDGETS, Widget, load_layout, preset, save_layout
+from alignment import NO_GUIDES, alignment_rect, snap_move, snap_resize
+from gauge_render import text_alignment
+from gauge_model import ELEMENTS, SIGNALS, GaugeDefinition, GaugeElement, bound_value, load_gauge, save_gauge, signal_value
+from replay_lean_ekf.replay_lean_ekf import MT07_HEADER, MT07_LAYOUTS
+from render import RED, TRACK, draw_layout, draw_widget, widget_rect
 import video_export
 from video_export import EncodingError, ExportSettings, export_video, ffmpeg_path, windows_flags
 from video_encoders import BACKENDS, CODEC_LABELS, EncoderProbe, encoder_label, probe_encoder
+
+
+def check_alignment(studio, directory, app):
+    # Screen-space geometry checks, including rotations, hidden peers and resize constraints.
+    canvas = QRectF(30, 40, 1000, 500)
+    reference = GaugeElement("shape", x=.15, y=.24, w=.20, h=.20)
+    moving = GaugeElement("shape", x=.354, y=.244, w=.12, h=.28)
+    gx, gy = snap_move(moving, [reference, moving], canvas)
+    assert abs(moving.x-.35) < 1e-8 and abs(moving.y-.24) < 1e-8
+    assert abs(gx-380) < 1e-8 and abs(gy-160) < 1e-8
+    reference.visible = False
+    moving.x, moving.y = .354, .244
+    assert snap_move(moving, [reference, moving], canvas) == NO_GUIDES
+    reference.visible = True
+    reference.rotation = 90
+    rotated = alignment_rect(reference, canvas)
+    moving.x, moving.y = (rotated.right()-canvas.x()+3)/canvas.width(), .60
+    gx, _ = snap_move(moving, [reference, moving], canvas)
+    assert abs(gx-rotated.right()) < 1e-8
+    moving.x, moving.y, moving.w, moving.h = .1, .1, .396, .394
+    gx, gy = snap_resize(moving, [moving], canvas, .01)
+    assert abs(moving.x+moving.w-.5) < 1e-8 and abs(moving.y+moving.h-.5) < 1e-8
+    assert gx == canvas.center().x() and gy == canvas.center().y()
+
+    def mouse(view, kind, position, modifiers=Qt.KeyboardModifier.NoModifier):
+        press = kind == QEvent.Type.MouseButtonPress
+        release = kind == QEvent.Type.MouseButtonRelease
+        event = QMouseEvent(kind, position, position,
+                            Qt.MouseButton.LeftButton if press or release else Qt.MouseButton.NoButton,
+                            Qt.MouseButton.NoButton if release else Qt.MouseButton.LeftButton, modifiers)
+        app.sendEvent(view, event)
+        app.processEvents()
+
+    studio.resize(1530, 930)
+    studio.show()
+    builder = studio.gauge_builder
+    studio.tabs.setCurrentWidget(builder)
+    builder.set_definition(GaugeDefinition("Text alignment", 1000, 500, [
+        GaugeElement("label", "Large text", text="SPEED", x=.08, y=.20, w=.32, h=.32, font_size=80),
+        GaugeElement("label", "Small text", text="RPM", x=.60, y=.60, w=.20, h=.19, font_size=35),
+    ]))
+    app.processEvents()
+    view = builder.canvas
+    canvas = view.canvas()
+    first, second = builder.gauge.elements
+    text_ref = lambda e: text_alignment(e, builder.frame(), builder.gauge, canvas)
+    first_baseline, second_baseline = text_ref(first)[1], text_ref(second)[1]
+    start = widget_rect(second, canvas).center()
+    end = start+QPointF(0, first_baseline-second_baseline+2)
+    mouse(view, QEvent.Type.MouseButtonPress, start)
+    mouse(view, QEvent.Type.MouseMove, end)
+    assert abs(text_ref(second)[1]-first_baseline) < 1e-6
+    assert abs(view.alignment_guides[1]-first_baseline) < 1e-6
+    assert studio.grab().save(str(directory / "alignment-text.png"))
+    mouse(view, QEvent.Type.MouseMove, end, Qt.KeyboardModifier.ControlModifier)
+    assert abs(text_ref(second)[1]-first_baseline-2) < 1e-6
+    assert view.alignment_guides == NO_GUIDES
+    mouse(view, QEvent.Type.MouseMove, end)
+    mouse(view, QEvent.Type.MouseButtonRelease, end)
+    assert view.alignment_guides == NO_GUIDES
+
+    # The Studio uses the same snapping engine and draws the guides above its overlays.
+    studio.tabs.setCurrentIndex(0)
+    studio.widgets = [Widget("speed", .12, .15, .20, .20), Widget("gear", .64, .62, .14, .20)]
+    studio.selection = 1
+    studio.refresh_layers()
+    app.processEvents()
+    view = studio.preview
+    canvas = view.canvas()
+    first, second = studio.widgets
+    start = widget_rect(second, canvas).center()
+    end = start+QPointF((first.x-second.x)*canvas.width()+3, (first.y+first.h-second.y)*canvas.height()+2)
+    mouse(view, QEvent.Type.MouseButtonPress, start)
+    mouse(view, QEvent.Type.MouseMove, end)
+    assert abs(second.x-first.x) < 1e-6 and abs(second.y-first.y-first.h) < 1e-6
+    assert all(guide is not None for guide in view.alignment_guides)
+    assert studio.grab().save(str(directory / "alignment-overlay.png"))
+    mouse(view, QEvent.Type.MouseButtonRelease, end)
+    assert view.alignment_guides == NO_GUIDES
+    studio.snapping.setChecked(False)
+    start = widget_rect(second, canvas).center()
+    mouse(view, QEvent.Type.MouseButtonPress, start)
+    mouse(view, QEvent.Type.MouseMove, start+QPointF(3, 2))
+    assert view.alignment_guides == NO_GUIDES
+    assert abs(second.x-first.x-3/canvas.width()) < 1e-6
+    mouse(view, QEvent.Type.MouseButtonRelease, start+QPointF(3, 2))
 
 
 def run(directory, app):
@@ -39,12 +130,90 @@ def run(directory, app):
     studio.show()
     app.processEvents()
     studio.grab().save(str(directory / "editor.png"))
-    studio.add_widget("gear")
+    studio.add_widget("race_hud")
     assert len(studio.widgets) == len(widgets) + 1
+    assert studio.widgets[studio.selection].kind == "race_hud"
+    assert studio.speed_source.isEnabled() and studio.maximum.isEnabled() and studio.redline.isEnabled()
     studio.duplicate()
     studio.set_property("rotation", 10)
     assert studio.widgets[studio.selection].rotation == 10
     studio.delete()
+    target = studio.widgets[studio.selection]
+    original_geometry = (target.x, target.y, target.w, target.h, target.rotation, target.opacity)
+    studio.race_checks["decel"].setChecked(False)
+    assert target.hidden_race_modules == ["decel"]
+    app.processEvents()
+    studio.grab().save(str(directory / "race-quick.png"))
+    save_layout(layout_file, [target], 0, "1080p")
+    assert load_layout(layout_file)[0][0].hidden_race_modules == ["decel"]
+    builder = studio.gauge_builder
+    studio.custom_edit.click()
+    assert studio.tabs.currentWidget() is builder and len(builder.gauge.elements) == 9
+    roles = {e.module: i for i, e in enumerate(builder.gauge.elements) if e.kind == "race_module"}
+    assert set(roles) == {"chassis", "gear", "rpm_strip", "speed", "rpm_readout", "lean", "throttle", "decel"}
+    decel_item = builder.layers.item(len(builder.gauge.elements)-1-roles["decel"])
+    assert decel_item.checkState() == Qt.CheckState.Unchecked
+    decel_item.setCheckState(Qt.CheckState.Checked)
+    assert builder.gauge.elements[roles["decel"]].visible
+    decel_item.setCheckState(Qt.CheckState.Unchecked)
+    assert not builder.gauge.elements[roles["decel"]].visible
+    builder.select(roles["speed"])
+    builder.controls["signal"].setCurrentIndex(builder.controls["signal"].findData("gps_speed"))
+    assert builder.element().signal == "gps_speed"
+    builder.controls["value_scale"].setValue(.621371)
+    builder.set_property("suffix", "mph")
+    builder.refresh_inspector()
+    builder.seek(18)
+    app.processEvents()
+    studio.grab().save(str(directory / "race-modules.png"))
+    builder.update_overlay()
+    assert target.kind == "custom" and target.gauge.elements[roles["speed"]].signal == "gps_speed"
+    assert not target.hidden_race_modules
+    assert (target.x, target.y, target.w, target.h, target.rotation, target.opacity) == original_geometry
+    assert not target.gauge.elements[roles["decel"]].visible
+    modular_file = directory / "modular-race-hud.json"
+    save_gauge(modular_file, target.gauge)
+    assert load_gauge(modular_file) == target.gauge
+    modular_layout = [deepcopy(target)]
+    save_layout(layout_file, modular_layout, 0, "1080p")
+    assert load_layout(layout_file)[0] == modular_layout
+    builder.example()
+    builder.seek(15)
+    builder.select(2)
+    app.processEvents()
+    studio.grab().save(str(directory / "gauge-builder.png"))
+    assert signal_value(ride.frame(15), "altitude") == 410
+    assert signal_value(ride.frame(15), "satellites") == 12
+    assert signal_value(ride.frame(15), "accel_z") is not None
+    assert signal_value(ride.frame(15), "north_speed") is not None
+    assert signal_value(ride.frame(ride.duration+1), "rpm") is None
+    raw_only = directory / "raw-only.mt07"
+    raw_only.write_bytes(MT07_HEADER + b"".join(bytes([2])+MT07_LAYOUTS[2].pack(t, 4096, 0, 0, 0, 0, 0)
+                                                for t in (0, 100, 200)))
+    raw_ride = Ride.open(raw_only)
+    assert raw_ride.duration == .2 and signal_value(raw_ride.frame(.1), "accel_x") == 1
+    assert signal_value(raw_ride.frame(.1), "rpm") is None
+    builder.controls["signal"].setCurrentIndex(builder.controls["signal"].findData("front"))
+    builder.controls["value_scale"].setValue(.621371)
+    builder.controls["suffix"].setText(" mph")
+    builder.set_property("suffix", " mph")
+    assert builder.element().signal == "front"
+    assert abs(bound_value(builder.element(), ride.frame(15))-signal_value(ride.frame(15), "front")*.621371) < .001
+    custom_file = directory / "custom-gauge.json"
+    save_gauge(custom_file, builder.gauge)
+    assert load_gauge(custom_file) == builder.gauge
+    builder.add_overlay()
+    placed = studio.widgets[studio.selection]
+    assert placed.kind == "custom" and placed.gauge is not builder.gauge
+    builder.edit_selected()
+    builder.gauge.name = "My speed gauge"
+    builder.name.setText(builder.gauge.name)
+    builder.update_overlay()
+    assert placed.gauge.name == "My speed gauge"
+    custom_layout = [deepcopy(placed)]
+    save_layout(layout_file, custom_layout, 0, "1080p")
+    assert load_layout(layout_file)[0] == custom_layout
+    custom_layout[0].x, custom_layout[0].y, custom_layout[0].w, custom_layout[0].h = .12, .5, .76, .46
     studio.close()
     app.processEvents()
 
@@ -61,6 +230,68 @@ def run(directory, app):
     finally:
         painter.end()
     assert image.save(str(directory / "widgets.png"))
+    gauge_elements = []
+    for i, kind in enumerate(ELEMENTS):
+        e = GaugeElement.create(kind)
+        rows = (len(ELEMENTS)+3)//4
+        e.x, e.y, e.w, e.h = (i%4)*.25+.006, (i//4)/rows+.006, .238, 1/rows-.012
+        gauge_elements.append(e)
+    gallery = Widget("custom", 0, 0, 1, 1, gauge=GaugeDefinition("All elements", 960, 540, gauge_elements), panel=False)
+    gallery_image = QImage(960, 540, QImage.Format.Format_RGBA8888)
+    gallery_image.fill(0)
+    painter = QPainter(gallery_image)
+    try:
+        draw_widget(painter, gallery, ride.frame(15), QRectF(0, 0, 960, 540))
+    finally:
+        painter.end()
+    assert gallery_image.save(str(directory / "gauge-elements.png"))
+
+    race_layout = preset("Race HUD")
+    assert len(race_layout) == 1 and race_layout[0].kind == "race_hud"
+    save_layout(layout_file, race_layout, 0, "1080p")
+    assert load_layout(layout_file)[0] == race_layout
+    race = Widget.create("race_hud")
+    race.x, race.y, race.w, race.h = 0, 0, 1, 1
+    mock = Frame(ride, 0, rpm=8650, gear=4, gps=116, roll=32,
+                 vehicle={"front": 116, "aps": 68, "decel": 0.0})
+    def race_frame(widget=race):
+        preview = QImage(1400, 320, QImage.Format.Format_RGBA8888)
+        preview.fill(0)
+        painter = QPainter(preview)
+        try:
+            draw_widget(painter, widget, mock, QRectF(0, 0, 1400, 320))
+        finally:
+            painter.end()
+        return preview
+    concept = race_frame()
+    editable = deepcopy(race)
+    editable.kind, editable.gauge, editable.panel = "custom", deepcopy(race.editable_gauge()), False
+    editable_preview = race_frame(editable)
+    assert bytes(editable_preview.constBits()) == bytes(concept.constBits()), "Opening modules must preserve the default appearance"
+    rail = next(e for e in editable.gauge.elements if e.kind == "race_module" and e.module == "rpm_strip")
+    rail.visible = False
+    assert race_frame(editable).pixelColor(430, 70) != QColor(race.color), "Hidden module must not render"
+    rail.visible = True
+    assert concept.save(str(directory / "race-hud.png"))
+    assert concept.pixelColor(430, 70) == QColor(race.color)
+    assert concept.pixelColor(1254, 70) == QColor(TRACK)
+    mock.rpm = 10499
+    below = race_frame()
+    assert below.pixelColor(430, 70) == QColor(race.color)
+    assert below.pixelColor(1254, 70) == QColor(TRACK)
+    mock.rpm = 11000
+    above = race_frame()
+    assert above.pixelColor(430, 70) == QColor(race.color)
+    assert above.pixelColor(1254, 70) == QColor(RED)
+    assert above.save(str(directory / "race-hud-redline.png"))
+    mock.rpm = None
+    mock.gear = None
+    mock.gps = None
+    mock.roll = None
+    mock.vehicle = None
+    unavailable = race_frame()
+    assert unavailable.pixelColor(430, 70) == QColor(TRACK)
+    assert unavailable.pixelColor(1254, 70) == QColor(TRACK)
 
     ffmpeg = str(ffmpeg_path())
     video = directory / "source.mp4"
@@ -82,7 +313,7 @@ def run(directory, app):
     app.processEvents()
     transparent = directory / "transparent.mov"
     composite = directory / "composited.mp4"
-    used = export_video(ExportSettings(transparent, None, True, 640, 360, 30, 0, 1, 15, "png", "cpu"), widgets, ride)
+    used = export_video(ExportSettings(transparent, None, True, 640, 360, 30, 0, 1, 15, "png", "cpu"), race_layout, ride)
     assert used == "CPU · QuickTime PNG"
     # Exercise automatic fallback even on a PC with working hardware.
     # Simulate the encoder becoming unavailable after its initialization test,
@@ -109,11 +340,24 @@ def run(directory, app):
         expected.fill(0)
         painter = QPainter(expected)
         try:
-            draw_layout(painter, widgets, ride, 15+index/30, QRectF(0, 0, 640, 360))
+            draw_layout(painter, race_layout, ride, 15+index/30, QRectF(0, 0, 640, 360))
         finally:
             painter.end()
         begin = index*frame_bytes
         assert raw[begin:begin+frame_bytes] == bytes(expected.constBits()), f"PNG frame {index} did not preserve RGBA exactly"
+    custom_output = directory / "custom-gauge.mov"
+    export_video(ExportSettings(custom_output, None, True, 640, 360, 30, 0, .1, 15, "png", "cpu"), custom_layout, ride)
+    custom_raw = subprocess.check_output([ffmpeg, "-v", "error", "-i", str(custom_output), "-frames:v", "1",
+                                         "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"], creationflags=windows_flags())
+    custom_image = QImage(640, 360, QImage.Format.Format_RGBA8888)
+    custom_image.fill(0)
+    painter = QPainter(custom_image)
+    try:
+        draw_layout(painter, custom_layout, ride, 15, QRectF(0, 0, 640, 360))
+    finally:
+        painter.end()
+    assert custom_raw == bytes(custom_image.constBits()) and max(custom_raw[3::4]) == 255
+    assert custom_image.save(str(directory / "custom-gauge.png"))
     png_metadata = subprocess.run([ffmpeg, "-hide_banner", "-i", str(transparent)], capture_output=True,
                                   text=True, creationflags=windows_flags()).stderr
     assert "Video: png" in png_metadata and "rgba" in png_metadata and "30 fps" in png_metadata
@@ -143,7 +387,7 @@ def run(directory, app):
             hardware_exports.append(used)
 
     automatic = directory / "automatic.mp4"
-    automatic_encoder = export_video(ExportSettings(automatic, video, False, 640, 360, 60, 0, .3, 15), widgets, ride)
+    automatic_encoder = export_video(ExportSettings(automatic, video, False, 640, 360, 60, 0, .3, 15), modular_layout, ride)
     expected_backend = next((backend for backend in BACKENDS[:-1] if probes[("h264", backend)].available), "cpu")
     assert automatic_encoder == encoder_label("h264", expected_backend)
 
@@ -170,9 +414,10 @@ def run(directory, app):
     app.processEvents()
     dialog.grab().save(str(directory / "encoder-dialog.png"))
     dialog.reject()
+    check_alignment(studio, directory, app)
     studio.close()
     app.processEvents()
-    (directory / "result.json").write_text(json.dumps({"passed": True, "widgets": len(WIDGETS),
+    (directory / "result.json").write_text(json.dumps({"passed": True, "alignment_snapping": True, "widgets": len(WIDGETS), "race_hud_redline": True, "race_hud_modules": True, "race_quick_visibility": True, "custom_gauge": True, "custom_signals": len(SIGNALS), "raw_only": True,
         "video_preview": True, "transparent_alpha": True, "transparent_codec": "png", "rgba_exact": True,
         "composited_audio": True, "fps": 60,
         "cpu_hevc": True, "automatic_cpu_fallback": True,

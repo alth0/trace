@@ -2,9 +2,9 @@
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen
 
-from model import WIDGETS
+from gauge_render import draw_gauge
 
 
 RED = "#ff576e"
@@ -76,13 +76,22 @@ class Instrument:
             self.p.setPen(Qt.PenStyle.NoPen)
         self.p.drawEllipse(QPointF(x, y), radius, radius)
 
-    def text(self, value, x, y, w, h, size, color=None, align=Qt.AlignmentFlag.AlignLeft, bold=False):
+    def text(self, value, x, y, w, h, size, color=None, align=Qt.AlignmentFlag.AlignLeft, bold=False,
+             italic=False, fit=False):
         font = QFont(self.widget.font)
-        font.setPixelSize(max(1, round(size * self.widget.font_scale)))
-        font.setWeight(QFont.Weight.DemiBold if bold else QFont.Weight.Medium)
+        pixels = max(1, round(size * self.widget.font_scale))
+        font.setPixelSize(pixels)
+        font.setItalic(italic)
+        font.setWeight(QFont.Weight.Bold if bold and italic else QFont.Weight.DemiBold if bold else QFont.Weight.Medium)
+        value = str(value)
+        if fit:
+            metrics = QFontMetricsF(font)
+            text_width = max(1, metrics.horizontalAdvance(value), metrics.boundingRect(value).width())
+            scale = min(1, w/text_width, h/max(1, metrics.height()))
+            font.setPixelSize(max(1, int(pixels*scale)))
         self.p.setFont(font)
         self.p.setPen(QColor(color or self.ink))
-        self.p.drawText(QRectF(x, y, w, h), int(align | Qt.AlignmentFlag.AlignVCenter), str(value))
+        self.p.drawText(QRectF(x, y, w, h), int(align | Qt.AlignmentFlag.AlignVCenter), value)
 
     def title(self, label, width, x=18, y=12):
         self.text(label, x, y, width - x - 18, 25, 16, MUTED, bold=True)
@@ -356,7 +365,7 @@ class Instrument:
 
 def draw_widget(painter, widget, frame, canvas):
     rect = widget_rect(widget, canvas)
-    _, width, height = WIDGETS[widget.kind]
+    width, height = widget.dimensions()
     scale = min(rect.width()/width, rect.height()/height)
     if scale <= 0 or widget.opacity <= 0:
         return
@@ -370,8 +379,14 @@ def draw_widget(painter, widget, frame, canvas):
     painter.translate(-width/2, -height/2)
     painter.setClipRect(QRectF(0, 0, width, height), Qt.ClipOperation.IntersectClip)
     instrument = Instrument(painter, widget)
-    instrument.panel(width, height)
-    getattr(instrument, widget.kind)(frame)
+    if widget.kind == "race_hud":
+        draw_gauge(painter, widget.editable_gauge(), frame)
+    else:
+        instrument.panel(width, height)
+        if widget.kind == "custom":
+            draw_gauge(painter, widget.gauge, frame)
+        else:
+            getattr(instrument, widget.kind)(frame)
     painter.restore()
 
 

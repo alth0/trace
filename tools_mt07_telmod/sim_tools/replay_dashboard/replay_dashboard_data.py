@@ -244,7 +244,7 @@ def native_attitude(events, cc, mount, accel_range):
 
 
 def finish_ride(name, attitude, speed, force, route, engine, marks, wheelies, compare,
-                raw, details, vehicle=None):
+                raw, details, vehicle=None, raw_inputs=False):
     vehicle = vehicle or []
     # Same 200 ms wheel-speed window as the native companions.
     history = []
@@ -265,7 +265,7 @@ def finish_ride(name, attitude, speed, force, route, engine, marks, wheelies, co
         dt = t - history[0][0]
         if .2 - 1e-9 <= dt <= .5:
             frame["decel"] = max(0, (history[0][1] - history[-1][1]) / dt)
-    if not any((attitude, speed, force, route, engine, vehicle)):
+    if not raw_inputs and not any((attitude, speed, force, route, engine, vehicle)):
         raise ValueError("No ride telemetry was found")
     marks_sorted = sorted(set(marks))
     markers = [{"t": t, "label": "Recorded marker", "kind": "mark", "detail": ""}
@@ -289,7 +289,7 @@ def finish_ride(name, attitude, speed, force, route, engine, marks, wheelies, co
                 maxima=extrema, raw=raw, details=details)
 
 
-def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8):
+def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8, include_raw=False):
     if path.suffix.lower() == ".csv":
         with path.open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream)
@@ -306,6 +306,7 @@ def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8):
     start = None
     velocity_fields_encoded = path.suffix.lower() != ".csv"
     attitude, route, speed, engine, vehicle, marks, imu, gps = [], [], [], [], [], [], [], []
+    positions = []
     for t_ms, kind, fields, marked in raw_records(path):
         if start is None and kind != 6:
             start = t_ms
@@ -321,10 +322,13 @@ def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8):
             imu.append((offset, fields))
         elif kind == 5:
             gps.append((offset, gps_fields(fields) if velocity_fields_encoded else fields))
-        elif kind == 3 and fields[4] & 0x80:
-            lat, lon, _, cm_s, _, _ = fields
-            speed.append([t, cm_s * 0.036])
-            route.append([t, lat / 1e7, lon / 1e7, cm_s * 0.036])
+        elif kind == 3:
+            if include_raw:
+                positions.append([t, *fields])
+            if fields[4] & 0x80:
+                lat, lon, _, cm_s, _, _ = fields
+                speed.append([t, cm_s * 0.036])
+                route.append([t, lat / 1e7, lon / 1e7, cm_s * 0.036])
         elif kind == 4:
             roll, pitch, mode = fields
             attitude.append([t, roll / 100 if mode else None, pitch / 100 if mode else None, mode, False])
@@ -357,7 +361,9 @@ def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8):
             details += " · no initialization, capture needs a stationary start"
     else:
         wheelies = infer_wheelies(attitude, speed)
-        details = "Recorded attitude · wheelies inferred from pitch and speed" if attitude else "Raw capture · run EKF to estimate attitude and wheelies"
+        details = ("Recorded attitude · wheelies inferred from pitch and speed" if attitude else
+                   "Raw capture · run EKF to estimate attitude and wheelies" if raw else
+                   "Recorded inputs · no attitude solution")
     force = imu_forces(imu, attitude, mount, accel_range)
     force_source = "IMU projected to road axes"
     if not force:
@@ -365,7 +371,17 @@ def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8):
         force_source = "G from GPS velocity differences"
     if force:
         details += " · " + force_source
-    return finish_ride(name, attitude, speed, force, route, engine, marks, wheelies, comparison, raw, details, vehicle)
+    result = finish_ride(name, attitude, speed, force, route, engine, marks, wheelies, comparison, raw, details, vehicle,
+                         raw_inputs=bool(include_raw and (imu or gps or positions)))
+    if include_raw:
+        # The overlay gauge builder needs recorded inputs in addition to the
+        # aggregated charts. Keep these out of the web dashboard JSON by default.
+        result["imu"] = [[offset / 1000, *fields] for offset, fields in imu]
+        result["gps"] = [[offset / 1000, *fields] for offset, fields in gps]
+        result["position"] = sorted(positions, key=lambda row: row[0])
+        result["duration"] = max(result["duration"], *(rows[-1][0] if rows else 0
+                                                       for rows in (result["imu"], result["gps"], result["position"])))
+    return result
 
 
 def smooth_profile(t, points):

@@ -20,12 +20,64 @@ and every exported frame.
    keys nudge a selected widget and Delete removes it.
 5. Customize opacity, panel color, accent, text color, font and text scale.
    RPM widgets have configurable maximum and redline values. Speed and
-   Street widgets allow front wheel, rear wheel, GPS or automatic speed.
+   Street and Race HUD widgets allow front wheel, rear wheel, GPS or automatic speed.
    Auto prefers front wheel, then rear wheel, then GPS.
 6. Save a JSON layout for future rides. The layout stores normalized
    geometry, style, output canvas and synchronization offset.
+   The **Race HUD** widget and matching preset combine gear, speed, RPM,
+   lean angle, throttle grip and DECEL into one movable cluster.
+   The illuminated tachometer is a single accent color below the configurable
+   redline (10,500 RPM by default), with red illumination above it.
+   The regular widget inspector has quick visibility checkboxes for the seven
+   telemetry sections. Select **Edit Race HUD modules** to open its chassis, gear, shift-light rail,
+   speed, RPM, lean, throttle, DECEL and lower separator as separate layers
+   in Gauge Builder. Check or uncheck layers to show or hide them, drag or
+   resize, change a module's input signal, colors, unit, threshold or text,
+   and add or duplicate sections. **Update selected overlay** stores the
+   customized cluster as one editable gauge, preserving its outer placement
+   and opacity. The **Race HUD** template restores the original arrangement.
 7. Select the output canvas (720p, 1080p, 1440p, 4K or portrait), then
    **Export video**. Specify a start/end range and 30 or 60 FPS.
+
+## Custom Gauge Builder
+
+Open the **Gauge Builder** tab or choose Custom gauge from the widget
+library. Compose a gauge from independently placed text labels, live
+values, horizontal/vertical bars, arcs, needle gauges, status indicators,
+shapes and lines. Select an input signal from the searchable dropdown.
+The editor uses the currently loaded MT07 recording, with a separate
+preview timeline and a button to match the Studio cursor.
+
+Each element has its own geometry, rotation and opacity. Numeric values
+support units, prefixes, precision and formatting. Each bound signal
+also has an input multiplier and offset for custom unit conversions. Meters have adjustable
+ranges, threshold colors, segment counts or sweep angles and tick marks.
+Live numeric values can also change text color at a threshold.
+Text, active and inactive colors, fonts, stroke widths, shape and alignment
+are configurable. Drag or resize elements on the canvas, then use the layer
+controls for duplication and ordering.
+
+Both editor canvases have **Snap to alignment** enabled by default. While
+dragging, magenta alignment guides appear when a layer snaps to canvas or
+visible layer edges or centers. Gauge Builder also aligns unrotated
+single-line labels and live values by their rendered text edges and
+baseline, even when font sizes differ. Ordinary unrotated resizing snaps
+the bottom-right handle to guides. Hold **Ctrl** while dragging to bypass
+snapping, or clear the checkbox for free placement. Shift-resizing retains
+aspect-ratio control, and arrow keys still nudge the selected layer.
+Guides are editor-only and are never drawn into exports.
+
+**Save gauge** exports a reusable gauge JSON file. **Add to overlay**
+creates an independent widget, embedding the gauge definition in the
+normal saved Studio layout. To change one already placed, select it in
+Studio and press **Edit custom gauge**, then **Update selected overlay**.
+
+Signals include RPM, gear, wheel and GPS speeds, throttle, DECEL, CAN
+temperatures and modes, attitude, G-forces, recorded IMU and GNSS inputs,
+and inferred or recomputed wheelie metrics. IMU values use the stock
+±8g and ±1000°/s ranges, because MT07LOG v1 does not store the sensor
+configuration. Exact raw IMU counts are also selectable. Unavailable or stale signals display a dash or an empty
+meter. Battery voltage is not a recorded field in MT07LOG v1.
 
 ## Export
 
