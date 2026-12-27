@@ -3,11 +3,11 @@
         {
             "name": "ESP-IDF Shared Components",
             "compileCommands": [
-                "${workspaceFolder}/../bletest_mt07_telmod/build/compile_commands.json",
-                "${workspaceFolder}/../firmware_mt07_telmod/build/compile_commands.json",
-                "${workspaceFolder}/../hwtest_mt07_telmod/build/compile_commands.json",
-                "${workspaceFolder}/../gvret_mt07_telmod/build/compile_commands.json",
-                "${workspaceFolder}/../tools_mt07_telmod/hil_mt07_telmod/build/compile_commands.json"
+                "${workspaceFolder}/../turnscope_bletest/build/compile_commands.json",
+                "${workspaceFolder}/../turnscope_core/build/compile_commands.json",
+                "${workspaceFolder}/../turnscope_hwtest/build/compile_commands.json",
+                "${workspaceFolder}/../turnscope_gvret/build/compile_commands.json",
+                "${workspaceFolder}/../turnscope_tools/turnscope_lab_hil/build/compile_commands.json"
             ]
         }
     ],

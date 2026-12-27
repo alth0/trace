@@ -1,0 +1,109 @@
+<Window x:Class="Mt07.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Mt07"
+        Title="TurnScope Connect" Style="{StaticResource DarkWindow}" Width="1190" Height="900" MinWidth="780" MinHeight="620" WindowStartupLocation="CenterScreen">
+  <DockPanel Margin="24">
+    <StackPanel DockPanel.Dock="Top">
+      <Grid Margin="0,0,0,15">
+        <StackPanel><TextBlock Text="TURNSCOPE CONNECT" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="Windows companion" Foreground="{StaticResource Muted}" FontSize="13"/></StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button x:Name="ConnectButton" Content="Connect" Click="Connect_Click" Background="#176A77"/>
+          <Button Content="Open recording" Click="Replay_Click"/>
+        </StackPanel>
+      </Grid>
+      <Border Background="{StaticResource Card}" CornerRadius="8" Padding="12" Margin="0,0,0,16">
+        <StackPanel>
+          <DockPanel>
+          <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+            <Button x:Name="TelemetryTab" Content="TurnScope Core" Tag="Telemetry" Click="SelectSource"/>
+            <Button x:Name="BletestTab" Content="BLE test" Tag="BleTest" Click="SelectSource"/>
+            <Button x:Name="SimulatorTab" Content="Simulator" Tag="Simulator" Click="SelectSource"/>
+          </StackPanel>
+          <Button Content="Copy BLE log" HorizontalAlignment="Right" Click="CopyBleLog_Click"/>
+          </DockPanel>
+          <TextBlock x:Name="ConnectionStatus" Text="Disconnected" Margin="2,6,2,2" Foreground="{StaticResource Muted}"/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+        <local:StreetDashboard x:Name="StreetDash" MaxWidth="1010" Margin="0,0,0,14" />
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="1.08*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,14,0">
+          <Border x:Name="CockpitCard" Style="{StaticResource CardStyle}">
+            <StackPanel><TextBlock Text="Live cockpit" Style="{StaticResource SectionTitle}"/><local:RideGauges x:Name="Gauges" Height="430"/></StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Text="GPS position" Style="{StaticResource SectionTitle}"/>
+              <TextBlock x:Name="PositionText" Text="Waiting for GPS data" Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
+              <DockPanel Margin="0,0,0,6">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"><Button Content="−" Click="ZoomOut_Click"/><Button Content="+" Click="ZoomIn_Click"/><Button Content="Follow" Click="Follow_Click"/></StackPanel>
+                <CheckBox x:Name="MapOnline" Content="Load OpenStreetMap" Checked="MapOnline_Changed" Unchecked="MapOnline_Changed"/>
+              </DockPanel>
+              <local:RideMap x:Name="Map" Height="260"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <StackPanel Grid.Column="1">
+          <Border x:Name="VehicleCard" Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Text="Motorcycle CAN" Style="{StaticResource SectionTitle}"/>
+              <local:VehicleGauges x:Name="VehicleGauges" Height="354"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Text="Recording" Style="{StaticResource SectionTitle}"/>
+              <TextBlock x:Name="CaptureFormat" Text="TurnScope binary recording" Foreground="{StaticResource Muted}"/>
+              <CheckBox x:Name="CanCaptureBox" Content="Capture CAN as separate GVRET CSV" Visibility="Collapsed"/>
+              <WrapPanel Margin="0,12,0,0">
+                <Button x:Name="RecordButton" Content="Start recording" Click="Record_Click" Background="#176A77" IsEnabled="False"/>
+                <Button x:Name="MarkerButton" Content="Mark event" Click="Mark_Click" IsEnabled="False"/>
+                <Button Content="Export" Click="Export_Click"/>
+                <Button Content="Recordings folder" Click="Folder_Click"/>
+              </WrapPanel>
+              <TextBlock x:Name="CaptureStatus" Foreground="{StaticResource Muted}" Text="No recording active" Margin="0,4,0,0"/>
+            </StackPanel>
+          </Border>
+          <Border x:Name="MountCard" Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Text="Mounting calibration" Style="{StaticResource SectionTitle}"/>
+              <TextBlock x:Name="MountStatus" Text="Calibration status unavailable" Foreground="{StaticResource Muted}" Margin="0,0,0,10"/>
+              <Button x:Name="MountButton" Content="Calibrate mounting" Click="CalibrateMount_Click" HorizontalAlignment="Left" IsEnabled="False"/>
+            </StackPanel>
+          </Border>
+          <Border x:Name="GyroCard" Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Text="Gyroscope calibration (CRT)" Style="{StaticResource SectionTitle}"/>
+              <TextBlock x:Name="GyroStatus" Text="Gyro trim status unavailable" Foreground="{StaticResource Muted}" Margin="0,0,0,10"/>
+              <Button x:Name="GyroButton" Content="Calibrate gyro (CRT)" Click="CalibrateGyro_Click" HorizontalAlignment="Left" IsEnabled="False"/>
+            </StackPanel>
+          </Border>
+          <Border x:Name="FocCard" Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Text="Fast offset compensation (FOC)" Style="{StaticResource SectionTitle}"/>
+              <TextBlock Text="Perform CRT first. The module must be stationary and truly level (sensor Z vertical)." Foreground="{StaticResource Muted}" Margin="0,0,0,8"/>
+              <TextBlock x:Name="FocStatus" Text="FOC status unavailable" Foreground="{StaticResource Muted}" Margin="0,0,0,10"/>
+              <Button x:Name="FocButton" Content="Calibrate accel and gyro (FOC)" Click="CalibrateFoc_Click" HorizontalAlignment="Left" IsEnabled="False"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Text="BMI270 IMU" Style="{StaticResource SectionTitle}"/>
+              <TextBlock Text="Acceleration (g) · Angular velocity (°/s)" Foreground="{StaticResource Muted}"/>
+              <TextBlock x:Name="ImuText" Text="Waiting for IMU data" FontFamily="Cascadia Mono, Consolas" FontSize="15" Margin="0,12,0,0"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource CardStyle}">
+            <StackPanel>
+              <TextBlock Text="GNSS velocity" Style="{StaticResource SectionTitle}"/>
+              <TextBlock x:Name="GpsText" Text="Waiting for GNSS data" FontFamily="Cascadia Mono, Consolas" FontSize="15"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

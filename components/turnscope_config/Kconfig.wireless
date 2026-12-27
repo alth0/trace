@@ -1,0 +1,130 @@
+menu "BLE & Wireless Telemetry"
+    depends on MT07_PROJECT_BLE || MT07_PROJECT_KIND = "gvret"
+
+config MT07_BLE_DEVICE_NAME
+    string "BLE advertising and GAP name"
+    depends on MT07_PROJECT_BLE
+    default "TurnScope-Core" if MT07_PROJECT_ATTITUDE
+    default "TurnScope-BLE"
+    help
+        The visible device name, 1 to 29 bytes in UTF-8. TurnScope-Core and
+        TurnScope-BLE are the app defaults.
+
+config MT07_BLE_NOTIFY_HZ
+    int "BLE notify scheduler rate (Hz)"
+    depends on MT07_PROJECT_BLE
+    range 1 200
+    default 60
+    help
+        Upper bound on each sensor notification rate. Stale samples are not
+        repeated. The link may deliver fewer packets.
+
+choice MT07_BLE_TX_POWER
+    prompt "BLE radio TX power"
+    default MT07_BLE_TX_POWER_CONTROLLER
+    depends on MT07_PROJECT_BLE
+    help
+        Select the default connection and advertising transmit power.
+
+config MT07_BLE_TX_POWER_CONTROLLER
+    bool "ESP-IDF controller default"
+    help
+        Use the controller default for advertising and connections.
+
+config MT07_BLE_TX_POWER_LOW
+    bool "-12 dBm"
+    help
+        Reduce transmit power and typical range.
+
+config MT07_BLE_TX_POWER_MEDIUM
+    bool "0 dBm"
+    help
+        Set a moderate radio power.
+
+config MT07_BLE_TX_POWER_HIGH
+    bool "+9 dBm"
+    help
+        Request higher radio power for more link budget.
+
+endchoice
+
+choice MT07_BLE_PROFILE
+    prompt "BLE discoverability profile"
+    default MT07_BLE_PROFILE_STREET
+    depends on MT07_PROJECT_BLE
+    help
+        Both profiles allow BLE connections. Stealth suppresses the friendly
+        name from advertising.
+
+config MT07_BLE_PROFILE_STREET
+    bool "Street (named advertising)"
+    help
+        Include the configured name in the scan response.
+
+config MT07_BLE_PROFILE_STEALTH
+    bool "Stealth (service UUID only)"
+    help
+        Advertise the same discoverable service UUID without a name in the
+        scan response.
+
+endchoice
+
+config MT07_BLE_RAW_IMU
+    bool "Publish raw IMU notifications"
+    depends on MT07_PROJECT_BLE
+    default y
+    help
+        Expose raw accelerometer and gyro packets for offline replay.
+        Disable to omit the raw IMU characteristic.
+
+choice MT07_WIRELESS_GVRET_TRANSPORT
+    prompt "GVRET transport"
+    default MT07_WIRELESS_GVRET_TRANSPORT_USB
+    depends on MT07_PROJECT_KIND = "gvret"
+    help
+        Select how a GVRET host connects to the bridge.
+
+config MT07_WIRELESS_GVRET_TRANSPORT_USB
+    bool "Native USB Serial/JTAG"
+    help
+        Use the fixed ESP32-S3 USB pins through the onboard USB port.
+
+config MT07_WIRELESS_GVRET_TRANSPORT_WIFI
+    bool "Wi-Fi access point and TCP"
+    help
+        Start a dedicated WPA2 access point serving one TCP client.
+
+endchoice
+
+config MT07_WIRELESS_GVRET_SSID
+    string "GVRET Wi-Fi access point name"
+    depends on MT07_WIRELESS_GVRET_TRANSPORT_WIFI
+    default "TurnScope-GVRET"
+    help
+        Use a 1 to 32 byte SSID.
+
+config MT07_WIRELESS_GVRET_PASSWORD
+    string "GVRET Wi-Fi WPA2 passphrase"
+    depends on MT07_WIRELESS_GVRET_TRANSPORT_WIFI
+    default ""
+    help
+        Set a WPA2 passphrase of 8 to 63 characters. The access point does
+        not start with an invalid password.
+
+config MT07_WIRELESS_GVRET_CHANNEL
+    int "GVRET Wi-Fi channel"
+    depends on MT07_WIRELESS_GVRET_TRANSPORT_WIFI
+    range 1 11
+    default 6
+    help
+        2.4 GHz access point channel. Select one permitted in your region.
+
+config MT07_WIRELESS_GVRET_TCP_PORT
+    int "GVRET TCP port"
+    depends on MT07_WIRELESS_GVRET_TRANSPORT_WIFI
+    range 1 65535
+    default 23
+    help
+        TCP port to enter in SavvyCAN when making a network connection.
+
+endmenu

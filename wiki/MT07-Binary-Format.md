@@ -69,7 +69,7 @@ Integer notation throughout this document:
 
 Other tags are unsupported by the current v1 recording readers. Since records have implicit lengths, an unknown tag cannot be safely skipped. Report it as an unsupported or corrupted record, including its file offset.
 
-The live BLE service UUID is `4d740700-92b6-4ceb-91e2-9214783b0001`. The stored tag corresponds to the low seven bits of each characteristic's final byte. The UUID itself is not stored. [Windows protocol decoder](../tools_mt07_telmod/windows_mt07_telmod/Protocol.cs) · [Python record registry](../tools_mt07_telmod/sim_tools/replay_lean_ekf/replay_lean_ekf.py)
+The live BLE service UUID is `4d740700-92b6-4ceb-91e2-9214783b0001`. The stored tag corresponds to the low seven bits of each characteristic's final byte. The UUID itself is not stored. [Windows protocol decoder](../turnscope_tools/turnscope_connect_windows/Protocol.cs) · [Python record registry](../turnscope_tools/sim_tools/replay_lean_ekf/replay_lean_ekf.py)
 
 ## 2. Payload layouts and conversion rules
 
@@ -102,7 +102,7 @@ angular_rate_rad_s = angular_rate_dps * pi / 180
 
 Stock settings are ±8 g and ±1000 °/s. Supported menuconfig ranges are ±2, ±4, ±8 and ±16 g, and ±125, ±250, ±500, ±1000 and ±2000 °/s. Older captures may use ±4 g. The file carries no range, ODR, filter configuration or axis-remapping metadata, so physical conversion requires knowing the recording configuration. At the stock range, `−4096` corresponds to `−1 g` and `32768` would represent the positive full-scale limit. The largest stored signed count is `32767`.
 
-For fusion in motorcycle coordinates, use the sensor-to-body mounting rotation described in §2.5. The firmware's FRD body frame is X forward, Y right, Z down. An upright stationary motorcycle has specific force approximately `(0, 0, −9.80665)` m/s² in that frame. [Sensor serializer](../components/ble_telemetry/telemetry_payload.c) · [Scale constants](../components/bmi270_imu/include/bmi270_scale.h) · [Frame transform](../firmware_mt07_telmod/main/lean_imu_frame.h)
+For fusion in motorcycle coordinates, use the sensor-to-body mounting rotation described in §2.5. The firmware's FRD body frame is X forward, Y right, Z down. An upright stationary motorcycle has specific force approximately `(0, 0, −9.80665)` m/s² in that frame. [Sensor serializer](../components/ble_telemetry/telemetry_payload.c) · [Scale constants](../components/bmi270_imu/include/bmi270_scale.h) · [Frame transform](../turnscope_core/main/lean_imu_frame.h)
 
 ### 2.2 GPS position (`0x03`)
 
@@ -168,7 +168,7 @@ Positive roll is right lean. Negative roll is left lean. Positive pitch is nose-
 | 2 | Gravity aided |
 | 3 | GPS aided |
 
-Codes above 3 are unsupported by the current recorded-attitude replay tool. The packet does not contain yaw, covariance, gyro bias, GPS hold timer, confidence, or the wheelie detector's metrics. [Firmware estimate publication](../firmware_mt07_telmod/main/main.c) · [EKF output definition](../firmware_mt07_telmod/main/lean_ekf.h)
+Codes above 3 are unsupported by the current recorded-attitude replay tool. The packet does not contain yaw, covariance, gyro bias, GPS hold timer, confidence, or the wheelie detector's metrics. [Firmware estimate publication](../turnscope_core/main/main.c) · [EKF output definition](../turnscope_core/main/lean_ekf.h)
 
 ### 2.4 GPS velocity / replay (`0x05`)
 
@@ -232,7 +232,7 @@ accel_body_m_s2 = M @ accel_raw * (accel_range_g / 32768) * 9.80665
 gyro_body_rad_s = M @ gyro_raw  * (gyro_range_dps / 32768) * pi / 180
 ```
 
-The native EKF replay CLI accepts fixed `--mount ROLL PITCH YAW` angles in degrees. It does not automatically apply the calibration metadata or changes during a ride. A separate consumer can implement time-dependent updates using the recorded status and applied angles. [Mounting rotation](../firmware_mt07_telmod/main/lean_imu_frame.h) · [Calibration integration](../firmware_mt07_telmod/main/main.c)
+The native EKF replay CLI accepts fixed `--mount ROLL PITCH YAW` angles in degrees. It does not automatically apply the calibration metadata or changes during a ride. A separate consumer can implement time-dependent updates using the recorded status and applied angles. [Mounting rotation](../turnscope_core/main/lean_imu_frame.h) · [Calibration integration](../turnscope_core/main/main.c)
 
 ### 2.6 Engine RPM and gear (`0x08`)
 
@@ -247,7 +247,7 @@ The native EKF replay CLI accepts fixed `--mount ROLL PITCH YAW` angles in degre
 
 RPM is already scaled and rounded by the firmware. From CAN ID `0x27C`, bytes 0–1 form a big-endian unsigned `raw_rpm`; firmware computes `(raw_rpm * 100 + 128) // 256`. The resulting integer RPM is stored little-endian in the file. Gear is `CAN_byte_4 & 7`.
 
-The firmware publishes the latest engine sample at up to 60 Hz. After at least 500 ms without a matching engine message it publishes a timeout record with `valid=0`, `rpm=0` and `gear=255`. `valid=1`, `rpm=0`, `gear=0` is a legitimate engine-off neutral reading. Current companion decoders recognize validity only when the byte equals 1. Treat other validity bytes as unavailable. [Vehicle CAN decoder](../firmware_mt07_telmod/main/vehicle_can_decode.c) · [BLE publisher](../components/ble_telemetry/ble_telemetry.c)
+The firmware publishes the latest engine sample at up to 60 Hz. After at least 500 ms without a matching engine message it publishes a timeout record with `valid=0`, `rpm=0` and `gear=255`. `valid=1`, `rpm=0`, `gear=0` is a legitimate engine-off neutral reading. Current companion decoders recognize validity only when the byte equals 1. Treat other validity bytes as unavailable. [Vehicle CAN decoder](../turnscope_core/main/vehicle_can_decode.c) · [BLE publisher](../components/ble_telemetry/ble_telemetry.c)
 
 ### 2.7 Extended vehicle CAN snapshot (`0x0C`)
 
@@ -338,7 +338,7 @@ If generating v1 from raw CAN instead of BLE, the current firmware accepts stand
 | `0x765` | 7 | `front_speed_raw = ((b0 >> 4) << 12) \| ((b2 >> 4) << 8) \| ((b6 >> 4) << 4) \| (b3 & 0x0F)` |
 | `0x76E` | 2 | `pwr_dash = b1 + 1` if `b1 <= 3`; another value clears validity bit 10. |
 
-The PWR values are stored in the packed `flags` byte as one less than their displayed values. [Production decoder](../firmware_mt07_telmod/main/vehicle_can_decode.c) · [Snapshot structure and freshness rules](../components/ble_telemetry/include/vehicle_telemetry.h) · [BLE serialization](../components/ble_telemetry/ble_telemetry.c)
+The PWR values are stored in the packed `flags` byte as one less than their displayed values. [Production decoder](../turnscope_core/main/vehicle_can_decode.c) · [Snapshot structure and freshness rules](../components/ble_telemetry/include/vehicle_telemetry.h) · [BLE serialization](../components/ble_telemetry/ble_telemetry.c)
 
 ## 3. Timestamp semantics, sequencing and event markers
 
@@ -381,7 +381,7 @@ To keep exact marker information, expose `marked` per record. To display marker 
 
 The sensor publication and GNSS rates can be changed in menuconfig. BLE queues hold the latest values and notification delivery may be irregular. Use timestamps and validity information to identify gaps. The file format imposes no mandatory sample frequency, ordering, or record count for any given kind.
 
-At the nominal rates with all ordinary telemetry streams active, the raw payload plus tag traffic is approximately 3000 bytes/s (10.8 MB per hour, excluding the header and occasional calibration packets). **bletest** with only IMU and the two GPS streams is approximately 1440 bytes/s (5.18 MB per hour). Actual file sizes depend on delivered samples.
+At the nominal rates with all ordinary telemetry streams active, the raw payload plus tag traffic is approximately 3000 bytes/s (10.8 MB per hour, excluding the header and occasional calibration packets). **BLE test** with only IMU and the two GPS streams is approximately 1440 bytes/s (5.18 MB per hour). Actual file sizes depend on delivered samples.
 
 ## 4. Writer and reader interoperability
 
@@ -399,8 +399,8 @@ Android flushes its binary stream every 60 appended rows and Windows flushes app
 
 | Context | Recorded content |
 | --- | --- |
-| **Telemetry module** (`MT07-LEAN`) | `.mt07` with IMU, position, GPS velocity, lean, mounting calibration, engine and extended vehicle snapshot when delivered |
-| **bletest** (`MT07-BLE`) | `.mt07` with raw IMU and the two GPS streams. Optional raw CAN frames are exported to a separate `-gvret.csv`. |
+| **TurnScope Core** (`TurnScope-Core`) | `.mt07` with IMU, position, GPS velocity, lean, mounting calibration, engine and extended vehicle snapshot when delivered |
+| **BLE test** (`TurnScope-BLE`) | `.mt07` with raw IMU and the two GPS streams. Optional raw CAN frames are exported to a separate `-gvret.csv`. |
 | **Simulator** | Telemetry CSV, rather than a binary capture |
 
 The v1 format does not store raw CAN frames (`0x07`), gyro CRT status (`0x09`), battery voltage (`0x0A`) or FOC status (`0x0B`). Those are separate live BLE characteristics. It also has no fields for wheelie count/peak/duration/distance, odometer, fuel level, firmware configuration, sensor range, full estimator state, or vehicle identity. Wheelies can be inferred or recomputed using the recorded attitude or raw input. Older v1 files may omit the later-added engine and vehicle records; readers should accept any subset of the seven known kinds.
@@ -537,12 +537,12 @@ Recommended additional implementation checks:
 
 | Responsibility | Source |
 | --- | --- |
-| Android writer and marker interval | [CaptureFile.java](../tools_mt07_telmod/android_mt07_telmod/app/src/main/java/org/mt07/telmod/CaptureFile.java) · [CaptureMarker.java](../tools_mt07_telmod/android_mt07_telmod/app/src/main/java/org/mt07/telmod/CaptureMarker.java) · [CaptureService.java](../tools_mt07_telmod/android_mt07_telmod/app/src/main/java/org/mt07/telmod/CaptureService.java) |
-| Android decoder and replay | [Telemetry.java](../tools_mt07_telmod/android_mt07_telmod/app/src/main/java/org/mt07/telmod/Telemetry.java) · [ReplayLog.java](../tools_mt07_telmod/android_mt07_telmod/app/src/main/java/org/mt07/telmod/ReplayLog.java) |
-| Windows writer, decoder and replay | [Capture.cs](../tools_mt07_telmod/windows_mt07_telmod/Capture.cs) · [Protocol.cs](../tools_mt07_telmod/windows_mt07_telmod/Protocol.cs) · [ReplayLog.cs](../tools_mt07_telmod/windows_mt07_telmod/ReplayLog.cs) |
+| Android writer and marker interval | [CaptureFile.java](../turnscope_tools/turnscope_connect_android/app/src/main/java/org/mt07/telmod/CaptureFile.java) · [CaptureMarker.java](../turnscope_tools/turnscope_connect_android/app/src/main/java/org/mt07/telmod/CaptureMarker.java) · [CaptureService.java](../turnscope_tools/turnscope_connect_android/app/src/main/java/org/mt07/telmod/CaptureService.java) |
+| Android decoder and replay | [Telemetry.java](../turnscope_tools/turnscope_connect_android/app/src/main/java/org/mt07/telmod/Telemetry.java) · [ReplayLog.java](../turnscope_tools/turnscope_connect_android/app/src/main/java/org/mt07/telmod/ReplayLog.java) |
+| Windows writer, decoder and replay | [Capture.cs](../turnscope_tools/turnscope_connect_windows/Capture.cs) · [Protocol.cs](../turnscope_tools/turnscope_connect_windows/Protocol.cs) · [ReplayLog.cs](../turnscope_tools/turnscope_connect_windows/ReplayLog.cs) |
 | Firmware payload serializations | [telemetry_payload.c](../components/ble_telemetry/telemetry_payload.c) · [ble_telemetry.c](../components/ble_telemetry/ble_telemetry.c) |
-| CAN field decoding and freshness | [vehicle_can_decode.c](../firmware_mt07_telmod/main/vehicle_can_decode.c) · [vehicle_telemetry.h](../components/ble_telemetry/include/vehicle_telemetry.h) |
-| Desktop EKF record reader | [replay_lean_ekf.py](../tools_mt07_telmod/sim_tools/replay_lean_ekf/replay_lean_ekf.py) |
-| Dashboard binary adaptation and sample generation | [replay_dashboard_data.py](../tools_mt07_telmod/sim_tools/replay_dashboard/replay_dashboard_data.py) |
+| CAN field decoding and freshness | [vehicle_can_decode.c](../turnscope_core/main/vehicle_can_decode.c) · [vehicle_telemetry.h](../components/ble_telemetry/include/vehicle_telemetry.h) |
+| Desktop EKF record reader | [replay_lean_ekf.py](../turnscope_tools/sim_tools/replay_lean_ekf/replay_lean_ekf.py) |
+| Dashboard binary adaptation and sample generation | [replay_dashboard_data.py](../turnscope_tools/sim_tools/replay_dashboard/replay_dashboard_data.py) |
 
 [BLE wire protocol](BLE-Telemetry.md) · [Recording workflow](Android-and-Windows.md) · [Replay and simulation](Replay-and-Simulation.md) · [Wiki home](Home.md)

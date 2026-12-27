@@ -1,13 +1,13 @@
 # Hardware reference
 
-Use the KiCad project for net names, connector numbering and footprint orientation. [Project](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pro) · [Top-level schematic](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_sch) · [PCB layout](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb) · [Parts list](../kicad_mt07_telmod/mt07-esp32s3-telmod.csv) · [LCSC cart](../kicad_mt07_telmod/LCSCCart.csv)
+Use the KiCad project for net names, connector numbering and footprint orientation. [Project](../turnscope_hardware/turnscope-core.kicad_pro) · [Top-level schematic](../turnscope_hardware/turnscope-core.kicad_sch) · [PCB layout](../turnscope_hardware/turnscope-core.kicad_pcb) · [Parts list](../turnscope_hardware/turnscope-core.csv) · [LCSC cart](../turnscope_hardware/LCSCCart.csv)
 
 | Subsystem | Board implementation |
 | --- | --- |
 | MCU | ESP32-S3-WROOM-1U with an external antenna connector. The ESP-IDF defaults select 16 MB flash without PSRAM. |
-| Power | The J1 USB-C and J2 vehicle paths feed the diode-OR circuit. J3 links `MT_12V` at J2 to `MT_12V_IN` on the power sheet. The vehicle path includes a polyfuse, TVS and TPS54302 buck. The `VCC_5V` rail feeds the AP2112K-3.3 for `3V3_ESP` and the TPS7A2033 for `3V3_IMU`. [Power schematic](../kicad_mt07_telmod/main_input_with_oring_and_buckconv.kicad_sch) |
-| IMU | BMI270 with SPI and a separate 3.3 V rail. The board routes INT1, and the driver polls status over SPI. [IMU schematic](../kicad_mt07_telmod/imu.kicad_sch) |
-| CAN | SN65HVD230 plus PESD1CAN protection, switchable 120 Ω termination and a transmit-enable jumper. [CAN schematic](../kicad_mt07_telmod/can_transceiver.kicad_sch) |
+| Power | The J1 USB-C and J2 vehicle paths feed the diode-OR circuit. J3 links `MT_12V` at J2 to `MT_12V_IN` on the power sheet. The vehicle path includes a polyfuse, TVS and TPS54302 buck. The `VCC_5V` rail feeds the AP2112K-3.3 for `3V3_ESP` and the TPS7A2033 for `3V3_IMU`. [Power schematic](../turnscope_hardware/main_input_with_oring_and_buckconv.kicad_sch) |
+| IMU | BMI270 with SPI and a separate 3.3 V rail. The board routes INT1, and the driver polls status over SPI. [IMU schematic](../turnscope_hardware/imu.kicad_sch) |
+| CAN | SN65HVD230 plus PESD1CAN protection, switchable 120 Ω termination and a transmit-enable jumper. [CAN schematic](../turnscope_hardware/can_transceiver.kicad_sch) |
 | GPS | External FOXEER M10Q-250 on GPS1, with `VCC_5V`, ground and logic-level UART. [UART driver](../components/gps_ubx/gps_ubx.c) |
 
 ## Connectors
@@ -38,7 +38,7 @@ RESET pulls `CHIP_PU` low. The three sensor applications default to UART1 and us
 
 ## CAN jumpers
 
-- **TX_EN1** open lets R13 pull the SN65HVD230's RS pin high for hardware receive-only operation. Bridging it grounds RS and enables the driver. For physical CAN acknowledgments, bridge `TX_EN1` and select **Acknowledged receive** (the telemetry firmware default). GVRET data frame transmission requires **Normal (active bench bus)**. [CAN schematic](../kicad_mt07_telmod/can_transceiver.kicad_sch) · [SN65HVD230 datasheet, §10.4](https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf) · [GVRET setup](GVRET-Bridge.md)
-- **TERM1** pins 1–2 add the board's 120 Ω resistor between CAN H and CAN L. Leave the jumper open when the board is a tap on an already terminated bus. Pin 3 is unconnected in the PCB layout. [PCB layout](../kicad_mt07_telmod/mt07-esp32s3-telmod.kicad_pcb)
+- **TX_EN1** open lets R13 pull the SN65HVD230's RS pin high for hardware receive-only operation. Bridging it grounds RS and enables the driver. For physical CAN acknowledgments, bridge `TX_EN1` and select **Acknowledged receive** (the telemetry firmware default). GVRET data frame transmission requires **Normal (active bench bus)**. [CAN schematic](../turnscope_hardware/can_transceiver.kicad_sch) · [SN65HVD230 datasheet, §10.4](https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf) · [GVRET setup](GVRET-Bridge.md)
+- **TERM1** pins 1–2 add the board's 120 Ω resistor between CAN H and CAN L. Leave the jumper open when the board is a tap on an already terminated bus. Pin 3 is unconnected in the PCB layout. [PCB layout](../turnscope_hardware/turnscope-core.kicad_pcb)
 
 [Mounting and calibration](03-Hardware-Mounting-and-Calibration.md) · [Home](Home.md)

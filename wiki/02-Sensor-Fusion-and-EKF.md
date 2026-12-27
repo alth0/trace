@@ -1,6 +1,6 @@
 # 02 · Sensor fusion and EKF
 
-The filter estimates two angles and two body-frame gyroscope biases. Roll is positive to the right and pitch is positive nose-up. The transform defines the motorcycle axes as forward, right and down. Angles inside the filter are in radians, gyro rates in rad/s and specific force in m/s². [Filter source](../firmware_mt07_telmod/main/lean_ekf.c) · [State and API](../firmware_mt07_telmod/main/lean_ekf.h) · [Derivation](../firmware_mt07_telmod/lean_ekf.md)
+The filter estimates two angles and two body-frame gyroscope biases. Roll is positive to the right and pitch is positive nose-up. The transform defines the motorcycle axes as forward, right and down. Angles inside the filter are in radians, gyro rates in rad/s and specific force in m/s². [Filter source](../turnscope_core/main/lean_ekf.c) · [State and API](../turnscope_core/main/lean_ekf.h) · [Derivation](../turnscope_core/lean_ekf.md)
 
 | State index | Meaning |
 | --- | --- |

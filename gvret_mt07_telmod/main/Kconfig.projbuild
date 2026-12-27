@@ -1,7 +1,0 @@
-config MT07_PROJECT_KIND
-    string
-    default "gvret"
-    help
-        Application role used to select the relevant shared MT07 menus.
-
-rsource "../../components/mt07_config/Kconfig.mt07"

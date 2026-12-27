@@ -4,26 +4,26 @@ The native simulator compares the production EKF with known synthetic roll. Use 
 
 ## Run the simulator
 
-On Windows, run the packaged `simulate_lean_ekf.exe`. To run from
+On Windows, run the packaged `turnscope-simulate.exe`. To run from
 source, use Python, Matplotlib, CMake, Ninja and a native GCC-compatible
 C17 compiler. From the repository root, run the following command.
 
 ```sh
 python -m pip install matplotlib
-python tools_mt07_telmod/sim_tools/simulate_lean_ekf/simulate_lean_ekf.py
+python turnscope_tools/sim_tools/simulate_lean_ekf/simulate_lean_ekf.py
 ```
 
 The CMake host target links the production EKF and mounting calibration
 with the stock Kconfig shim. The driver runs continuous GPS, a dropout,
 the stress case, and the wheelie case. The output folder defaults to
 `simulation-results/` in the working directory. Set `--output-dir` to
-redirect outputs. [Desktop tools guide](../tools_mt07_telmod/sim_tools/) ·
-[C scenario generator](../tools_mt07_telmod/sim_tools/simulate_lean_ekf/simulate_lean_ekf.c)
+redirect outputs. [Desktop tools guide](../turnscope_tools/sim_tools/) ·
+[C scenario generator](../turnscope_tools/sim_tools/simulate_lean_ekf/simulate_lean_ekf.c)
 
 Copy baseline CSVs to another directory before rerunning. The following example compares two runs using the same outage window.
 
 ```sh
-python tools_mt07_telmod/sim_tools/simulate_lean_ekf/simulate_lean_ekf.py --outage-start 10 --outage-end 21 --baseline-dir previous-sim
+python turnscope_tools/sim_tools/simulate_lean_ekf/simulate_lean_ekf.py --outage-start 10 --outage-end 21 --baseline-dir previous-sim
 ```
 
 | Output | Use |
@@ -66,15 +66,15 @@ These numbers are reproducible simulator outputs. Road accuracy requires synchro
 
 ## Native regression tests
 
-From `firmware_mt07_telmod`, compile the focused C tests with the same host compiler. The example uses a POSIX-style shell. On Windows, use an `.exe` suffix for the output and run it using the shell's local executable syntax.
+From `turnscope_core`, compile the focused C tests with the same host compiler. The example uses a POSIX-style shell. On Windows, use an `.exe` suffix for the output and run it using the shell's local executable syntax.
 
 ```sh
-gcc -std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include -I ../tools_mt07_telmod/sim_tools/host main/lean_ekf.c tests/test_lean_ekf.c -lm -o test_lean_ekf
+gcc -std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include -I ../turnscope_tools/sim_tools/host main/lean_ekf.c tests/test_lean_ekf.c -lm -o test_lean_ekf
 ./test_lean_ekf
-gcc -std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include -I ../tools_mt07_telmod/sim_tools/host main/lean_ekf.c main/lean_mount_calibration.c tests/test_lean_mount_calibration.c -lm -o test_lean_mount_calibration
+gcc -std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/include -I ../turnscope_tools/sim_tools/host main/lean_ekf.c main/lean_mount_calibration.c tests/test_lean_mount_calibration.c -lm -o test_lean_mount_calibration
 ./test_lean_mount_calibration
 ```
 
-[EKF tests](../firmware_mt07_telmod/tests/test_lean_ekf.c) · [Mounting tare tests](../firmware_mt07_telmod/tests/test_lean_mount_calibration.c)
+[EKF tests](../turnscope_core/tests/test_lean_ekf.c) · [Mounting tare tests](../turnscope_core/tests/test_lean_mount_calibration.c)
 
 [Previous · Hardware mounting and calibration](03-Hardware-Mounting-and-Calibration.md) · [Home](Home.md)

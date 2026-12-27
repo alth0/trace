@@ -6,20 +6,20 @@ Start on a bench with USB-C power and the motorcycle harness disconnected. The f
 
 | Directory | Use |
 | --- | --- |
-| `hwtest_mt07_telmod` | Board bring-up, BMI270 streaming and UBX GPS checks. [Hardware test](Hardware-Test.md) |
-| `gvret_mt07_telmod` | Classic CAN capture in SavvyCAN over native USB or Wi-Fi TCP. [GVRET bridge](GVRET-Bridge.md) |
-| `bletest_mt07_telmod` | Raw IMU/GPS and optional listen-only CAN over BLE. [BLE telemetry](BLE-Telemetry.md) |
-| `firmware_mt07_telmod` | Live roll and pitch, mounting tare and BLE. [Telemetry firmware](Telemetry-Firmware.md) |
+| `turnscope_hwtest` | Board bring-up, BMI270 streaming and UBX GPS checks. [Hardware test](Hardware-Test.md) |
+| `turnscope_gvret` | Classic CAN capture in SavvyCAN over native USB or Wi-Fi TCP. [GVRET bridge](GVRET-Bridge.md) |
+| `turnscope_bletest` | Raw IMU/GPS and optional listen-only CAN over BLE. [BLE telemetry](BLE-Telemetry.md) |
+| `turnscope_core` | Live roll and pitch, mounting tare and BLE. [Telemetry firmware](Telemetry-Firmware.md) |
 
 Build from a checkout that includes the root `components/` directory. Each application declares its own dependencies on those shared ESP-IDF components. [System architecture](01-System-Architecture.md#application-boundaries)
 
 ## Build and flash
 
-1. Install ESP-IDF 6.1.1 and its ESP32-S3 tools. Open an ESP-IDF terminal. For VS Code, open the repository workspace and select the intended project folder for ESP-IDF actions. [Workspace](../mt07-esp32s3-telmod.code-workspace)
+1. Install ESP-IDF 6.1.1 and its ESP32-S3 tools. Open an ESP-IDF terminal. For VS Code, open the repository workspace and select the intended project folder for ESP-IDF actions. [Workspace](../turnscope.code-workspace)
 2. From the repository root, build the bench image. On a fresh configuration, choose the target first. The projects use ESP32-S3 defaults for 16 MB flash without PSRAM.
 
    ```sh
-   cd hwtest_mt07_telmod
+   cd turnscope_hwtest
    idf.py set-target esp32s3
    idf.py build
    idf.py -p COM5 flash monitor

@@ -1,0 +1,7 @@
+config MT07_PROJECT_KIND
+    string
+    default "hil"
+    help
+        Hardware-in-the-loop CAN simulator.
+
+rsource "../../../components/turnscope_config/Kconfig.turnscope"

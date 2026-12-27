@@ -1,6 +1,6 @@
 # GVRET protocol
 
-The bridge implements the SavvyCAN binary subset for one Classic CAN bus. Native USB and Wi-Fi TCP carry the same byte stream. The host enables capture with the standalone byte `E7`. Commands and replies begin with `F1` and an opcode. Multi-byte integers are little-endian. Opcodes and byte literals below are hexadecimal. [Bridge parser](../gvret_mt07_telmod/main/bridge.c)
+The bridge implements the SavvyCAN binary subset for one Classic CAN bus. Native USB and Wi-Fi TCP carry the same byte stream. The host enables capture with the standalone byte `E7`. Commands and replies begin with `F1` and an opcode. Multi-byte integers are little-endian. Opcodes and byte literals below are hexadecimal. [Bridge parser](../turnscope_gvret/main/bridge.c)
 
 ## Commands
 

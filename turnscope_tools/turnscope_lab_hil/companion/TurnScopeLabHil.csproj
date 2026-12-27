@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>TurnScopeLabHil</AssemblyName>
+    <RootNamespace>Mt07Hil</RootNamespace>
+    <Mt07WindowsSource Condition="'$(Mt07WindowsSource)' == ''">$(MSBuildProjectDirectory)/../../turnscope_connect_windows</Mt07WindowsSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../shared_ui/StreetTachometer.cs" Link="Shared/StreetTachometer.cs" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.0" />
+    <Compile Include="$(Mt07WindowsSource)/BleLink.cs" Link="Shared/BleLink.cs" />
+    <Compile Include="$(Mt07WindowsSource)/Protocol.cs" Link="Shared/Protocol.cs" />
+    <Compile Include="$(Mt07WindowsSource)/BleDiagnostics.cs" Link="Shared/BleDiagnostics.cs" />
+  </ItemGroup>
+</Project>

@@ -1,6 +1,6 @@
 # ESP-IDF menu configuration
 
-Run these commands from any of the five ESP-IDF project directories, including [the HiL project](../tools_mt07_telmod/hil_mt07_telmod/). On a
+Run these commands from any of the five ESP-IDF project directories, including [the HiL project](../turnscope_tools/turnscope_lab_hil/). On a
 fresh checkout, select the target with `idf.py set-target esp32s3` first.
 
 ```sh
@@ -9,9 +9,9 @@ idf.py reconfigure
 idf.py build
 ```
 
-In **MT07 Telemetry Hardware & Firmware Configuration**, each app shows the
+In **TurnScope Hardware & Firmware Configuration**, each app shows the
 entries for its own hardware and services. The menu definitions live in
-[`components/mt07_config`](../components/mt07_config).
+[`components/turnscope_config`](../components/turnscope_config).
 
 | Menu | Projects and stock settings |
 | --- | --- |
