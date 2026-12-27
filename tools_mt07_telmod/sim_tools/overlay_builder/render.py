@@ -1,10 +1,13 @@
 """Resolution-independent Qt drawing, shared by preview and video export."""
 import math
+from functools import lru_cache
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen
 
 from gauge_render import draw_gauge
+from gauge_model import signal_value
+from host.runtime import data_path
 
 
 RED = "#ff576e"
@@ -23,6 +26,24 @@ def number(value, digits=0):
 
 def gear_text(gear):
     return "N" if gear == 0 else str(gear) if gear in range(1, 7) else "—"
+
+
+@lru_cache(maxsize=1)
+def wheelie_artwork():
+    """The selected high-pitch artwork is a transparent, full-resolution PNG."""
+    image = QImage(str(data_path(__file__, "assets/wheelie_high_pitch.png")))
+    if image.isNull():
+        raise RuntimeError("The bundled wheelie icon could not be loaded")
+    return image
+
+
+def event_symbols(frame):
+    active = []
+    if (frame.vehicle or {}).get("starter"):
+        active.append("starter")
+    if frame.wheelie:
+        active.append("wheelie")
+    return active
 
 
 def widget_rect(widget, canvas):
@@ -193,8 +214,9 @@ class Instrument:
 
     def gear(self, f):
         self.title("    GEAR", 190)
-        self.center(gear_text(f.gear), 8, 34, 174, 115, 100, GREEN if f.gear == 0 else self.ink, True)
-        state = "NEUTRAL" if f.gear == 0 else "SHIFTING" if f.gear == 7 else "ENGAGED" if f.gear in range(1, 7) else "UNAVAILABLE"
+        gear = f.display_gear
+        self.center(gear_text(gear), 8, 34, 174, 115, 100, GREEN if gear == 0 else self.ink, True)
+        state = "NEUTRAL" if gear == 0 else "ENGAGED" if gear in range(1, 7) else "SHIFTING" if f.gear == 7 else "UNAVAILABLE"
         self.center(state, 10, 151, 170, 23, 16, MUTED)
 
     def lean(self, f):
@@ -274,33 +296,84 @@ class Instrument:
         self.center(f"{number(f.right, 2)} LATERAL  ·  {number(f.forward, 2)} LONG.", 9, 269, 282, 20, 13, self.ink)
 
     def map(self, f):
-        self.title("    GPS ROUTE", 340)
-        self.rect(15, 45, 310, 207, "#10232b", 13)
+        self.text("GPS ROUTE", 30, 11, 150, 25, 16, MUTED, bold=True)
+        fix = signal_value(f, "fix")
+        satellites = signal_value(f, "satellites")
+        latitude, longitude = signal_value(f, "latitude"), signal_value(f, "longitude")
+        altitude = signal_value(f, "altitude")
+        accuracy = signal_value(f, "speed_accuracy")
+        fix_name = {0: "NO FIX", 1: "DR", 2: "2D", 3: "3D", 4: "GNSS/DR", 5: "TIME"}.get(fix, "—")
+        valid = f.point is not None
+        if fix in (2, 3, 4) and not valid:
+            fix_name += " INVALID"
+        self.text(f"{fix_name}  ·  {number(satellites)} SAT", 172, 11, 230, 25, 16,
+                  self.accent if valid else MUTED, Qt.AlignmentFlag.AlignRight, True, fit=True)
+        plot = QRectF(15, 44, 390, 181)
+        self.rect(plot.x(), plot.y(), plot.width(), plot.height(), "#10232b", 12)
         if not f.ride.bounds or not f.ride.route:
-            self.center("NO GPS ROUTE", 15, 45, 310, 207, 18, MUTED)
-            return
-        lo_x, lo_y, hi_x, hi_y = f.ride.bounds
-        scale = min(279/max(hi_x-lo_x, 1e-8), 178/max(hi_y-lo_y, 1e-8))
-        center_x, center_y = (lo_x+hi_x)/2, (lo_y+hi_y)/2
-        def point(x, y):
-            return QPointF(170+(x-center_x)*scale, 149+(y-center_y)*scale)
-        path = QPainterPath(point(f.ride.route[0][1], f.ride.route[0][2]))
-        for _, x, y in f.ride.route[1:]:
-            path.lineTo(point(x, y))
-        self.p.setBrush(Qt.BrushStyle.NoBrush)
-        self.pen("#365764", 6)
-        self.p.drawPath(path)
-        passed = QPainterPath(point(f.ride.route[0][1], f.ride.route[0][2]))
-        for t, x, y in f.ride.route[1:]:
-            if t > f.t:
-                break
-            passed.lineTo(point(x, y))
-        if f.point:
-            current = point(*f.point)
-            passed.lineTo(current)
-            self.pen(self.accent, 4)
-            self.p.drawPath(passed)
-            self.circle(current.x(), current.y(), 7, self.accent, self.ink, 2)
+            self.center("NO GPS ROUTE", plot.x(), plot.y(), plot.width(), plot.height(), 18, MUTED)
+        else:
+            lo_x, lo_y, hi_x, hi_y = f.ride.bounds
+            scale = min((plot.width()-28)/max(hi_x-lo_x, 1e-8), (plot.height()-28)/max(hi_y-lo_y, 1e-8))
+            center_x, center_y = (lo_x+hi_x)/2, (lo_y+hi_y)/2
+            def point(x, y):
+                return QPointF(plot.center().x()+(x-center_x)*scale, plot.center().y()+(y-center_y)*scale)
+
+            path = QPainterPath(point(f.ride.route[0][1], f.ride.route[0][2]))
+            for _, x, y in f.ride.route[1:]:
+                path.lineTo(point(x, y))
+            self.p.setBrush(Qt.BrushStyle.NoBrush)
+            self.pen("#365764", 5)
+            self.p.drawPath(path)
+            if valid:
+                passed = QPainterPath(point(f.ride.route[0][1], f.ride.route[0][2]))
+                for t, x, y in f.ride.route[1:]:
+                    if t > f.t:
+                        break
+                    passed.lineTo(point(x, y))
+                current = point(*f.point)
+                passed.lineTo(current)
+                self.pen(self.accent, 4)
+                self.p.drawPath(passed)
+                self.circle(current.x(), current.y(), 6, self.accent, self.ink, 1.5)
+        coordinates = (f"{abs(latitude):.5f}° {'N' if latitude >= 0 else 'S'}   {abs(longitude):.5f}° {'E' if longitude >= 0 else 'W'}"
+                       if latitude is not None and longitude is not None else "POSITION —")
+        self.center(coordinates, 16, 231, 388, 24, 15, MUTED)
+        self.line(18, 258, 402, 258, TRACK, 1)
+        for x, label, reading in ((18, "GPS SPEED", number(f.gps)+" km/h"),
+                                  (148, "ALTITUDE", number(altitude)+" m"),
+                                  (278, "VEL. ACC.", number(accuracy, 2)+" m/s")):
+            self.text(label, x, 262, 120, 17, 13, MUTED)
+            self.text(reading, x, 281, 120, 28, 22, self.ink, bold=True, fit=True)
+
+    def symbols(self, f):
+        """Two independent event tiles; inactive slots occupy no video pixels."""
+        active = event_symbols(f)
+        ink = "#000000"
+        for index, name in enumerate(("starter", "wheelie")):
+            if name not in active:
+                continue
+            x = 4+index*124
+            self.rect(x, 4, 116, 80, self.accent, 12)
+            self.p.save()
+            self.p.translate(x+13, 7)
+            if name == "starter":
+                bolt = QPainterPath(QPointF(43, 3))
+                for point in ((65, 3), (49, 25), (65, 25), (28, 54), (39, 32), (23, 32)):
+                    bolt.lineTo(*point)
+                bolt.closeSubpath()
+                self.p.fillPath(bolt, QColor(ink))
+            else:
+                # Center the artwork's visible bounds, preserving its original alpha
+                # and aspect ratio and leaving clear space above the tile label.
+                source = QRectF(207, 73, 1100, 989)
+                height = 54
+                width = height*source.width()/source.height()
+                self.p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                self.p.drawImage(QRectF((90-width)/2, 0, width, height), wheelie_artwork(), source)
+            self.p.restore()
+            self.center("STARTER" if name == "starter" else "WHEELIE", x+3, 61, 110, 19, 14, ink, True)
+
 
     def throttle(self, f):
         v = f.vehicle or {}
@@ -344,7 +417,7 @@ class Instrument:
         self.center("km/h · "+source, 175, 267, 360, 27, 17, MUTED)
         self.rect(555, 155, 169, 138, "#142d38", 12)
         self.center("GEAR", 555, 161, 169, 25, 17, MUTED)
-        self.center(gear_text(f.gear), 555, 186, 169, 91, 83, GREEN if f.gear == 0 else self.ink, True)
+        self.center(gear_text(f.display_gear), 555, 186, 169, 91, 83, GREEN if f.display_gear == 0 else self.ink, True)
         for x, label, value in ((24, "COOLANT", number(v.get("water"))+" °C"), (202, "AIR", number(v.get("air"))+" °C"),
                                 (380, "PWR", number(v.get("pwr_dash") if v.get("pwr_dash") is not None else v.get("pwr"))),
                                 (558, "TCS", number(v.get("tcs")))):
@@ -367,7 +440,7 @@ def draw_widget(painter, widget, frame, canvas):
     rect = widget_rect(widget, canvas)
     width, height = widget.dimensions()
     scale = min(rect.width()/width, rect.height()/height)
-    if scale <= 0 or widget.opacity <= 0:
+    if scale <= 0 or widget.opacity <= 0 or (widget.kind == "symbols" and not event_symbols(frame)):
         return
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)

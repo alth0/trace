@@ -5,7 +5,8 @@ import operator
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen
 
-from gauge_model import RACE_MODULES, SIGNALS, bound_value, formatted_value
+from gauge_model import CUSTOM_FORMAT, RACE_MODULES, SIGNALS, bound_value, event_visible, value_readout, value_text
+from gauge_assets import draw_asset
 
 
 ALIGN = {"Left": Qt.AlignmentFlag.AlignLeft, "Center": Qt.AlignmentFlag.AlignHCenter,
@@ -53,6 +54,78 @@ def text(p, e, value, rect, size=None, align=None, color=None):
     p.setFont(fitted_font(e, value, rect, size))
     p.setPen(QColor(color or e.text_color))
     p.drawText(rect, int((align or ALIGN[e.align]) | Qt.AlignmentFlag.AlignVCenter), str(value))
+
+
+def rich_lines(runs):
+    lines = [[]]
+    for value, color, end in runs:
+        parts = value.split("\n")
+        for i, part in enumerate(parts):
+            if i:
+                lines.append([])
+            if part:
+                lines[-1].append((part, color, end))
+    return lines
+
+
+def rich_layout(e, runs, rect):
+    lines = rich_lines(runs)
+    font = fitted_font(e, "".join(run[0] for run in runs), rect)
+    metrics = QFontMetricsF(font)
+    widths = [sum(metrics.horizontalAdvance(run[0]) for run in line) for line in lines]
+    if max(widths, default=0) > rect.width():
+        font.setPixelSize(max(1, int(font.pixelSize()*rect.width()/max(widths))))
+        metrics = QFontMetricsF(font)
+        widths = [sum(metrics.horizontalAdvance(run[0]) for run in line) for line in lines]
+    return lines, font, metrics, widths
+
+
+def line_left(align, rect, width):
+    if align == "Right":
+        return rect.right()-width
+    if align == "Center":
+        return rect.center().x()-width/2
+    return rect.left()
+
+
+def rich_first_baseline(rect, metrics, count):
+    return rect.center().y()-(metrics.height()+(count-1)*metrics.lineSpacing())/2+metrics.ascent()
+
+
+def rich_uniform(runs):
+    colors = {(color, end) for value, color, end in runs if value}
+    return len(colors) <= 1 and not any(end is not None for _, end in colors)
+
+
+def draw_rich_text(p, e, runs, rect):
+    if rich_uniform(runs):
+        color = next((color for value, color, _ in runs if value), e.text_color)
+        text(p, e, "".join(run[0] for run in runs), rect, color=color)
+        return
+    lines, font, metrics, widths = rich_layout(e, runs, rect)
+    p.setFont(font)
+    baseline = rich_first_baseline(rect, metrics, len(lines))
+    for line, width in zip(lines, widths):
+        x = line_left(e.align, rect, width)
+        for value, color, end in line:
+            advance = metrics.horizontalAdvance(value)
+            if end is None:
+                p.setPen(QColor(color))
+                p.drawText(QPointF(x, baseline), value)
+            else:
+                path = QPainterPath()
+                path.addText(QPointF(x, baseline), font, value)
+                gradient = QLinearGradient(x, baseline, x+max(1, advance), baseline)
+                gradient.setColorAt(0, QColor(color))
+                gradient.setColorAt(1, QColor(end))
+                p.fillPath(path, gradient)
+            x += advance
+        baseline += metrics.lineSpacing()
+
+
+def multi_text_color(e, frame):
+    value = bound_value(e.multi_text.inputs[0], frame)
+    return e.warning_color if e.warning and value is not None and value >= e.threshold else e.text_color
 
 
 def shape_path(e, rect):
@@ -275,15 +348,16 @@ def race_module(p, e, frame, rect):
         line(48, 80, 207, 80, accent, 3)
         fmt = SIGNALS[e.signal].format if e.value_format == "Auto" else e.value_format
         is_gear = fmt == "Gear"
-        reading = "—" if is_gear and value == 7 else formatted_value(value, e.signal, e.value_format, e.decimals)
+        reading = "—" if is_gear and value == 7 else value_readout(e, value, frame)
         hud_text(reading, 25, 82, 185, 206, 185,
                  "#65f5a1" if is_gear and value == 0 else value_color, Qt.AlignmentFlag.AlignHCenter)
-        subtitle = "SHIFTING" if is_gear and value == 7 else e.suffix
+        shift_expired = e.signal in ("gear", "display_gear") and frame.gear == 7 and value is None
+        subtitle = "SHIFTING" if is_gear and (value == 7 or shift_expired) else e.suffix
         if subtitle:
             hud_text(subtitle, 35, 280, 150, 21, 17, "#a0b7c8", Qt.AlignmentFlag.AlignHCenter)
 
     elif role == "speed":
-        hud_text(formatted_value(value, e.signal, e.value_format, e.decimals),
+        hud_text(value_readout(e, value, frame),
                  257, 106, 255, 132, 116, value_color, Qt.AlignmentFlag.AlignRight)
         hud_text(e.suffix.strip(), 520, 165, 126, 40, 36)
         if e.text:
@@ -297,7 +371,7 @@ def race_module(p, e, frame, rect):
         line(670, 118, 650, 230, accent, 2)
 
     elif role == "rpm_readout":
-        hud_text(formatted_value(value, e.signal, e.value_format, e.decimals),
+        hud_text(value_readout(e, value, frame),
                  690, 106, 293, 132, 108, value_color, Qt.AlignmentFlag.AlignRight)
         hud_text(e.suffix.strip(), 998, 165, 85, 40, 35)
         if e.text:
@@ -321,9 +395,9 @@ def race_module(p, e, frame, rect):
             line(cx+72*math.cos(angle), cy+72*math.sin(angle),
                  cx+90*math.cos(angle), cy+90*math.sin(angle), ink, 3)
         signed_attitude = e.signal in ("roll", "pitch")
-        reading = formatted_value(abs(value) if value is not None and signed_attitude else value,
-                                  e.signal, e.value_format, e.decimals)
-        hud_text(reading+e.suffix if value is not None else "—", 1130, 150, 220, 65, 66,
+        display_value = abs(value) if value is not None and signed_attitude and e.value_format != CUSTOM_FORMAT else value
+        reading = value_readout(e, display_value, frame)
+        hud_text(reading+e.suffix if value is not None and reading else reading, 1130, 150, 220, 65, 66,
                  value_color, Qt.AlignmentFlag.AlignHCenter)
         if value is None:
             caption = "NO ATTITUDE" if signed_attitude else "UNAVAILABLE"
@@ -340,45 +414,50 @@ def race_module(p, e, frame, rect):
 
     elif role == "throttle":
         hud_text(e.text, 248, 255, 154, 43, 26)
-        reading = formatted_value(value, e.signal, e.value_format, e.decimals)
-        hud_text(reading+e.suffix if value is not None else "—", 407, 255, 80, 43, 30, value_color)
+        reading = value_readout(e, value, frame)
+        hud_text(reading+e.suffix if value is not None and reading else reading, 407, 255, 80, 43, 30, value_color)
         meter(497, 265, 266, 21)
         line(784, 253, 773, 300, accent, 2)
 
     elif role == "decel":
         hud_text(e.text, 795, 255, 103, 43, 27)
-        reading = formatted_value(value, e.signal, e.value_format, e.decimals)
-        hud_text(reading+e.suffix if value is not None else "—", 903, 255, 189, 43, 29, value_color)
+        reading = value_readout(e, value, frame)
+        hud_text(reading+e.suffix if value is not None and reading else reading, 903, 255, 189, 43, 29, value_color)
         meter(1106, 265, 260, 21)
     p.restore()
 
 
 
-def value_text(e, value):
-    reading = formatted_value(value, e.signal, e.value_format, e.decimals)
-    return f"{e.text}{reading}{e.suffix}" if value is not None else f"{e.text}—"
-
-
 def text_alignment(e, frame, gauge, canvas):
     '''Logical text edges and baseline, measured with the same fitted font as rendering.'''
-    if e.kind not in ("label", "value") or e.rotation != 0:
+    if e.kind not in ("label", "value", "multi_text") or e.rotation != 0:
         return None
-    value = e.text if e.kind == "label" else value_text(e, bound_value(e, frame))
+    runs = None
+    if e.kind == "multi_text":
+        runs = e.multi_text.styled_runs(frame, multi_text_color(e, frame))
+        value = "".join(run[0] for run in runs)
+    else:
+        value = e.text if e.kind == "label" else value_text(e, bound_value(e, frame), frame)
     if not value or "\n" in value:
         return None
     native = element_rect(e, QRectF(0, 0, gauge.width, gauge.height))
-    metrics = QFontMetricsF(fitted_font(e, value, native))
-    flags = int(ALIGN[e.align] | Qt.AlignmentFlag.AlignVCenter)
-    bounds = metrics.boundingRect(native, flags, value)
+    if runs is not None and not rich_uniform(runs):
+        lines, _, metrics, widths = rich_layout(e, runs, native)
+        baseline = rich_first_baseline(native, metrics, len(lines))
+        bounds = QRectF(line_left(e.align, native, widths[0]), baseline-metrics.ascent(), widths[0], metrics.height())
+    else:
+        metrics = QFontMetricsF(fitted_font(e, value, native))
+        flags = int(ALIGN[e.align] | Qt.AlignmentFlag.AlignVCenter)
+        bounds = metrics.boundingRect(native, flags, value)
     sx, sy = canvas.width()/gauge.width, canvas.height()/gauge.height
     return (QRectF(canvas.x()+bounds.x()*sx, canvas.y()+bounds.y()*sy,
                    bounds.width()*sx, bounds.height()*sy),
             canvas.y()+(bounds.top()+metrics.ascent())*sy)
 
 
-def draw_element(p, e, frame, canvas):
+def draw_element(p, e, frame, canvas, preview_inactive=False):
     bounds = element_rect(e, canvas)
-    if bounds.isEmpty() or e.opacity <= 0 or not e.visible:
+    if bounds.isEmpty() or e.opacity <= 0 or not e.visible or (not preview_inactive and not event_visible(e, frame)):
         return
     p.save()
     p.setOpacity(p.opacity()*e.opacity)
@@ -394,7 +473,12 @@ def draw_element(p, e, frame, canvas):
     elif e.kind == "value":
         value = bound_value(e, frame)
         color = e.warning_color if e.warning and value is not None and value >= e.threshold else e.text_color
-        text(p, e, value_text(e, value), rect, color=color)
+        text(p, e, value_text(e, value, frame), rect, color=color)
+    elif e.kind == "multi_text":
+        runs = e.multi_text.styled_runs(frame, multi_text_color(e, frame))
+        draw_rich_text(p, e, runs, rect)
+    elif e.kind == "image":
+        draw_asset(p, e.image_asset, rect, e.image_fit)
     elif e.kind == "bar":
         bar(p, e, rect, bound_value(e, frame))
     elif e.kind in ("arc", "dial"):
@@ -416,12 +500,12 @@ def draw_element(p, e, frame, canvas):
     p.restore()
 
 
-def draw_gauge(p, definition, frame):
+def draw_gauge(p, definition, frame, preview_inactive=False):
     canvas = QRectF(0, 0, definition.width, definition.height)
     p.save()
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
     p.setClipRect(canvas, Qt.ClipOperation.IntersectClip)
     for element in definition.elements:
-        draw_element(p, element, frame, canvas)
+        draw_element(p, element, frame, canvas, preview_inactive)
     p.restore()

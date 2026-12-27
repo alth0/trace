@@ -19,7 +19,8 @@ WIDGETS = {
     "horizon": ("Artificial horizon", 300, 300),
     "decel": ("DECEL", 220, 280),
     "gg": ("G-G friction circle", 300, 300),
-    "map": ("GPS route", 340, 270),
+    "map": ("GPS route & info", 420, 318),
+    "symbols": ("Event symbols", 248, 88),
     "throttle": ("Throttle", 320, 240),
     "wheelie": ("Wheelie", 350, 190),
     "street": ("Street dashboard", 750, 405),
@@ -28,6 +29,8 @@ WIDGETS = {
     "custom": ("Custom gauge", 640, 300),
 }
 SPEED_SOURCES = ("Auto", "GPS", "Front wheel", "Rear wheel")
+ENGINE_STALE_SECONDS = .5
+SHIFT_HOLD_SECONDS = 1.0
 
 
 @dataclass
@@ -81,6 +84,8 @@ class Widget:
             widget.color = "#00e8d0"
             widget.background = "#11171c"
             widget.panel_opacity = .92
+        elif kind == "symbols":
+            widget.panel = False
         return widget
 
     @classmethod
@@ -136,13 +141,31 @@ def preset(name):
         return [Widget("speed", .04, .72, .18, .24, panel=False),
                 Widget("gear", .22, .78, .10, .18, panel=False),
                 Widget("lean", .76, .75, .21, .22, panel=False)]
+    # Aligned independent widgets with native aspect ratios on the 16:9 canvas.
+    # Keep both instrument groups inside the 5% safe area.
+    aspect, gap, left, right, bottom = 16/9, .008, .05, .95, .95
+    speed_height = .19
+    speed_width = speed_height * 300/225/aspect
+    gear_width = speed_height/aspect
+    engine_width = speed_width+gap+gear_width
+    engine_height = engine_width*aspect*150/480
+    engine_y = bottom-engine_height
+    speed_y = engine_y-gap-speed_height
+    dynamics_height = .235
+    lean_width = dynamics_height*300/210/aspect
+    gg_width = dynamics_height/aspect
+    map_width = .235
+    map_height = map_width*aspect*318/420
+    symbol_width = .15
+    symbol_height = symbol_width*aspect*88/248
     return [
-        Widget("rpm_bar", .03, .76, .35, .19),
-        Widget("speed", .03, .53, .16, .22),
-        Widget("gear", .21, .61, .095, .14),
-        Widget("lean", .78, .75, .19, .21),
-        Widget("gg", .81, .48, .16, .26),
-        Widget("map", .78, .045, .19, .27),
+        Widget("rpm_bar", left, engine_y, engine_width, engine_height),
+        Widget("speed", left, speed_y, speed_width, speed_height),
+        Widget("gear", left+speed_width+gap, speed_y, gear_width, speed_height),
+        Widget("lean", right-lean_width, bottom-dynamics_height, lean_width, dynamics_height),
+        Widget("gg", right-lean_width-gap-gg_width, bottom-dynamics_height, gg_width, dynamics_height),
+        Widget("map", right-map_width, .05, map_width, map_height),
+        Widget("symbols", left, speed_y-gap-symbol_height, symbol_width, symbol_height, panel=False),
     ]
 
 
@@ -201,6 +224,24 @@ class Track:
         return self.neighbors(t, gap)[0]
 
 
+def build_display_gears(rows):
+    """Store the held value and expiry for each engine sample, independent of seek order."""
+    result = []
+    previous_time, previous_gear = None, None
+    held, deadline = None, None
+    for t, _, gear in rows:
+        if gear == 7:
+            continuous = previous_time is not None and t-previous_time <= ENGINE_STALE_SECONDS
+            if not continuous or previous_gear != 7:
+                held = previous_gear if continuous and previous_gear in range(7) else None
+                deadline = t+SHIFT_HOLD_SECONDS
+            result.append((held, deadline))
+        else:
+            result.append((gear if gear in range(7) else None, None))
+        previous_time, previous_gear = t, gear
+    return result
+
+
 class Ride:
     """Uses the existing replay parser, including validity masks and derived DECEL."""
     def __init__(self, data):
@@ -208,8 +249,10 @@ class Ride:
         self.duration = data["duration"]
         self.details = data["details"]
         self.markers = data["markers"]
+        self.recorded_marker_times = sorted(m["t"] for m in self.markers if m["kind"] == "mark")
         self.tracks = {key: Track(data.get(key, [])) for key in
                        ("attitude", "speed", "force", "route", "engine", "vehicle", "imu", "gps", "position")}
+        self.display_gears = build_display_gears(self.tracks["engine"].rows)
         self.wheelies = [m for m in self.markers if m["kind"] == "wheelie"]
         self.wheelie_times = [m["t"] for m in self.wheelies]
         self.distance = [0.0]
@@ -256,7 +299,7 @@ class Ride:
         gps, = tracks["speed"].continuous(t, (1,), 1.5)
         forward, right = tracks["force"].continuous(t, (1, 2))
         rpm, = tracks["engine"].continuous(t, (1,))
-        engine = tracks["engine"].discrete(t, .5)
+        engine = tracks["engine"].discrete(t, ENGINE_STALE_SECONDS)
         attitude = tracks["attitude"].discrete(t, .5)
         v1, v2, fraction = tracks["vehicle"].neighbors(t, 1)
         vehicle = dict(v1[1]) if v1 else {}
@@ -273,6 +316,18 @@ class Ride:
         event = self.wheelies[i - 1] if i else None
         return Frame(self, t, rpm, engine[2] if engine else None, gps, roll, pitch, forward, right,
                      vehicle, bool(attitude and attitude[4]), event, point, trail)
+
+    def displayed_gear(self, t):
+        track = self.tracks["engine"]
+        index = bisect_right(track.times, t)-1
+        if not 0 <= t <= self.duration or index < 0 or t-track.times[index] > ENGINE_STALE_SECONDS:
+            return None
+        gear, deadline = self.display_gears[index]
+        return gear if deadline is None or t <= deadline+1e-9 else None
+
+    def marker_active(self, t):
+        index = bisect_right(self.recorded_marker_times, t)-1
+        return index >= 0 and t-self.recorded_marker_times[index] < 1.0
 
     def distance_at(self, t):
         track = self.tracks["speed"]
@@ -304,6 +359,12 @@ class Frame:
     event: dict | None = None
     point: tuple | None = None
     trail: list | None = None
+
+    @property
+    def display_gear(self):
+        if self.gear in range(7):
+            return self.gear
+        return self.ride.displayed_gear(self.t) if self.gear == 7 else None
 
     def speed(self, source):
         vehicle = self.vehicle or {}

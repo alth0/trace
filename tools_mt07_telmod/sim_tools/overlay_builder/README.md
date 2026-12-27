@@ -22,6 +22,17 @@ and every exported frame.
    RPM widgets have configurable maximum and redline values. Speed and
    Street and Race HUD widgets allow front wheel, rear wheel, GPS or automatic speed.
    Auto prefers front wheel, then rear wheel, then GPS.
+   The **Track** preset aligns speed and gear above the RPM bar at lower left,
+   groups G-G and lean at lower right and places the expanded GPS route card
+   at upper right. Its route, fix type, satellite count, GPS speed, altitude,
+   coordinates and velocity accuracy share a single panel. The separate
+   **Event symbols** widget displays a black lightning bolt while the starter
+   is active and a wheelie pictogram while a wheelie is detected. Inactive
+   symbols are transparent. Each widget remains independently movable.
+   Gear readouts retain the last valid gear for up to one second of continuous
+   between-gears readings. Missing or stale engine data display a dash. The
+   **Engine · Gear (held during shift)** signal is available in Gauge Builder;
+   **Engine · Gear (raw)** retains the original logged values for custom rules.
 6. Save a JSON layout for future rides. The layout stores normalized
    geometry, style, output canvas and synchronization offset.
    The **Race HUD** widget and matching preset combine gear, speed, RPM,
@@ -53,6 +64,78 @@ support units, prefixes, precision and formatting. Each bound signal
 also has an input multiplier and offset for custom unit conversions. Meters have adjustable
 ranges, threshold colors, segment counts or sweep angles and tick marks.
 Live numeric values can also change text color at a threshold.
+
+### Multi-signal text and event-driven images
+
+Add a **Multi-signal text** layer or select a Live value layer and choose
+**Combine signals**. Each input has a named token, its own signal, format
+(including custom value rules), precision, multiplier, offset and unit.
+Insert tokens into a text template, such as `{speed} | GEAR {gear} | {rpm}`.
+The dialog previews the template at the current recording time.
+Choose an input and press **Text colors and conditions** to assign its own
+appearance. Inherit uses the layer color, Solid applies a fixed color,
+Text gradient blends horizontally across the input's text, and Value gradient
+interpolates between two colors using a selected signal and numeric range.
+Add ordered color rules with the same AND/OR/NOT conditions and hidden signal
+comparisons as custom value rules. The first matching color rule overrides
+the default paint. Other inputs and literal template text remain independent.
+Test any signal in the color editor and preview the result before applying.
+Colors, gradients and rules are stored in the gauge/layout JSON. Missing
+inputs display their own missing-data value. Use the existing text settings
+and alignment guides to position the resulting layer. Its optional warning
+threshold applies to the first input after conversion.
+
+Add an **Image / SVG** layer and choose a local SVG, PNG, JPEG, WebP, BMP or
+GIF image (static frame). The file is embedded in the gauge/layout JSON;
+move or delete the original file without losing the imported artwork.
+SVGs must be self-contained. SVG rendering stays vector-based at export
+resolution. Choose Contain, Cover or Stretch to fit the layer bounds.
+
+**Visibility conditions** are available on every gauge layer. Select
+signals and comparisons, with **All (AND)** or **Any (OR)** logic.
+For example, show an SVG when RPM is at least 10,500, when wheelie is 1,
+or when GNSS velocity validity has no data. Numeric comparisons require
+valid input. **Session · Recorded marker (1 s)** stays active for one second
+after a recorded marker. Conditions are evaluated at the current replay
+timestamp, so scrubbing and video export produce the same visibility.
+Use **Preview inactive layers** to position event-driven artwork in the
+editor even when the conditions are false. This checkbox is editor-only.
+
+### Custom live value formats
+
+Select a **Live value** layer (or a Race HUD section with a value readout).
+Its **Value format** selector displays the selected signal's default format
+and examples. Select **Custom rules**, then **Edit value rules** to create
+ordered comparisons for specific values, thresholds or inclusive ranges.
+The first matching rule supplies the display text. **Otherwise** determines
+the output when none matches, and **No input** handles missing or stale data.
+Rules compare the value after the input multiplier and offset.
+Open **Edit logic & signals** to build compound rules. Choose **All conditions
+(AND)** or **Any condition (OR)**, then add conditions on the primary input
+or any telemetry signal. Invert individual conditions with **NOT**. A condition
+can compare against a fixed number, an inclusive range, another signal, or
+test data availability. Other signals use their recorded engineering units;
+numeric comparisons with missing data never match, even with NOT. A rule using
+other signals can still match when the primary input is unavailable.
+The ordered rule list supplies first-match arbitration between rules, so
+multiple AND groups with the same output can also express OR between groups.
+Use the **Test signal** selector to override any signal independently; all
+others use the recorded values. Hidden condition inputs need no text tokens.
+Insert a token such as `{rpm}`, `{gear}` or `{gps_speed}` to display another
+signal's default formatting (without its unit), if desired.
+
+Type literal text or insert `{value}` (formatted number), `{abs}` (absolute
+number), or `{default}` (the selected signal's original format and precision).
+For example, comparisons on signed lean can display `LEFT {abs}°` below zero
+and `RIGHT {value}°` above zero. Blank output hides the live text reading.
+The ordinary live value prefix and suffix still apply to nonblank readings;
+clear the suffix if the rule already includes units. Missing inputs omit the
+ordinary suffix. Race HUD section labels and units have their own properties.
+**Use signal defaults** loads the default mapping for the chosen input,
+including editable gear, on/off and EKF states. Preview any hypothetical
+input, test missing data, or use the current recording value before applying.
+Custom mappings are stored in the gauge and layout JSON and are retained if
+you change the input signal. The default guide updates to the new signal.
 Text, active and inactive colors, fonts, stroke widths, shape and alignment
 are configurable. Drag or resize elements on the canvas, then use the layer
 controls for duplication and ordering.

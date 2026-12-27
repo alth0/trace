@@ -5,16 +5,21 @@ from pathlib import Path
 from PySide6.QtCore import QElapsedTimer, QPointF, QRectF, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QCheckBox, QColorDialog, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+    QCheckBox, QColorDialog, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout,
     QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
     QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from gauge_model import (
     ALIGNMENTS, CONDITIONS, ELEMENTS, ORIENTATIONS, SHAPES, SIGNALS, SIGNAL_FORMATS,
-    GaugeDefinition, GaugeElement, RACE_MODULES, bound_value, create_race_module, formatted_value, load_gauge, race_hud_definition, save_gauge,
+    CUSTOM_FORMAT, IMAGE_FITS, CustomValueFormat, GaugeDefinition, GaugeElement, MultiSignalText, TextBinding, RACE_MODULES,
+    bound_value, create_race_module, event_visible,
+    formatted_value, load_gauge, race_hud_definition, save_gauge, signal_format_guide, value_readout, value_text,
 )
 from gauge_render import draw_gauge, element_rect, text_alignment
+from value_format_dialog import ValueFormatDialog
+from multisignal_dialog import EventFilterDialog, MultiSignalDialog
+from gauge_assets import import_image
 from alignment import NO_GUIDES, draw_guides, snap_move, snap_resize
 from render import clamp, rotation_point
 
@@ -72,7 +77,7 @@ class GaugeCanvas(QWidget):
         p.save()
         p.translate(canvas.topLeft())
         p.scale(canvas.width()/gauge.width, canvas.height()/gauge.height)
-        draw_gauge(p, gauge, self.editor.frame())
+        draw_gauge(p, gauge, self.editor.frame(), self.editor.preview_inactive.isChecked())
         p.restore()
         if 0 <= self.editor.selection < len(gauge.elements):
             e = gauge.elements[self.editor.selection]
@@ -239,6 +244,10 @@ class GaugeBuilder(QWidget):
         self.play_button = button("Play preview", self.toggle_play)
         preview_controls.addWidget(self.play_button)
         preview_controls.addWidget(button("Use Studio cursor", self.use_studio_cursor))
+        self.preview_inactive = QCheckBox("Preview inactive layers")
+        self.preview_inactive.setToolTip("Show layers with unmet event conditions in this editor only")
+        self.preview_inactive.toggled.connect(self.canvas.update)
+        preview_controls.addWidget(self.preview_inactive)
         self.clock = label("")
         preview_controls.addWidget(self.clock)
         preview_controls.addStretch()
@@ -295,6 +304,7 @@ class GaugeBuilder(QWidget):
         layout.addWidget(self.inspector_title)
         self.live_value = label("")
         self.live_value.setWordWrap(True)
+        self.live_value.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.live_value)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -308,7 +318,7 @@ class GaugeBuilder(QWidget):
         every = tuple(ELEMENTS)
         dynamic = ("value", "bar", "arc", "dial", "indicator")
         meter = ("bar", "arc", "dial")
-        textual = ("label", "value", "indicator", "arc", "dial")
+        textual = ("label", "value", "multi_text", "indicator", "arc", "dial")
         def add(key, title, control, kinds=every):
             self.controls[key] = control
             self.visible_for[key] = kinds
@@ -363,13 +373,33 @@ class GaugeBuilder(QWidget):
         line("text", "Text / prefix / ON", ("label", "value", "indicator"))
         line("suffix", "Suffix / OFF", ("value", "indicator"))
         choice("value_format", "Value format", SIGNAL_FORMATS, ("value",))
+        self.format_hint = label("")
+        self.format_hint.setWordWrap(True)
+        self.format_hint.setTextFormat(Qt.TextFormat.PlainText)
+        self.form.addRow(self.format_hint)
+        self.format_edit = button("Edit value rules…", self.edit_value_format)
+        self.form.addRow(self.format_edit)
+        self.multisignal_edit = button("Combine signals…", self.edit_multisignal)
+        self.form.addRow(self.multisignal_edit)
+        self.asset_edit = button("Choose image / SVG…", self.choose_image)
+        self.form.addRow(self.asset_edit)
+        self.asset_name = label("")
+        self.asset_name.setWordWrap(True)
+        self.asset_name.setTextFormat(Qt.TextFormat.PlainText)
+        self.form.addRow(self.asset_name)
+        choice("image_fit", "Image fit", IMAGE_FITS, ("image",))
+        self.event_edit = button("Visibility conditions…", self.edit_event_filter)
+        self.form.addRow(self.event_edit)
+        self.event_status = label("")
+        self.event_status.setWordWrap(True)
+        self.form.addRow(self.event_status)
         numeric("decimals", "Decimal places", 0, 6, kinds=("value",), integer=True)
         numeric("value_scale", "Input multiplier", -1e6, 1e6, 6, dynamic)
         numeric("value_offset", "Input offset", -1e9, 1e9, 6, dynamic)
         numeric("minimum", "Minimum", -1e9, 1e9, 3, meter)
         numeric("maximum", "Maximum", -1e9, 1e9, 3, meter)
-        toggle("warning", "Warning color", (*meter, "value"))
-        numeric("threshold", "Threshold", -1e9, 1e9, 3, (*meter, "indicator", "value"))
+        toggle("warning", "Warning color", (*meter, "value", "multi_text"))
+        numeric("threshold", "Threshold", -1e9, 1e9, 3, (*meter, "indicator", "value", "multi_text"))
         choice("condition", "Active when", CONDITIONS, ("indicator",))
         numeric("segments", "Segments", 1, 100, kinds=("bar",), integer=True)
         choice("orientation", "Orientation", ORIENTATIONS, ("bar", "line"))
@@ -383,7 +413,7 @@ class GaugeBuilder(QWidget):
         numeric("stroke", "Stroke / arc width", 0, 100, 1, ("shape", "indicator", "line", "arc", "dial"), " px")
         color("color", "Fill / active", ("bar", "arc", "dial", "indicator", "shape", "line"))
         color("track_color", "Track / inactive", ("bar", "arc", "dial", "indicator"))
-        color("warning_color", "Warning", (*meter, "value"))
+        color("warning_color", "Warning", (*meter, "value", "multi_text"))
         color("border_color", "Outline", ("shape", "indicator"))
         numeric("fill_opacity", "Fill opacity", 0, 100, 1, ("shape", "indicator"), "%", factor=100)
         color("text_color", "Text / tick color", textual)
@@ -391,7 +421,7 @@ class GaugeBuilder(QWidget):
         numeric("font_size", "Text size", 6, 300, kinds=textual, integer=True, suffix=" px")
         toggle("bold", "Bold", textual)
         toggle("italic", "Italic", textual)
-        choice("align", "Text alignment", ALIGNMENTS, ("label", "value", "indicator"))
+        choice("align", "Text alignment", ALIGNMENTS, ("label", "value", "multi_text", "indicator"))
         for key, title in (("x", "X"), ("y", "Y"), ("w", "Width"), ("h", "Height")):
             numeric(key, title, 1 if key in ("w", "h") else 0, 100, 1, suffix="%", factor=100)
         numeric("rotation", "Rotation", -180, 180, 1, suffix="°")
@@ -453,13 +483,25 @@ class GaugeBuilder(QWidget):
 
     def update_live_value(self):
         e = self.element()
-        if e and (e.kind in ("value", "bar", "arc", "dial", "indicator") or
+        frame = self.frame()
+        if e and e.event_filter and e.event_filter.conditions:
+            self.event_status.setText("Event conditions: " + ("visible" if event_visible(e, frame) else "hidden"))
+        elif e:
+            self.event_status.setText("Visibility: always")
+        if e and e.kind == "multi_text":
+            self.live_value.setText("LIVE  " + (e.multi_text.render(frame) or "(blank)"))
+        elif e and e.kind == "image":
+            self.live_value.setText(e.image_asset.name if e.image_asset else "Choose an image or SVG to display.")
+        elif e and (e.kind in ("value", "bar", "arc", "dial", "indicator") or
                   (e.kind == "race_module" and e.module != "chassis")):
             spec = SIGNALS[e.signal]
             value = bound_value(e, self.frame())
             if e.kind == "value":
-                reading = formatted_value(value, e.signal, e.value_format, e.decimals)
-                self.live_value.setText(spec.label+"\nLIVE  "+e.text+reading+(e.suffix if value is not None else ""))
+                reading = value_text(e, value, frame)
+                self.live_value.setText(spec.label+"\nLIVE  "+(reading or "(blank)"))
+            elif e.kind == "race_module" and self.race_property_visible(e.module, "value_format"):
+                reading = value_readout(e, value, frame)
+                self.live_value.setText(spec.label+"\nLIVE  "+(reading or "(blank)"))
             else:
                 reading = formatted_value(value, e.signal, "Number", spec.decimals)
                 self.live_value.setText(spec.label+"\nLIVE  "+reading)
@@ -498,6 +540,10 @@ class GaugeBuilder(QWidget):
             self.inspector.setEnabled(e is not None)
             self.inspector_title.setText(ELEMENTS[e.kind].upper() if e else "ELEMENT PROPERTIES")
             if not e:
+                self.form.setRowVisible(self.format_hint, False)
+                self.form.setRowVisible(self.format_edit, False)
+                for control in (self.multisignal_edit, self.asset_edit, self.asset_name, self.event_edit, self.event_status):
+                    self.form.setRowVisible(control, False)
                 self.update_live_value()
                 return
             self.form.labelForField(self.controls["text"]).setText(
@@ -529,7 +575,25 @@ class GaugeBuilder(QWidget):
             if e.kind == "race_module":
                 self.form.labelForField(self.controls["text"]).setText("Label / caption")
                 self.form.labelForField(self.controls["suffix"]).setText("Unit")
+            value_format_visible = e.kind == "value" or (e.kind == "race_module" and self.race_property_visible(e.module, "value_format"))
+            self.form.setRowVisible(self.format_hint, value_format_visible)
+            self.form.setRowVisible(self.format_edit, value_format_visible and e.value_format == CUSTOM_FORMAT)
+            if value_format_visible:
+                self.controls["value_format"].setItemText(0, f"Auto ({SIGNALS[e.signal].format})")
+                self.format_hint.setText("Default: " + signal_format_guide(e.signal))
+                custom = e.custom_format or CustomValueFormat.for_signal(e.signal)
+                self.format_edit.setText(f"Edit value rules… ({len(custom.rules)})")
+            self.form.setRowVisible(self.multisignal_edit, e.kind in ("value", "multi_text"))
+            self.multisignal_edit.setText("Edit text inputs…" if e.kind == "multi_text" else "Combine signals…")
+            self.form.setRowVisible(self.asset_edit, e.kind == "image")
+            self.form.setRowVisible(self.asset_name, e.kind == "image")
+            self.asset_name.setText(e.image_asset.name if e.image_asset else "No asset loaded")
+            self.form.setRowVisible(self.event_edit, True)
+            self.form.setRowVisible(self.event_status, True)
+            count = len(e.event_filter.conditions) if e.event_filter else 0
+            self.event_edit.setText(f"Visibility conditions… ({count})")
             self.controls["threshold"].setEnabled(e.kind == "indicator" or e.warning)
+            self.form.labelForField(self.controls["threshold"]).setText("First input threshold" if e.kind == "multi_text" else "Threshold")
             self.controls["warning_color"].setEnabled(e.warning)
             self.update_live_value()
         finally:
@@ -603,6 +667,10 @@ class GaugeBuilder(QWidget):
         elif key == "sweep" and abs(value) < 1:
             e.sweep = 1 if value >= 0 else -1
             self.refresh_inspector()
+        elif key == "value_format":
+            if value == CUSTOM_FORMAT and e.custom_format is None:
+                e.custom_format = CustomValueFormat.for_signal(e.signal)
+            self.refresh_inspector()
         elif key == "warning":
             self.refresh_inspector()
         elif key == "name":
@@ -611,6 +679,53 @@ class GaugeBuilder(QWidget):
                 item.setText(value or ELEMENTS[e.kind])
         self.update_live_value()
         self.canvas.update()
+
+    def edit_multisignal(self):
+        e = self.element()
+        if not e or e.kind not in ("value", "multi_text"):
+            return
+        definition = e.multi_text if e.kind == "multi_text" else MultiSignalText(
+            e.text+"{"+e.signal+"}", [TextBinding.from_element(e, e.signal)])
+        dialog = MultiSignalDialog(self, definition, self.frame(), e.text_color)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            e.kind = "multi_text"
+            e.multi_text = dialog.draft
+            self.refresh_layers()
+
+    def choose_image(self):
+        e = self.element()
+        if not e or e.kind != "image":
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "Choose image or SVG", "", "Images (*.svg *.png *.jpg *.jpeg *.webp *.bmp *.gif)")
+        if path:
+            try:
+                e.image_asset = import_image(path)
+            except (OSError, ValueError) as error:
+                QMessageBox.warning(self, "Image import", str(error))
+                return
+            self.refresh_inspector()
+            self.canvas.update()
+
+    def edit_event_filter(self):
+        e = self.element()
+        if not e:
+            return
+        dialog = EventFilterDialog(self, e.event_filter, self.frame())
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            e.event_filter = dialog.draft if dialog.draft.conditions else None
+            self.refresh_inspector()
+            self.canvas.update()
+
+    def edit_value_format(self):
+        e = self.element()
+        if e is None or e.value_format != CUSTOM_FORMAT:
+            return
+        dialog = ValueFormatDialog(self, e, self.frame())
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            e.custom_format = dialog.custom
+            e.decimals = dialog.draft.decimals
+            self.refresh_inspector()
+            self.canvas.update()
 
     def choose_color(self, key):
         e = self.element()

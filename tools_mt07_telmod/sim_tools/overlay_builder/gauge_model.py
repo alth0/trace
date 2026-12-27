@@ -1,9 +1,13 @@
 """Portable custom gauge descriptions and signal bindings for MT07 rides."""
+import base64
+import binascii
 from dataclasses import asdict, dataclass, field, fields
 import json
 from functools import lru_cache
 import math
 import os
+import operator
+import re
 from pathlib import Path
 import tempfile
 
@@ -11,6 +15,8 @@ import tempfile
 ELEMENTS = {
     "label": "Static text",
     "value": "Live value",
+    "multi_text": "Multi-signal text",
+    "image": "Image / SVG",
     "bar": "Bar meter",
     "arc": "Arc meter",
     "dial": "Needle gauge",
@@ -19,7 +25,8 @@ ELEMENTS = {
     "line": "Line",
     "race_module": "Race HUD module",
 }
-SIGNAL_FORMATS = ("Auto", "Number", "Gear", "On / Off", "EKF mode")
+CUSTOM_FORMAT = "Custom rules"
+SIGNAL_FORMATS = ("Auto", "Number", "Gear", "On / Off", "EKF mode", CUSTOM_FORMAT)
 ALIGNMENTS = ("Left", "Center", "Right")
 ORIENTATIONS = ("Horizontal", "Vertical")
 SHAPES = ("Rounded rectangle", "Rectangle", "Ellipse")
@@ -93,7 +100,8 @@ def wheelie_event(frame, key):
 
 SIGNALS = {
     "rpm": SignalSpec("Engine · RPM", "rpm", 0, 12000, 0, attr("rpm")),
-    "gear": SignalSpec("Engine · Gear", "", 0, 7, 0, attr("gear"), "Gear"),
+    "gear": SignalSpec("Engine · Gear (raw)", "", 0, 7, 0, attr("gear"), "Gear"),
+    "display_gear": SignalSpec("Engine · Gear (held during shift)", "", 0, 6, 0, attr("display_gear"), "Gear"),
     "ecu_gear": SignalSpec("Engine · ECU gear", "", 0, 7, 0, vehicle("ecu_gear"), "Gear"),
     "speed": SignalSpec("Speed · Auto (wheel / GPS)", "km/h", 0, 200, 0, lambda f: f.speed("Auto")[0]),
     "front": SignalSpec("Speed · Front wheel", "km/h", 0, 200, 1, vehicle("front")),
@@ -139,6 +147,8 @@ SIGNALS = {
     "distance": SignalSpec("Session · GPS distance", "km", 0, 100, 2,
                            lambda f: f.ride.distance_at(f.t)/1000 if f.ride.tracks["speed"].rows else None),
     "time": SignalSpec("Session · Recording time", "s", 0, 120, 1, attr("t")),
+    "recorded_marker": SignalSpec("Session · Recorded marker (1 s)", "", 0, 1, 0,
+                                 lambda f: f.ride.marker_active(f.t), "On / Off"),
     "gps_epoch": SignalSpec("GNSS · GPS time of week", "s", 0, 604800, 3,
                             lambda f: recorded(f, "gps", 1, 1, .001, continuous=False)),
 }
@@ -165,7 +175,13 @@ def signal_value(frame, key):
 
 
 def bound_value(element, frame):
-    value = signal_value(frame, element.signal)
+    signal = element.signal
+    # Previously saved Race HUD gear modules use the raw gear key; apply the
+    # display hold to their conventional gear readout but retain custom rules.
+    if (signal == "gear" and getattr(element, "kind", None) == "race_module" and
+            element.module == "gear" and element.value_format in ("Auto", "Gear")):
+        signal = "display_gear"
+    value = signal_value(frame, signal)
     if value is None:
         return None
     result = value*element.value_scale+element.value_offset
@@ -186,6 +202,511 @@ def formatted_value(value, key, fmt, decimals):
     return f"{value:.{decimals}f}"
 
 
+RULE_CONDITIONS = {
+    "==": "Equals",
+    "!=": "Does not equal",
+    "<": "Less than",
+    "<=": "At most",
+    ">": "Greater than",
+    ">=": "At least",
+    "between": "Between (inclusive)",
+}
+MAX_FORMAT_RULES = 32
+FORMAT_INPUT_LIMIT = 1e15
+
+
+PRIMARY_INPUT = "$input"
+LOGIC_MODES = ("All", "Any")
+LOGIC_CONDITIONS = {**RULE_CONDITIONS, "available": "Has data", "missing": "No data"}
+MAX_RULE_CONDITIONS = 16
+
+
+def numeric_match(condition, value, lower, upper):
+    if condition == "between":
+        return lower <= value <= upper
+    return {"==": operator.eq, "!=": operator.ne, "<": operator.lt,
+            "<=": operator.le, ">": operator.gt, ">=": operator.ge}[condition](value, lower)
+
+
+def rule_signal_name(source, primary_signal):
+    return "Primary · " + SIGNALS[primary_signal].label if source == PRIMARY_INPUT else SIGNALS[source].label
+
+
+def rule_context(value, frame=None, overrides=None):
+    """Resolve inputs lazily so secondary signals are never required in the output."""
+    values = {PRIMARY_INPUT: value}
+    overrides = overrides or {}
+
+    def resolve(source):
+        if source not in values:
+            values[source] = overrides[source] if source in overrides else signal_value(frame, source) if frame is not None else None
+        return values[source]
+
+    return resolve
+
+
+@dataclass
+class RulePredicate:
+    source: str = PRIMARY_INPUT
+    condition: str = "=="
+    lower: float = 0
+    upper: float = 0
+    reference: str | None = None
+    negate: bool = False
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid rule condition")
+        predicate = cls(**{f.name: data[f.name] for f in fields(cls) if f.name in data})
+        for source in (predicate.source, predicate.reference):
+            if source is not None and (not isinstance(source, str) or source != PRIMARY_INPUT and source not in SIGNALS):
+                raise ValueError("Unknown rule signal")
+        if predicate.source is None or not isinstance(predicate.condition, str) or predicate.condition not in LOGIC_CONDITIONS:
+            raise ValueError("Invalid rule comparison")
+        if not isinstance(predicate.negate, bool):
+            raise ValueError("Invalid NOT condition")
+        for value in (predicate.lower, predicate.upper):
+            if not isinstance(value, (int, float)) or not math.isfinite(value) or abs(value) > FORMAT_INPUT_LIMIT:
+                raise ValueError("Invalid rule threshold")
+        if predicate.condition == "between" and predicate.lower > predicate.upper:
+            raise ValueError("A range's lower bound must not exceed its upper bound")
+        if predicate.reference is not None and predicate.condition in ("between", "available", "missing"):
+            raise ValueError("Choose a numeric range or availability comparison without a reference signal")
+        return predicate
+
+    def matches(self, resolve):
+        value = resolve(self.source)
+        if self.condition == "available":
+            matched = value is not None
+        elif self.condition == "missing":
+            matched = value is None
+        else:
+            lower = resolve(self.reference) if self.reference is not None else self.lower
+            # Missing inputs never satisfy numeric comparisons, even with NOT.
+            if value is None or lower is None:
+                return False
+            matched = numeric_match(self.condition, value, lower, self.upper)
+        return not matched if self.negate else matched
+
+    def describe(self, primary_signal):
+        source = rule_signal_name(self.source, primary_signal)
+        comparison = LOGIC_CONDITIONS[self.condition]
+        if self.condition == "between":
+            comparison += f" {self.lower:g} and {self.upper:g}"
+        elif self.condition not in ("available", "missing"):
+            comparison += " " + (rule_signal_name(self.reference, primary_signal) if self.reference else f"{self.lower:g}")
+        return ("NOT " if self.negate else "") + source + " · " + comparison
+
+
+@dataclass
+class ValueRule:
+    condition: str = "=="
+    lower: float = 0
+    upper: float = 0
+    output: str = "{value}"
+    predicates: list[RulePredicate] = field(default_factory=list)
+    logic: str = "All"
+
+    def matches(self, value):
+        return numeric_match(self.condition, value, self.lower, self.upper)
+
+    def matches_context(self, resolve):
+        if self.predicates:
+            matches = (predicate.matches(resolve) for predicate in self.predicates)
+            return all(matches) if self.logic == "All" else any(matches)
+        value = resolve(PRIMARY_INPUT)
+        return value is not None and self.matches(value)
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid value format rule")
+        rule = cls(**{key: data[key] for key in ("condition", "lower", "upper", "output", "logic") if key in data})
+        predicates = data.get("predicates", [])
+        if not isinstance(predicates, list) or len(predicates) > MAX_RULE_CONDITIONS:
+            raise ValueError(f"Use at most {MAX_RULE_CONDITIONS} conditions per rule")
+        if rule.logic not in LOGIC_MODES:
+            raise ValueError("Invalid rule logic operator")
+        rule.predicates = [RulePredicate.from_dict(predicate) for predicate in predicates]
+        if not isinstance(rule.condition, str) or rule.condition not in RULE_CONDITIONS:
+            raise ValueError("Unknown value format comparison")
+        for value in (rule.lower, rule.upper):
+            if not isinstance(value, (int, float)) or not math.isfinite(value) or abs(value) > FORMAT_INPUT_LIMIT:
+                raise ValueError("Invalid value format threshold")
+        if rule.condition == "between" and rule.lower > rule.upper:
+            raise ValueError("A range's lower bound must not exceed its upper bound")
+        if not isinstance(rule.output, str) or len(rule.output) > 240:
+            raise ValueError("Invalid value format output")
+        return rule
+
+
+@dataclass
+class CustomValueFormat:
+    rules: list[ValueRule] = field(default_factory=list)
+    fallback: str = "{value}"
+    missing: str = "—"
+
+    @classmethod
+    def for_signal(cls, key):
+        fmt = SIGNALS[key].format
+        if fmt == "Gear":
+            return cls([ValueRule(lower=i, output=formatted_value(i, key, "Auto", 0))
+                        for i in range(7 if key == "display_gear" else 8)], "—")
+        if fmt == "On / Off":
+            return cls([ValueRule(lower=0, output="OFF"), ValueRule(lower=1, output="ON")], "ON")
+        if fmt == "EKF mode":
+            return cls([ValueRule(lower=i, output=formatted_value(i, key, "Auto", 0))
+                        for i in range(4)], "—")
+        return cls()
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid custom value format")
+        rules = data.get("rules", [])
+        fallback, missing = data.get("fallback", "{value}"), data.get("missing", "—")
+        if not isinstance(rules, list) or len(rules) > MAX_FORMAT_RULES:
+            raise ValueError("Too many value format rules")
+        if any(not isinstance(value, str) or len(value) > 240 for value in (fallback, missing)):
+            raise ValueError("Invalid fallback or missing-input text")
+        return cls([ValueRule.from_dict(rule) for rule in rules], fallback, missing)
+
+    def select_context(self, resolve):
+        for index, rule in enumerate(self.rules):
+            if rule.matches_context(resolve):
+                return rule.output, index
+        return (self.missing if resolve(PRIMARY_INPUT) is None else self.fallback), None
+
+    def select(self, value, frame=None, overrides=None):
+        """Return the output template and first matching rule index, if any."""
+        return self.select_context(rule_context(value, frame, overrides))
+
+    def render(self, value, signal, decimals, frame=None, overrides=None):
+        resolve = rule_context(value, frame, overrides)
+        template, _ = self.select_context(resolve)
+        tokens = {
+            "value": formatted_value(value, signal, "Number", decimals),
+            "abs": formatted_value(abs(value) if value is not None else None, signal, "Number", decimals),
+            "default": formatted_value(value, signal, "Auto", SIGNALS[signal].decimals),
+        }
+
+        def substitute(match):
+            key = match.group(1)
+            if key in tokens:
+                return tokens[key]
+            if key in SIGNALS:
+                return formatted_value(resolve(key), key, "Auto", SIGNALS[key].decimals)
+            return match.group(0)
+
+        return TOKEN_PATTERN.sub(substitute, template)
+
+
+def signal_format_guide(key):
+    spec = SIGNALS[key]
+    if key == "display_gear":
+        return "Gear · 0 → N, 1–6 → gear, previous gear held for up to 1 s"
+    if spec.format == "Gear":
+        return "Gear · 0 → N, 1–6 → gear, 7 → SHIFT"
+    if spec.format == "On / Off":
+        return "On / Off · 0 → OFF, 1 → ON"
+    if spec.format == "EKF mode":
+        return "EKF mode · 0 → INIT, 1 → GYRO, 2 → GRAVITY, 3 → GPS"
+    unit = f" {spec.unit}" if spec.unit else ""
+    precision = f"{spec.decimals} decimal place" + ("" if spec.decimals == 1 else "s")
+    return f"Number · {precision} · {spec.minimum:g} to {spec.maximum:g}{unit}"
+
+
+def value_readout(e, value, frame=None, overrides=None):
+    if e.value_format == CUSTOM_FORMAT:
+        custom = e.custom_format or CustomValueFormat.for_signal(e.signal)
+        return custom.render(value, e.signal, e.decimals, frame, overrides)
+    return formatted_value(value, e.signal, e.value_format, e.decimals)
+
+
+def value_text(e, value, frame=None, overrides=None):
+    reading = value_readout(e, value, frame, overrides)
+    if e.value_format == CUSTOM_FORMAT and not reading:
+        return ""
+    return f"{e.text}{reading}{e.suffix}" if value is not None else f"{e.text}{reading}"
+
+
+MAX_TEXT_INPUTS = 12
+TOKEN_PATTERN = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+EVENT_CONDITIONS = LOGIC_CONDITIONS
+IMAGE_FITS = ("Contain", "Cover", "Stretch")
+MAX_IMAGE_BYTES = 16 * 1024 * 1024
+
+
+PAINT_MODES = ("Inherit", "Solid", "Text gradient", "Value gradient")
+
+
+@dataclass
+class TextPaint:
+    mode: str = "Inherit"
+    color: str = "#58f0ca"
+    end_color: str = "#ff576e"
+    source: str = PRIMARY_INPUT
+    minimum: float = 0
+    maximum: float = 100
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid text paint")
+        paint = cls(**{f.name: data[f.name] for f in fields(cls) if f.name in data})
+        if paint.mode not in PAINT_MODES:
+            raise ValueError("Unknown text color mode")
+        for color in (paint.color, paint.end_color):
+            if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+                raise ValueError("Choose a valid RGB color")
+        if not isinstance(paint.source, str) or paint.source != PRIMARY_INPUT and paint.source not in SIGNALS:
+            raise ValueError("Unknown gradient input")
+        for bound in (paint.minimum, paint.maximum):
+            if not isinstance(bound, (int, float)) or not math.isfinite(bound) or abs(bound) > FORMAT_INPUT_LIMIT:
+                raise ValueError("Invalid gradient range")
+        if paint.mode == "Value gradient" and paint.minimum >= paint.maximum:
+            raise ValueError("The gradient maximum must exceed its minimum")
+        return paint
+
+    def resolve(self, resolve, inherited):
+        if self.mode == "Inherit":
+            return inherited, None
+        if self.mode == "Solid":
+            return self.color, None
+        if self.mode == "Text gradient":
+            return self.color, self.end_color
+        value = resolve(self.source)
+        if value is None:
+            return inherited, None
+        fraction = max(0, min(1, (value-self.minimum)/(self.maximum-self.minimum)))
+        channels = [round(int(self.color[i:i+2],16)*(1-fraction)+int(self.end_color[i:i+2],16)*fraction)
+                    for i in (1,3,5)]
+        return "#"+"".join(f"{channel:02x}" for channel in channels), None
+
+
+@dataclass
+class TextStyleRule:
+    condition: ValueRule = field(default_factory=ValueRule)
+    paint: TextPaint = field(default_factory=lambda: TextPaint("Solid", "#ff576e"))
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid text color rule")
+        return cls(ValueRule.from_dict(data.get("condition", {})), TextPaint.from_dict(data.get("paint", {})))
+
+
+@dataclass
+class TextStyle:
+    default: TextPaint = field(default_factory=TextPaint)
+    rules: list[TextStyleRule] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid text style")
+        rules = data.get("rules", [])
+        if not isinstance(rules, list) or len(rules) > MAX_FORMAT_RULES:
+            raise ValueError("Too many text color rules")
+        return cls(TextPaint.from_dict(data.get("default", {})), [TextStyleRule.from_dict(rule) for rule in rules])
+
+    def select(self, resolve):
+        for i, rule in enumerate(self.rules):
+            if rule.condition.matches_context(resolve):
+                return rule.paint, i
+        return self.default, None
+
+    def resolve(self, value, frame, inherited, overrides=None):
+        context = rule_context(value, frame, overrides)
+        paint, _ = self.select(context)
+        return paint.resolve(context, inherited)
+
+
+@dataclass
+class TextBinding:
+    alias: str
+    signal: str
+    suffix: str = ""
+    value_format: str = "Auto"
+    decimals: int = 0
+    value_scale: float = 1.0
+    value_offset: float = 0.0
+    custom_format: CustomValueFormat | None = None
+    style: TextStyle | None = None
+
+    @classmethod
+    def for_signal(cls, key, alias=None):
+        spec = SIGNALS[key]
+        return cls(alias or key, key, f" {spec.unit}" if spec.unit else "", decimals=spec.decimals)
+
+    @classmethod
+    def from_element(cls, e, alias):
+        return cls(alias, e.signal, e.suffix, e.value_format, e.decimals,
+                   e.value_scale, e.value_offset, e.custom_format)
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid text input")
+        alias, signal = data.get("alias"), data.get("signal")
+        if not isinstance(alias, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,31}", alias):
+            raise ValueError("Input names must contain letters, numbers or underscores and start with a letter or underscore")
+        if not isinstance(signal, str) or signal not in SIGNALS:
+            raise ValueError("Unknown text input signal")
+        binding = cls(**{f.name: data[f.name] for f in fields(cls) if f.name in data})
+        if binding.value_format not in SIGNAL_FORMATS or not isinstance(binding.decimals, int) or not 0 <= binding.decimals <= 6:
+            raise ValueError("Invalid input format or precision")
+        if not isinstance(binding.suffix, str) or len(binding.suffix) > 80:
+            raise ValueError("Invalid input suffix")
+        for value, maximum in ((binding.value_scale, 1e6), (binding.value_offset, 1e9)):
+            if not isinstance(value, (int, float)) or not math.isfinite(value) or abs(value) > maximum:
+                raise ValueError("Invalid input conversion")
+        if binding.custom_format is not None:
+            binding.custom_format = CustomValueFormat.from_dict(binding.custom_format)
+        elif binding.value_format == CUSTOM_FORMAT:
+            binding.custom_format = CustomValueFormat.for_signal(binding.signal)
+        if binding.style is not None:
+            binding.style = TextStyle.from_dict(binding.style)
+        return binding
+
+    def render(self, frame, overrides=None):
+        value = (overrides or {}).get(PRIMARY_INPUT, bound_value(self, frame))
+        reading = value_readout(self, value, frame, overrides)
+        return reading + self.suffix if value is not None and reading else reading
+
+
+@dataclass
+class MultiSignalText:
+    template: str = "{speed}  |  GEAR {gear}"
+    inputs: list[TextBinding] = field(default_factory=lambda: [TextBinding.for_signal("speed"), TextBinding.for_signal("gear")])
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid multi-signal text")
+        template, inputs = data.get("template"), data.get("inputs")
+        if not isinstance(template, str) or len(template) > 1024:
+            raise ValueError("Text template must contain at most 1024 characters")
+        if not isinstance(inputs, list) or not 1 <= len(inputs) <= MAX_TEXT_INPUTS:
+            raise ValueError(f"Choose between 1 and {MAX_TEXT_INPUTS} inputs")
+        bindings = [TextBinding.from_dict(item) for item in inputs]
+        aliases = {item.alias for item in bindings}
+        if len(aliases) != len(bindings):
+            raise ValueError("Input names must be unique")
+        unknown = set(TOKEN_PATTERN.findall(template)) - aliases
+        if unknown:
+            raise ValueError("Unknown text input: " + ", ".join(sorted(unknown)))
+        return cls(template, bindings)
+
+    def render(self, frame):
+        values = {item.alias: item.render(frame) for item in self.inputs}
+        return TOKEN_PATTERN.sub(lambda match: values.get(match.group(1), "—"), self.template)
+
+    def styled_runs(self, frame, inherited):
+        values = {}
+        for binding in self.inputs:
+            reading = binding.render(frame)
+            color, end = (binding.style.resolve(bound_value(binding, frame), frame, inherited)
+                          if binding.style is not None else (inherited, None))
+            values[binding.alias] = (reading, color, end)
+        runs = []
+        start = 0
+        for match in TOKEN_PATTERN.finditer(self.template):
+            if match.start() > start:
+                runs.append((self.template[start:match.start()], inherited, None))
+            runs.append(values.get(match.group(1), ("—", inherited, None)))
+            start = match.end()
+        if start < len(self.template):
+            runs.append((self.template[start:], inherited, None))
+        return runs
+
+
+@dataclass
+class EventCondition:
+    signal: str = "wheelie"
+    condition: str = "=="
+    lower: float = 1
+    upper: float = 1
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid visibility condition")
+        test = cls(**{f.name: data[f.name] for f in fields(cls) if f.name in data})
+        if not isinstance(test.signal, str) or test.signal not in SIGNALS:
+            raise ValueError("Unknown event signal")
+        if not isinstance(test.condition, str) or test.condition not in EVENT_CONDITIONS:
+            raise ValueError("Unknown event comparison")
+        comparison = "==" if test.condition in ("available", "missing") else test.condition
+        ValueRule.from_dict({"condition": comparison, "lower": test.lower, "upper": test.upper})
+        return test
+
+    def matches(self, frame):
+        value = signal_value(frame, self.signal)
+        if self.condition == "available":
+            return value is not None
+        if self.condition == "missing":
+            return value is None
+        return value is not None and ValueRule(self.condition, self.lower, self.upper).matches(value)
+
+
+@dataclass
+class EventFilter:
+    mode: str = "All"
+    conditions: list[EventCondition] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict) or data.get("mode", "All") not in ("All", "Any"):
+            raise ValueError("Invalid visibility mode")
+        conditions = data.get("conditions", [])
+        if not isinstance(conditions, list) or len(conditions) > 16:
+            raise ValueError("Use at most 16 visibility conditions")
+        return cls(data.get("mode", "All"), [EventCondition.from_dict(item) for item in conditions])
+
+    def matches(self, frame):
+        if not self.conditions:
+            return True
+        if not 0 <= frame.t <= frame.ride.duration:
+            return False
+        matches = (condition.matches(frame) for condition in self.conditions)
+        return all(matches) if self.mode == "All" else any(matches)
+
+
+@dataclass
+class ImageAsset:
+    name: str
+    kind: str
+    data: str
+
+    def bytes(self):
+        if not isinstance(self.data, str) or len(self.data) > 4*((MAX_IMAGE_BYTES+2)//3):
+            raise ValueError("Image exceeds the 16 MiB embedded asset limit")
+        try:
+            raw = base64.b64decode(self.data, validate=True)
+        except (ValueError, binascii.Error) as error:
+            raise ValueError("Invalid embedded image data") from error
+        if not raw or len(raw) > MAX_IMAGE_BYTES:
+            raise ValueError("Invalid embedded image size")
+        return raw
+
+    @classmethod
+    def from_dict(cls, data):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid embedded image")
+        name, kind = data.get("name"), data.get("kind")
+        if not isinstance(name, str) or len(name) > 240 or kind not in ("svg", "raster"):
+            raise ValueError("Invalid image file name or type")
+        asset = cls(name, kind, data.get("data"))
+        asset.bytes()
+        return asset
+
+
+def event_visible(element, frame):
+    return element.event_filter is None or element.event_filter.matches(frame)
+
+
 @dataclass
 class GaugeElement:
     kind: str
@@ -194,6 +715,11 @@ class GaugeElement:
     text: str = ""
     suffix: str = ""
     value_format: str = "Auto"
+    custom_format: CustomValueFormat | None = None
+    multi_text: MultiSignalText | None = None
+    image_asset: ImageAsset | None = None
+    image_fit: str = "Contain"
+    event_filter: EventFilter | None = None
     decimals: int = 0
     value_scale: float = 1.0
     value_offset: float = 0.0
@@ -242,6 +768,11 @@ class GaugeElement:
         elif kind == "value":
             element.suffix = " rpm"
             element.font_size = 56
+        elif kind == "multi_text":
+            element.multi_text = MultiSignalText()
+            element.w, element.h, element.font_size = .8, .22, 38
+        elif kind == "image":
+            element.w, element.h = .26, .26
         elif kind == "bar":
             element.h = .08
             element.segments, element.warning = 24, True
@@ -270,7 +801,8 @@ class GaugeElement:
         self.decimals = spec.decimals
         if self.kind in ("value", "race_module"):
             self.suffix = (" " + spec.unit) if spec.unit else ""
-            self.value_format = "Auto"
+            if self.value_format != CUSTOM_FORMAT:
+                self.value_format = "Auto"
         if self.kind == "race_module" and self.module == "rpm_strip":
             self.tick_scale = .001 if key == "rpm" else 1.0
 
@@ -282,6 +814,20 @@ class GaugeElement:
         e = cls(**{k: v for k, v in data.items() if k in allowed})
         if e.signal not in SIGNALS or e.value_format not in SIGNAL_FORMATS or e.module not in RACE_MODULES:
             raise ValueError("Unknown input signal or value format")
+        if e.custom_format is not None:
+            e.custom_format = CustomValueFormat.from_dict(e.custom_format)
+        elif e.value_format == CUSTOM_FORMAT:
+            e.custom_format = CustomValueFormat.for_signal(e.signal)
+        if e.multi_text is not None:
+            e.multi_text = MultiSignalText.from_dict(e.multi_text)
+        elif e.kind == "multi_text":
+            e.multi_text = MultiSignalText()
+        if e.image_asset is not None:
+            e.image_asset = ImageAsset.from_dict(e.image_asset)
+        if e.image_fit not in IMAGE_FITS:
+            raise ValueError("Invalid image fit")
+        if e.event_filter is not None:
+            e.event_filter = EventFilter.from_dict(e.event_filter)
         for key in ("name", "text", "suffix", "font"):
             if not isinstance(getattr(e, key), str) or len(getattr(e, key)) > 240:
                 raise ValueError("Invalid gauge text")
@@ -333,7 +879,7 @@ class GaugeDefinition:
                          font_size=22, text_color="#9cb1bf", align="Left"),
             GaugeElement("value", "Speed", signal="speed", suffix=" km/h", x=.055, y=.20, w=.59, h=.39,
                          font_size=78, align="Left", maximum=200, threshold=175),
-            GaugeElement("value", "Gear", signal="gear", x=.72, y=.14, w=.23, h=.49, font_size=108),
+            GaugeElement("value", "Gear", signal="display_gear", x=.72, y=.14, w=.23, h=.49, font_size=108),
             GaugeElement("label", "RPM label", text="ENGINE SPEED", x=.055, y=.63, w=.45, h=.10,
                          font_size=20, text_color="#9cb1bf", align="Left"),
             GaugeElement("value", "RPM", signal="rpm", suffix=" rpm", x=.56, y=.62, w=.39, h=.13,
@@ -386,7 +932,7 @@ def create_race_module(role):
         element.segments, element.ticks, element.tick_labels = 24, 5, True
         element.warning, element.stroke, element.tick_scale = True, 4, .001
     elif role == "gear":
-        element.bind("gear")
+        element.bind("display_gear")
         element.text = "GEAR"
     elif role == "speed":
         element.bind("speed")

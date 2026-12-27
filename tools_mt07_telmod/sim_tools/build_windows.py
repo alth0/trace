@@ -167,7 +167,8 @@ def build(args):
                 shutil.copy2(native / "replay_engine.exe", dist)
             elif tool == "overlay_builder":
                 import imageio_ffmpeg
-                dist = freeze(work, tool, "mt07-overlay", [(sample, ".")],
+                dist = freeze(work, tool, "mt07-overlay", [(sample, "."),
+                              (TOOLS / tool / "assets/wheelie_high_pitch.png", "assets")],
                               extra=("--windowed", "--exclude-module", "imageio_ffmpeg"))
                 shutil.copy2(imageio_ffmpeg.get_ffmpeg_exe(), dist / "ffmpeg.exe")
                 shutil.copy2(native / "replay_engine.exe", dist)

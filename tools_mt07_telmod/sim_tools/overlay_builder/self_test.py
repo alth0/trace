@@ -1,6 +1,7 @@
 """Local smoke test of layout persistence, preview rendering and video formats."""
 import json
 from copy import deepcopy
+from dataclasses import asdict
 from pathlib import Path
 import subprocess
 import time
@@ -8,16 +9,500 @@ from unittest.mock import patch
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, QUrl
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter
+from PySide6.QtWidgets import QDialog, QDialogButtonBox
 
 from model import Frame, Ride, WIDGETS, Widget, load_layout, preset, save_layout
 from alignment import NO_GUIDES, alignment_rect, snap_move, snap_resize
-from gauge_render import text_alignment
-from gauge_model import ELEMENTS, SIGNALS, GaugeDefinition, GaugeElement, bound_value, load_gauge, save_gauge, signal_value
+from gauge_render import draw_gauge, text_alignment
+from gauge_assets import import_image
+from multisignal_dialog import EventFilterDialog, MultiSignalDialog
+from text_style_dialog import TextStyleDialog
+from gauge_model import (CUSTOM_FORMAT, ELEMENTS, PRIMARY_INPUT, SIGNALS, CustomValueFormat, GaugeDefinition, GaugeElement,
+                         ValueRule, RulePredicate, TextPaint, TextStyle, TextStyleRule, EventCondition, EventFilter, MultiSignalText, TextBinding, bound_value, load_gauge, save_gauge,
+                         signal_value, value_text, value_readout, create_race_module, rule_context)
+from value_format_dialog import ValueFormatDialog
+from rule_logic_dialog import RuleLogicDialog
 from replay_lean_ekf.replay_lean_ekf import MT07_HEADER, MT07_LAYOUTS
-from render import RED, TRACK, draw_layout, draw_widget, widget_rect
+from render import RED, TRACK, draw_layout, draw_widget, event_symbols, wheelie_artwork, widget_rect
 import video_export
 from video_export import EncodingError, ExportSettings, export_video, ffmpeg_path, windows_flags
 from video_encoders import BACKENDS, CODEC_LABELS, EncoderProbe, encoder_label, probe_encoder
+
+
+def check_compound_rules(builder, ride, directory, app):
+    # Model-level tests use a frame whose secondary readings are independent of
+    # the primary RPM. Hidden inputs influence the result without being rendered.
+    mock = Frame(ride, 0, rpm=9800, gear=3, gps=115, vehicle={"aps": 90, "front": 116, "rear": 115, "starter": False})
+    e = GaugeElement.create("value")
+    e.bind("rpm")
+    e.suffix = ""
+    e.value_format = CUSTOM_FORMAT
+    rule = ValueRule(output="SHIFT NOW", predicates=[
+        RulePredicate(PRIMARY_INPUT, ">=", 9500),
+        RulePredicate("aps", ">=", 80),
+        RulePredicate("starter", "==", 1, negate=True),
+    ], logic="All")
+    e.custom_format = CustomValueFormat([rule], "{value}", "NO RPM")
+    assert value_text(e, 9800, mock) == "SHIFT NOW"
+    assert value_text(e, 9800, mock, {"aps": 30}) == "9800"
+    assert value_text(e, 9800, mock, {"starter": True}) == "9800"
+    assert value_text(e, 9800, mock, {"starter": None}) == "9800"  # NOT does not convert missing numeric data to true.
+    assert value_text(e, None, mock) == "NO RPM"
+    assert GaugeElement.from_dict(asdict(e)) == e
+    legacy = {"condition": ">=", "lower": 100, "upper": 0, "output": "FAST"}
+    assert ValueRule.from_dict(legacy).predicates == [] and ValueRule.from_dict(legacy).matches_context(rule_context(100))
+
+    rule.logic = "Any"
+    assert value_text(e, 5000, mock, {"starter": True}) == "SHIFT NOW"
+    assert value_text(e, 5000, mock, {"aps": 5, "starter": True}) == "5000"
+    rule.logic = "All"
+    rule.predicates = [RulePredicate("front", ">", reference="rear"), RulePredicate("aps", "available")]
+    rule.output = "SLIP · GEAR {gear}"
+    assert value_text(e, None, mock) == "SLIP · GEAR 3"  # No primary RPM still permits a secondary-only match.
+    assert value_text(e, 9800, mock, {"rear": 117}) == "9800"
+    assert value_text(e, 9800, mock, {"front": None}) == "9800"
+    rule.predicates = [RulePredicate("gps_valid", "missing")]
+    rule.output = "GPS MISSING"
+    assert value_text(e, 9800, mock, {"gps_valid": None}) == "GPS MISSING"
+    assert value_text(e, 9800, mock, {"gps_valid": 0}) == "9800"
+    rule.predicates = [RulePredicate("aps", "between", 30, 80)]
+    rule.output = "GEAR {display_gear} / {rpm}"
+    assert value_text(e, 9800, mock, {"aps": 30}) == "GEAR 3 / 9800"
+
+    # Open the visual logic editor with the current recording. Test AND/OR and
+    # changing a threshold to a reference signal, then apply to the value dialog.
+    e = GaugeElement.create("value")
+    e.bind("rpm")
+    e.suffix = ""
+    e.value_format = CUSTOM_FORMAT
+    e.custom_format = CustomValueFormat([ValueRule(">", 9500, output="SHIFT NOW")], "{value}")
+    frame = ride.frame(15)
+    dialog = ValueFormatDialog(builder, e, frame)
+    dialog.test_input.setValue(9800)
+    dialog.test_signal.setCurrentIndex(dialog.test_signal.findData("aps"))
+    dialog.test_input.setValue(90)
+    dialog.test_signal.setCurrentIndex(dialog.test_signal.findData("starter"))
+    dialog.test_input.setValue(0)
+    resolve = rule_context(dialog.test_value(PRIMARY_INPUT), frame, dialog.test_overrides)
+    logic = RuleLogicDialog(dialog, dialog.custom.rules[0], e.signal, resolve)
+    logic.add_condition()
+    logic.source.setCurrentIndex(logic.source.findData("aps"))
+    logic.comparison.setCurrentIndex(logic.comparison.findData(">="))
+    logic.lower.setValue(80)
+    logic.add_condition()
+    logic.source.setCurrentIndex(logic.source.findData("starter"))
+    logic.comparison.setCurrentIndex(logic.comparison.findData("=="))
+    logic.lower.setValue(1)
+    logic.negate.setChecked(True)
+    assert logic.status.text() == "Rule matches test inputs"
+    logic.conditions.setCurrentRow(1)
+    logic.lower.setValue(100)
+    assert logic.status.text() == "Rule does not match test inputs"
+    logic.logic.setCurrentIndex(logic.logic.findData("Any"))
+    assert logic.status.text() == "Rule matches test inputs"
+    logic.logic.setCurrentIndex(logic.logic.findData("All"))
+    logic.lower.setValue(80)
+    # Compare two signals temporarily, then return to the throttle threshold.
+    logic.reference_mode.setCurrentIndex(logic.reference_mode.findData("signal"))
+    logic.reference.setCurrentIndex(logic.reference.findData(PRIMARY_INPUT))
+    assert logic.status.text() == "Rule does not match test inputs"
+    logic.reference_mode.setCurrentIndex(logic.reference_mode.findData("fixed"))
+    assert logic.status.text() == "Rule matches test inputs"
+    logic.show()
+    app.processEvents()
+    assert logic.grab().save(str(directory / "rule-logic-editor.png"))
+    logic.hide()
+    with patch("rule_logic_dialog.RuleLogicDialog", return_value=logic), patch.object(logic, "exec", return_value=QDialog.DialogCode.Accepted):
+        dialog.logic_edit.click()
+    assert len(dialog.custom.rules[0].predicates) == 3 and dialog.preview_text.text() == "SHIFT NOW"
+    dialog.test_signal.setCurrentIndex(dialog.test_signal.findData("aps"))
+    dialog.test_input.setValue(50)
+    assert dialog.preview_text.text() == "9800"
+    dialog.test_input.setValue(90)
+    assert dialog.preview_text.text() == "SHIFT NOW"
+    dialog.output.setText("SHIFT · GEAR {gear}")
+    assert dialog.preview_text.text() == "SHIFT · GEAR 4"
+    dialog.show()
+    app.processEvents()
+    assert dialog.grab().save(str(directory / "compound-value-format.png"))
+    dialog.use_current()
+    assert not dialog.test_overrides and dialog.test_value(PRIMARY_INPUT) == bound_value(e, frame)
+    dialog.reject()
+
+
+def check_value_formats(builder, ride, directory, app):
+    # Legacy JSON, templates, boundaries, first-match priority and missing data.
+    e = GaugeElement.create("value")
+    e.bind("roll")
+    data = asdict(e)
+    del data["custom_format"]
+    assert GaugeElement.from_dict(data) == e
+    e.value_format, e.suffix = CUSTOM_FORMAT, ""
+    e.custom_format = CustomValueFormat([
+        ValueRule("between", -.5, .5, "UPRIGHT"),
+        ValueRule("<", 0, output="LEFT {abs}°"),
+        ValueRule(">", 0, output="RIGHT {value}°"),
+    ], "{default}", "NO ATTITUDE")
+    assert value_text(e, -.5) == value_text(e, .5) == "UPRIGHT"
+    assert value_text(e, -12.34) == "LEFT 12.3°" and value_text(e, 35) == "RIGHT 35.0°"
+    assert value_text(e, None) == "NO ATTITUDE"
+    assert GaugeElement.from_dict(asdict(e)) == e
+    with patch.object(e, "custom_format", CustomValueFormat([ValueRule(output="")])):
+        assert value_text(e, 0) == ""
+    for key, inputs, outputs in (("gear", [0, 1, 7, 8], ["N", "1", "SHIFT", "—"]),
+                                  ("starter", [0, 1], ["OFF", "ON"]),
+                                  ("ekf_mode", range(4), ["INIT", "GYRO", "GRAVITY", "GPS"])):
+        default = CustomValueFormat.for_signal(key)
+        assert [default.render(v, key, 0) for v in inputs] == outputs
+
+    # The dialog opens with editable mappings and displays the actual signal's guide.
+    gear = GaugeElement.create("value")
+    gear.bind("gear")
+    gear.value_format = CUSTOM_FORMAT
+    gear_dialog = ValueFormatDialog(builder, gear, ride.frame(0))
+    assert gear_dialog.rules.count() == 8 and gear_dialog.preview_text.text() == "N"
+    assert "0 → N" in gear_dialog.guide.text()
+    gear_dialog.output.setText("NEUTRAL")
+    assert gear_dialog.preview_text.text() == "NEUTRAL" and gear.custom_format is None
+    gear_dialog.show()
+    app.processEvents()
+    assert gear_dialog.grab().save(str(directory / "value-format-gear.png"))
+    gear_dialog.reject()
+
+    lean_dialog = ValueFormatDialog(builder, e, ride.frame(15))
+    lean_dialog.test_input.setValue(-25.5)
+    assert lean_dialog.preview_text.text() == "LEFT 25.5°" and "Rule 2 matched" in lean_dialog.match.text()
+    lean_dialog.rules.setCurrentRow(0)
+    lean_dialog.lower.setValue(1)
+    assert not lean_dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+    lean_dialog.lower.setValue(-.5)
+    assert lean_dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+    lean_dialog.test_input.setValue(-.25)
+    assert lean_dialog.preview_text.text() == "UPRIGHT"
+    lean_dialog.move_rule(1)
+    assert lean_dialog.preview_text.text() == "LEFT 0.2°"
+    lean_dialog.move_rule(-1)
+    assert lean_dialog.preview_text.text() == "UPRIGHT"
+    lean_dialog.no_input.setChecked(True)
+    assert lean_dialog.preview_text.text() == "NO ATTITUDE"
+    lean_dialog.no_input.setChecked(False)
+    lean_dialog.test_input.setValue(-25.5)
+    lean_dialog.show()
+    app.processEvents()
+    assert lean_dialog.grab().save(str(directory / "value-format-rules.png"))
+    lean_dialog.reject()
+
+    # Apply through the Gauge Builder's format selector to the speed gauge,
+    # which the existing test then saves and exports with pixel-exact alpha.
+    selected = builder.element()
+    builder.controls["value_format"].setCurrentIndex(builder.controls["value_format"].findData(CUSTOM_FORMAT))
+    assert selected.value_format == CUSTOM_FORMAT and builder.format_edit.isVisible()
+    assert "Number" in builder.format_hint.text()
+    dialog = ValueFormatDialog(builder, selected, builder.frame())
+    actual_input = bound_value(selected, builder.frame())
+    assert abs(dialog.test_input.value()-actual_input) < 1e-6
+    dialog.add_rule()
+    dialog.condition.setCurrentIndex(dialog.condition.findData(">="))
+    dialog.lower.setValue(0)
+    dialog.output.setText("LIVE {value}")
+    dialog.missing.setText("NO SPEED")
+    assert dialog.preview_text.text().startswith("LIVE ") and dialog.preview_text.text().endswith(" mph")
+    with patch("gauge_builder.ValueFormatDialog", return_value=dialog), patch.object(dialog, "exec", return_value=QDialog.DialogCode.Accepted):
+        builder.format_edit.click()
+    assert selected.custom_format == dialog.custom and value_text(selected, actual_input).startswith("LIVE ")
+    assert value_text(selected, None) == "NO SPEED"
+    assert "LIVE " in builder.live_value.text()
+    # Rebinding keeps a user-defined rule set and updates the signal guide.
+    rebound = deepcopy(selected)
+    rebound.bind("gear")
+    assert rebound.custom_format == selected.custom_format and rebound.value_format == CUSTOM_FORMAT
+    # This selected layer is then converted into a multi-input text layer by
+    # the existing export test, exercising the hidden gear predicate on video.
+    selected.custom_format.rules[0].predicates = [RulePredicate(PRIMARY_INPUT, ">=", 0), RulePredicate("gear", ">=", 1)]
+    assert value_text(selected, actual_input, builder.frame()).startswith("LIVE ")
+    assert not value_text(selected, actual_input, builder.frame(), {"gear": 0}).startswith("LIVE ")
+
+
+def check_text_colors(builder, ride, directory, app):
+    frame = ride.frame(15)
+    mock = Frame(ride, 0, rpm=9800, gear=3, gps=115, vehicle={"aps": 90})
+    resolve = rule_context(50, mock)
+    ramp = TextPaint("Value gradient", "#00ff00", "#ff0000", PRIMARY_INPUT, 0, 100)
+    assert ramp.resolve(resolve,"#ffffff") == ("#808000",None)
+    assert ramp.resolve(rule_context(None,mock),"#ffffff") == ("#ffffff",None)
+    assert ramp.resolve(rule_context(200,mock),"#ffffff") == ("#ff0000",None)
+    style = TextStyle(TextPaint("Solid","#00ff00"), [
+        TextStyleRule(ValueRule(predicates=[RulePredicate("aps",">=",80),RulePredicate("rpm",">=",9500)]),
+                      TextPaint("Text gradient","#ff0000","#0000ff")),
+    ])
+    assert style.resolve(3,mock,"#ffffff") == ("#ff0000","#0000ff")
+    assert style.resolve(3,mock,"#ffffff",{"aps":20}) == ("#00ff00",None)
+    definition = MultiSignalText("{speed}   |   GEAR {gear}   |   {rpm}",
+                                 [TextBinding.for_signal("speed"),TextBinding.for_signal("gear"),TextBinding.for_signal("rpm")])
+    definition.inputs[0].style = TextStyle(TextPaint("Solid","#58f0ca"))
+    definition.inputs[1].style = style
+    definition.inputs[2].style = TextStyle(TextPaint("Text gradient","#ffcc00","#ff3355"))
+    assert MultiSignalText.from_dict(asdict(definition)) == definition
+    runs = definition.styled_runs(mock,"#ffffff")
+    assert runs[0][1] == "#58f0ca" and runs[1][1] == "#ffffff" and runs[2][1:] == ("#ff0000","#0000ff")
+    dialog = MultiSignalDialog(builder,definition,frame)
+    dialog.show()
+    app.processEvents()
+    assert dialog.grab().save(str(directory / "multi-signal-colors.png"))
+    dialog.inputs.setCurrentRow(1)
+    style_dialog = TextStyleDialog(dialog,dialog.binding(),frame,"#ffffff")
+    style_dialog.test_signal.setCurrentIndex(style_dialog.test_signal.findData("aps"))
+    style_dialog.test_value.setValue(90)
+    style_dialog.test_signal.setCurrentIndex(style_dialog.test_signal.findData("rpm"))
+    style_dialog.test_value.setValue(9800)
+    assert "Color rule 1 matched" in style_dialog.status.text()
+    style_dialog.rules.setCurrentRow(1)
+    style_dialog.mode.setCurrentText("Value gradient")
+    style_dialog.source.setCurrentIndex(style_dialog.source.findData("rpm"))
+    style_dialog.minimum.setValue(0)
+    style_dialog.maximum.setValue(12000)
+    assert "Value gradient" in style_dialog.status.text()
+    style_dialog.maximum.setValue(0)
+    assert not style_dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+    style_dialog.maximum.setValue(12000)
+    style_dialog.show()
+    app.processEvents()
+    assert style_dialog.grab().save(str(directory / "conditional-color-editor.png"))
+    style_dialog.hide()
+    with patch("multisignal_dialog.TextStyleDialog",return_value=style_dialog),patch.object(style_dialog,"exec",return_value=QDialog.DialogCode.Accepted):
+        dialog.style_edit.click()
+    assert dialog.binding().style == style_dialog.draft
+    dialog.reject()
+
+    # Inspect actual output pixels, including intermediate gradient colors.
+    e = GaugeElement.create("multi_text")
+    e.multi_text = definition
+    e.x,e.y,e.w,e.h = 0,0,1,1
+    e.font_size = 82
+    gauge = GaugeDefinition("Multi signal colors",1000,180,[e])
+    image = QImage(1000,180,QImage.Format.Format_RGBA8888)
+    image.fill(0)
+    painter = QPainter(image)
+    try:
+        draw_gauge(painter,gauge,mock)
+    finally:
+        painter.end()
+    pixels = bytes(image.constBits())
+    opaque = {tuple(pixels[i:i+3]) for i in range(0,len(pixels),4) if pixels[i+3] == 255}
+    assert (88,240,202) in opaque and (243,251,255) in opaque
+    assert any(r>100 and b>100 and g<20 for r,g,b in opaque), "Missing red-blue intermediate gradient pixels"
+    assert image.save(str(directory / "styled-text.png"))
+
+
+def check_multisignal_media(builder, ride, directory, app):
+    frame = ride.frame(15)
+    definition = MultiSignalText("{speed} | GEAR {gear} | {rpm}", [TextBinding.for_signal("speed"),
+                                                                   TextBinding.for_signal("gear"), TextBinding.for_signal("rpm")])
+    reading = definition.render(frame)
+    assert "km/h" in reading and "GEAR 4" in reading and "rpm" in reading
+    partial = Frame(ride, 0, gear=0)
+    assert definition.render(partial) == "— | GEAR N | —"
+    definition.inputs[1].value_format = CUSTOM_FORMAT
+    definition.inputs[1].custom_format = CustomValueFormat([ValueRule(lower=0, output="NEUTRAL")])
+    assert "NEUTRAL" in definition.render(partial)
+    assert MultiSignalText.from_dict(asdict(definition)) == definition
+    dialog = MultiSignalDialog(builder, definition, frame)
+    assert dialog.preview.text() == definition.render(frame)
+    dialog.add_input()
+    assert len(dialog.draft.inputs) == 4
+    old = dialog.binding().alias
+    dialog.alias.setText("extra")
+    dialog.rename_input()
+    assert "{extra}" in dialog.template.toPlainText() and "{"+old+"}" not in dialog.template.toPlainText()
+    dialog.remove_input()
+    assert len(dialog.draft.inputs) == 3 and "{extra}" not in dialog.template.toPlainText()
+    dialog.template.setPlainText("{speed}  |  GEAR {gear}  |  {rpm}")
+    dialog.inputs.setCurrentRow(0)
+    dialog.show()
+    app.processEvents()
+    assert dialog.grab().save(str(directory / "multi-signal-editor.png"))
+    dialog.reject()
+
+    # Convert the selected single value without losing its geometry or per-input rules.
+    original = builder.element()
+    before = (original.x, original.y, original.w, original.h, original.rotation, original.opacity)
+    combined = MultiSignalText("{speed} | {gear}", [TextBinding.from_element(original, "speed"), TextBinding.for_signal("gear")])
+    combined.inputs[0].style = TextStyle(TextPaint("Text gradient", "#58f0ca", "#6088ff"))
+    combined.inputs[1].style = TextStyle(TextPaint("Solid","#65f5a1"), [
+        TextStyleRule(ValueRule(predicates=[RulePredicate("time",">=",15.03)]),TextPaint("Solid","#ff576e"))])
+    conversion = MultiSignalDialog(builder, combined, frame)
+    with patch("gauge_builder.MultiSignalDialog", return_value=conversion), patch.object(conversion, "exec", return_value=QDialog.DialogCode.Accepted):
+        builder.multisignal_edit.click()
+    assert original.kind == "multi_text" and original.multi_text.inputs[0].custom_format is not None
+    assert (original.x, original.y, original.w, original.h, original.rotation, original.opacity) == before
+    assert "| 4" in original.multi_text.render(frame)
+
+    # Import genuine raster and vector assets. The two event gates exercise AND,
+    # OR, unavailable data, marker timing and a deterministic replay threshold.
+    svg_path = directory / "event-icon.svg"
+    svg_path.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80"><rect x="2" y="2" width="116" height="76" rx="12" fill="#ef5266"/><path fill="white" d="M60 10 L32 43 H55 L49 70 L88 31 H66 Z"/></svg>', encoding="utf-8")
+    png_path = directory / "event-icon.png"
+    raster = QImage(60, 40, QImage.Format.Format_RGBA8888)
+    raster.fill(QColor("#27c5ab"))
+    assert raster.save(str(png_path))
+    svg, png = import_image(svg_path), import_image(png_path)
+    svg_path.unlink()
+    png_path.unlink()
+    image = GaugeElement.create("image")
+    image.image_asset = svg
+    image.x, image.y, image.w, image.h = .72, .04, .20, .30
+    image.event_filter = EventFilter("All", [EventCondition("time", ">=", 15.03), EventCondition("gear", "==", 4)])
+    assert not image.event_filter.matches(frame) and image.event_filter.matches(ride.frame(15.05))
+    assert EventFilter("Any", [EventCondition("rpm", ">", 99999), EventCondition("gear", "==", 4)]).matches(frame)
+    assert EventFilter("All", [EventCondition("rpm", "missing")]).matches(partial)
+    assert not EventFilter("All", [EventCondition("rpm", ">=", 0)]).matches(partial)
+    assert not EventFilter("All", [EventCondition("rpm", "missing")]).matches(ride.frame(-1))
+    with patch.object(ride, "recorded_marker_times", [15]):
+        marker = EventFilter("All", [EventCondition("recorded_marker", "==", 1)])
+        assert marker.matches(ride.frame(15.5)) and not marker.matches(ride.frame(16.1))
+
+    event_dialog = EventFilterDialog(builder, image.event_filter, frame)
+    assert event_dialog.status.text() == "Hidden at this time"
+    event_dialog.mode.setCurrentIndex(event_dialog.mode.findData("Any"))
+    assert event_dialog.status.text() == "Visible at this time"
+    event_dialog.mode.setCurrentIndex(event_dialog.mode.findData("All"))
+    event_dialog.conditions.setCurrentRow(1)
+    event_dialog.show()
+    app.processEvents()
+    assert event_dialog.grab().save(str(directory / "image-event-editor.png"))
+    event_dialog.reject()
+
+    raster_layer = GaugeElement.create("image")
+    raster_layer.image_asset = png
+    raster_layer.x, raster_layer.y, raster_layer.w, raster_layer.h = .02, .04, .16, .26
+    raster_layer.image_fit = "Contain"
+    raster_layer.event_filter = EventFilter("All", [EventCondition("time", ">=", 15.03)])
+    isolated = GaugeDefinition("Event artwork", 640, 300, [image, raster_layer])
+
+    def render_at(t, preview_inactive=False):
+        pixels = QImage(640, 300, QImage.Format.Format_RGBA8888)
+        pixels.fill(0)
+        painter = QPainter(pixels)
+        try:
+            draw_gauge(painter, isolated, ride.frame(t), preview_inactive)
+        finally:
+            painter.end()
+        return pixels
+
+    hidden = render_at(15)
+    active = render_at(15.05)
+    assert not any(bytes(hidden.constBits()))
+    preview_active = render_at(15, True)
+    assert bytes(active.constBits()) == bytes(preview_active.constBits())
+    assert active.pixelColor(525, 50).alpha() == 255 and active.pixelColor(60, 50).alpha() == 255
+    saved = directory / "embedded-media.json"
+    save_gauge(saved, isolated)
+    assert load_gauge(saved) == isolated
+    assert active.save(str(directory / "event-artwork.png"))
+    builder.gauge.elements.extend([image, raster_layer])
+    builder.select(len(builder.gauge.elements)-2)
+    builder.refresh_layers()
+    builder.preview_inactive.setChecked(True)
+    app.processEvents()
+    assert builder.studio.grab().save(str(directory / "event-gauge-preview.png"))
+    builder.preview_inactive.setChecked(False)
+
+
+def check_track_layout(directory, ride):
+    # Check holds with forward and backward seeks, a long shift, stale data and
+    # loss of the previous gear. The stored raw gear remains available for rules.
+    shifts = Ride({"name": "Shift timing", "duration": 5, "details": "", "markers": [], "engine": [
+        [0, 4100, 3], [.2, 4200, 7], [.4, 4200, 7], [.6, 4200, 7], [.8, 4200, 7],
+        [1.0, 4200, 7], [1.2, 4200, 7], [1.4, 4200, 7], [1.5, 4000, 4],
+        [1.6, 4100, 7], [1.8, 3900, 5], [2.4, None, None], [2.5, 3500, 7],
+        [3.0, 3500, 6], [3.1, 3500, 7], [3.9, 3500, 7],
+    ]})
+    expected = [(1.8,5), (.4,3), (1.2,3), (1.21,None), (1.5,4), (1.7,4), (2.31,None),
+                (2.5,None), (3.15,6), (3.65,None), (3.95,None), (0,3), (4.8,None)]
+    for t, gear in expected:
+        assert shifts.frame(t).display_gear == gear, (t, gear, shifts.frame(t).display_gear)
+    assert signal_value(shifts.frame(.4), "gear") == 7
+    assert signal_value(shifts.frame(.4), "display_gear") == 3
+    legacy = create_race_module("gear")
+    legacy.bind("gear")
+    assert bound_value(legacy, shifts.frame(.4)) == 3
+    legacy.value_format = CUSTOM_FORMAT
+    assert bound_value(legacy, shifts.frame(.4)) == 7
+
+    def render_widget(widget, frame, width, height):
+        image = QImage(width, height, QImage.Format.Format_RGBA8888)
+        image.fill(0)
+        painter = QPainter(image)
+        try:
+            draw_widget(painter, widget, frame, QRectF(0,0,width,height))
+        finally:
+            painter.end()
+        return image
+
+    gear = Widget("gear",0,0,1,1)
+    before = render_widget(gear, shifts.frame(0), 190,190)
+    during = render_widget(gear, shifts.frame(.4), 190,190)
+    after_timeout = render_widget(gear, shifts.frame(1.21), 190,190)
+    assert bytes(before.constBits()) == bytes(during.constBits())
+    assert bytes(during.constBits()) != bytes(after_timeout.constBits())
+
+    widgets = preset("Track")
+    canvas = QRectF(0,0,1920,1080)
+    boxes = {widget.kind: widget_rect(widget, canvas) for widget in widgets}
+    assert set(boxes) == {"speed", "gear", "rpm_bar", "lean", "gg", "map", "symbols"}
+    for a, first in enumerate(boxes.values()):
+        assert .05*canvas.width()-1e-6 <= first.left() <= first.right() <= .95*canvas.width()+1e-6
+        assert .05*canvas.height()-1e-6 <= first.top() <= first.bottom() <= .95*canvas.height()+1e-6
+        for b, second in enumerate(boxes.values()):
+            if a != b:
+                assert not first.intersects(second)
+    assert abs(boxes["speed"].top()-boxes["gear"].top()) < 1e-6
+    assert abs(boxes["speed"].bottom()-boxes["gear"].bottom()) < 1e-6
+    assert abs(boxes["rpm_bar"].right()-boxes["gear"].right()) < 1e-6
+    assert abs(boxes["lean"].bottom()-boxes["gg"].bottom()) < 1e-6
+    assert abs(boxes["lean"].right()-boxes["map"].right()) < 1e-6
+    image = QImage(1440,810,QImage.Format.Format_RGBA8888)
+    image.fill(QColor("#172731"))
+    painter = QPainter(image)
+    try:
+        draw_layout(painter, widgets, ride, 15, QRectF(0,0,1440,810))
+    finally:
+        painter.end()
+    assert image.save(str(directory / "track-layout.png"))
+
+    symbols = Widget.create("symbols")
+    symbols.x, symbols.y, symbols.w, symbols.h = 0,0,1,1
+    inactive = Frame(ride, 0)
+    starter = Frame(ride, 0, vehicle={"starter": True})
+    lift = Frame(ride, 0, wheelie=True)
+    both = Frame(ride, 0, vehicle={"starter": True}, wheelie=True)
+    assert event_symbols(inactive) == [] and event_symbols(starter) == ["starter"]
+    assert event_symbols(lift) == ["wheelie"] and event_symbols(both) == ["starter", "wheelie"]
+    empty = render_widget(symbols, inactive, 248,88)
+    assert not any(bytes(empty.constBits()))
+    only_starter = render_widget(symbols, starter,248,88)
+    only_lift = render_widget(symbols, lift,248,88)
+    assert only_starter.pixelColor(10,18).alpha() == 255 and only_starter.pixelColor(140,18).alpha() == 0
+    assert only_lift.pixelColor(10,18).alpha() == 0 and only_lift.pixelColor(140,18).alpha() == 255
+    icon_image = render_widget(symbols, both,496,176)
+    assert icon_image.save(str(directory / "event-symbols.png"))
+    artwork = wheelie_artwork()
+    assert artwork.hasAlphaChannel() and artwork.width() >= 1100 and artwork.height() >= 989
+    assert artwork.pixelColor(0,0).alpha() == 0
+    # Pixels inside the right tile must include both the new dark silhouette
+    # and accent-colored transparent cutouts.
+    dark_pixels = sum(1 for x in range(276,470) for y in range(16,119)
+                      if max(icon_image.pixelColor(x,y).red(), icon_image.pixelColor(x,y).green(),
+                             icon_image.pixelColor(x,y).blue()) < 30 and icon_image.pixelColor(x,y).alpha() > 200)
+    assert dark_pixels > 1500
+    assert any(icon_image.pixelColor(x,y) == QColor("#000000") for x in range(50,130) for y in range(12,100))
+    assert signal_value(ride.frame(15), "satellites") == 12
+    assert signal_value(ride.frame(15), "altitude") == 410
+    map_widget = Widget("map",0,0,1,1)
+    gps = render_widget(map_widget, ride.frame(15),420,318)
+    unavailable = render_widget(map_widget, shifts.frame(0),420,318)
+    assert bytes(gps.constBits()) != bytes(unavailable.constBits())
+    assert gps.save(str(directory / "gps-card.png"))
 
 
 def check_alignment(studio, directory, app):
@@ -112,6 +597,7 @@ def run(directory, app):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     ride = Ride.sample()
+    check_track_layout(directory, ride)
     assert ride.frame(0).gear == 0
     assert ride.frame(15).gear == 4 and ride.frame(15).speed("Auto")[0] > 50
     assert ride.frame(18).vehicle["decel"] > 0
@@ -175,6 +661,11 @@ def run(directory, app):
     save_gauge(modular_file, target.gauge)
     assert load_gauge(modular_file) == target.gauge
     modular_layout = [deepcopy(target)]
+    race_speed = modular_layout[0].gauge.elements[roles["speed"]]
+    race_speed.value_format = CUSTOM_FORMAT
+    race_speed.custom_format = CustomValueFormat([ValueRule(output="S {value} G{gear}",
+        predicates=[RulePredicate("gear", ">=", 1)])])
+    assert value_readout(race_speed, 50, ride.frame(18)).startswith("S ")
     save_layout(layout_file, modular_layout, 0, "1080p")
     assert load_layout(layout_file)[0] == modular_layout
     builder.example()
@@ -199,6 +690,10 @@ def run(directory, app):
     builder.set_property("suffix", " mph")
     assert builder.element().signal == "front"
     assert abs(bound_value(builder.element(), ride.frame(15))-signal_value(ride.frame(15), "front")*.621371) < .001
+    check_value_formats(builder, ride, directory, app)
+    check_compound_rules(builder, ride, directory, app)
+    check_text_colors(builder, ride, directory, app)
+    check_multisignal_media(builder, ride, directory, app)
     custom_file = directory / "custom-gauge.json"
     save_gauge(custom_file, builder.gauge)
     assert load_gauge(custom_file) == builder.gauge
@@ -347,16 +842,20 @@ def run(directory, app):
         assert raw[begin:begin+frame_bytes] == bytes(expected.constBits()), f"PNG frame {index} did not preserve RGBA exactly"
     custom_output = directory / "custom-gauge.mov"
     export_video(ExportSettings(custom_output, None, True, 640, 360, 30, 0, .1, 15, "png", "cpu"), custom_layout, ride)
-    custom_raw = subprocess.check_output([ffmpeg, "-v", "error", "-i", str(custom_output), "-frames:v", "1",
+    custom_raw = subprocess.check_output([ffmpeg, "-v", "error", "-i", str(custom_output),
                                          "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"], creationflags=windows_flags())
     custom_image = QImage(640, 360, QImage.Format.Format_RGBA8888)
-    custom_image.fill(0)
-    painter = QPainter(custom_image)
-    try:
-        draw_layout(painter, custom_layout, ride, 15, QRectF(0, 0, 640, 360))
-    finally:
-        painter.end()
-    assert custom_raw == bytes(custom_image.constBits()) and max(custom_raw[3::4]) == 255
+    assert len(custom_raw) == 3*frame_bytes
+    for index in range(3):
+        custom_image.fill(0)
+        painter = QPainter(custom_image)
+        try:
+            draw_layout(painter, custom_layout, ride, 15+index/30, QRectF(0, 0, 640, 360))
+        finally:
+            painter.end()
+        assert custom_raw[index*frame_bytes:(index+1)*frame_bytes] == bytes(custom_image.constBits())
+    assert max(custom_raw[3::4]) == 255
+    assert custom_raw[:frame_bytes] != custom_raw[frame_bytes:2*frame_bytes]
     assert custom_image.save(str(directory / "custom-gauge.png"))
     png_metadata = subprocess.run([ffmpeg, "-hide_banner", "-i", str(transparent)], capture_output=True,
                                   text=True, creationflags=windows_flags()).stderr
@@ -417,7 +916,7 @@ def run(directory, app):
     check_alignment(studio, directory, app)
     studio.close()
     app.processEvents()
-    (directory / "result.json").write_text(json.dumps({"passed": True, "alignment_snapping": True, "widgets": len(WIDGETS), "race_hud_redline": True, "race_hud_modules": True, "race_quick_visibility": True, "custom_gauge": True, "custom_signals": len(SIGNALS), "raw_only": True,
+    (directory / "result.json").write_text(json.dumps({"passed": True, "conditional_text_colors": True, "compound_value_rules": True, "compact_track": True, "gear_hold": True, "event_symbols": True, "gps_card": True, "multi_signal_text": True, "event_images": True, "custom_value_format": True, "alignment_snapping": True, "widgets": len(WIDGETS), "race_hud_redline": True, "race_hud_modules": True, "race_quick_visibility": True, "custom_gauge": True, "custom_signals": len(SIGNALS), "raw_only": True,
         "video_preview": True, "transparent_alpha": True, "transparent_codec": "png", "rgba_exact": True,
         "composited_audio": True, "fps": 60,
         "cpu_hevc": True, "automatic_cpu_fallback": True,
