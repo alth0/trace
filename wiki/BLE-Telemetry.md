@@ -1,18 +1,18 @@
 # BLE telemetry
 
-The BLE sensor test advertises as **TurnScope-BLE**. The telemetry firmware advertises as **TurnScope-Core** and adds roll, pitch and calibration. TurnScope Connect also recognizes the legacy StreetScope-BLE, StreetScope-Core, MT07-BLE and MT07-LEAN advertising names. Both use a shared NimBLE GATT implementation with one concurrent connection. The characteristics are accessible to nearby unpaired clients. [GATT implementation](../components/ble_telemetry/ble_telemetry.c)
+The BLE sensor test advertises as **TRACE-BLE**. The telemetry firmware advertises as **TRACE-Core** and adds roll, pitch and calibration. Both use a shared NimBLE GATT implementation with one concurrent connection. The characteristics are accessible to nearby unpaired clients. [GATT implementation](../components/ble_telemetry/ble_telemetry.c)
 
 ## Connect to the BLE test
 
-1. Flash `turnscope_bletest` and attach the external antenna. Sampling starts at boot. Under **GNSS / GPS Receiver**, set the receiver's UART baud rate. Set the host UART and pins under **Board & Pinout Mapping**. At the default 10 Hz, NAV-PVT alone requires 10000 baud. Use a higher baud for other messages. [Menuconfig](Menuconfig.md) [Build and flash](Getting-Started.md#build-and-flash) · [Pinout](Hardware.md#firmware-pin-assignments)
-2. Connect to **TurnScope-BLE** in nRF Connect and subscribe to `783b0002` and `783b0003` for raw IMU and GPS position. Subscribe to `783b0005` as well for replay input. The first checksum-valid PVT packet can arrive before a position fix.
+1. Flash `trace_bletest` and attach the external antenna. Sampling starts at boot. Under **GNSS / GPS Receiver**, set the receiver's UART baud rate. Set the host UART and pins under **Board & Pinout Mapping**. At the default 10 Hz, NAV-PVT alone requires 10000 baud. Use a higher baud for other messages. [Menuconfig](Menuconfig.md) [Build and flash](Getting-Started.md#build-and-flash) · [Pinout](Hardware.md#firmware-pin-assignments)
+2. Connect to **TRACE-BLE** in nRF Connect and subscribe to `783b0002` and `783b0003` for raw IMU and GPS position. Subscribe to `783b0005` as well for replay input. The first checksum-valid PVT packet can arrive before a position fix.
 3. For file recording, disconnect nRF Connect and use **bletest → Connect** in the Android app. [Android recording](Android-and-Windows.md#record-from-the-board)
 
 ## GATT characteristics
 
 The board service is `4d740700-92b6-4ceb-91e2-9214783b0001`. Replace its final four hexadecimal digits with the value below for a characteristic UUID.
 
-| UUID ending | Value | TurnScope-BLE | TurnScope-Core | Payload size | Access and cadence |
+| UUID ending | Value | TRACE-BLE | TRACE-Core | Payload size | Access and cadence |
 | --- | --- | --- | --- | ---: | --- |
 | `0002` | Raw IMU | Yes | Yes | 16 | Read / notify, nominal 60 Hz |
 | `0003` | GPS position | Yes | Yes | 20 | Read / notify, up to 10 Hz |
@@ -47,7 +47,7 @@ All multi-byte fields are little-endian. The fixed-size telemetry packets below 
 
 ### Decoded MT-07 CAN telemetry
 
-The telemetry firmware receives standard Classic CAN frames in acknowledged receive mode by default. Bridge `TX_EN1` for physical acknowledgments. Select Listen-only in menuconfig for passive capture. The decoder updates the latest values from each matching frame in the receive ISR. The RPM/gear characteristic remains capped at 60 Hz and the extended snapshot at 20 Hz, regardless of received frame rate. The snapshot timestamp is the publication time. Each signal's validity bit clears when its source times out. [CAN decoder](../turnscope_core/main/vehicle_can_decode.c)
+The telemetry firmware receives standard Classic CAN frames in acknowledged receive mode by default. Bridge `TX_EN1` for physical acknowledgments. Select Listen-only in menuconfig for passive capture. The decoder updates the latest values from each matching frame in the receive ISR. The RPM/gear characteristic remains capped at 60 Hz and the extended snapshot at 20 Hz, regardless of received frame rate. The snapshot timestamp is the publication time. Each signal's validity bit clears when its source times out. [CAN decoder](../trace_core/main/vehicle_can_decode.c)
 
 | CAN ID | Signal | Decoding | Snapshot validity bit |
 | --- | --- | --- | --- |
@@ -67,12 +67,12 @@ The validity mask is little-endian uint16 at offset 4. Byte 6 holds ECU gear (bi
 
 Invalid GPS position packets zero the position, altitude and speed fields. Fix type, satellite count and GPS replay metadata remain available. Calibration states are 0 idle, 1 collecting, 2 applied and reinitializing, 3 complete and 4 rejected. Uninitialized lean output carries zero angles and aiding code 0. [Aiding codes](02-Sensor-Fusion-and-EKF.md#aiding-codes) · [Sensor serializers](../components/ble_telemetry/telemetry_payload.c) · [Mounting calibration](03-Hardware-Mounting-and-Calibration.md)
 
-For the seven characteristic payload types stored in binary ride recordings, see the [.mt07 binary format specification](MT07-Binary-Format.md).
+For the seven characteristic payload types stored in binary ride recordings, see the [.mlog binary format specification](MT07-Binary-Format.md).
 
 ### CAN notification
 
 In bletest, `CONFIG_MT07_BLE_CAN_CAPTURE` defaults to enabled. Subscribe to `783b0007` to enable listen-only TWAI capture on bus 0. Unsubscribing stops it. The default is 500 kbit/s. Select another bitrate or Normal mode under **CAN / TWAI Bus Interface**.
 
-A packet begins with the four-byte unsigned board drop count since subscription, followed by up to ten Classic CAN data frames. Each record is `<QIB8s`, with 64-bit device uptime in µs, ID with the extended-frame flag in bit 31, DLC and eight padded data bytes. The capture needs ATT MTU ≥28 to fit one frame including ATT overhead. Check the app's drop count on a busy bus. [CAN capture](../turnscope_bletest/main/can_capture.c) · [CAN jumper settings](Hardware.md#can-jumpers)
+A packet begins with the four-byte unsigned board drop count since subscription, followed by up to ten Classic CAN data frames. Each record is `<QIB8s`, with 64-bit device uptime in µs, ID with the extended-frame flag in bit 31, DLC and eight padded data bytes. The capture needs ATT MTU ≥28 to fit one frame including ATT overhead. Check the app's drop count on a busy bus. [CAN capture](../trace_bletest/main/can_capture.c) · [CAN jumper settings](Hardware.md#can-jumpers)
 
 [Home](Home.md) · [Android and Windows](Android-and-Windows.md)

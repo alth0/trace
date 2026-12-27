@@ -1,0 +1,25 @@
+# Doxygen configuration for the telemetry firmware.
+
+PROJECT_NAME           = "TRACE Core"
+PROJECT_BRIEF          = "GPS-aided lean estimation and BLE telemetry"
+OUTPUT_DIRECTORY       = doc
+
+INPUT                  = README.md lean_ekf.md main ../components/bmi270_imu ../components/gps_ubx ../components/ble_telemetry
+FILE_PATTERNS          = *.c *.h *.md
+RECURSIVE              = YES
+USE_MDFILE_AS_MAINPAGE = README.md
+FILTER_PATTERNS        = *.md="python ../trace_tools/maintenance/doxygen_math.py"
+OPTIMIZE_OUTPUT_FOR_C  = YES
+EXTRACT_STATIC         = YES
+FULL_PATH_NAMES        = NO
+SOURCE_BROWSER         = YES
+
+HTML_COLORSTYLE        = LIGHT
+HTML_EXTRA_STYLESHEET  = doxygen-theme/doxygen-awesome.css
+GENERATE_TREEVIEW      = YES
+USE_MATHJAX            = YES
+MATHJAX_VERSION        = MathJax_3
+GENERATE_LATEX         = NO
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_NO_PARAMDOC       = YES

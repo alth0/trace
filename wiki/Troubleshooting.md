@@ -24,11 +24,11 @@
 
 | Symptom | Check |
 | --- | --- |
-| Android cannot find the board | Check antenna and Bluetooth permissions. Select **TurnScope Core** for TurnScope-Core or **BLE test** for TurnScope-BLE, then tap **Connect**. Disconnect any other client. [Android setup](Android-and-Windows.md) |
+| Android cannot find the board | Check antenna and Bluetooth permissions. Select **TRACE Core** for TRACE-Core or **BLE test** for TRACE-BLE, then tap **Connect**. Disconnect any other client. [Android setup](Android-and-Windows.md) |
 | CAN recording is unavailable | Use **BLE test**, build with CAN capture enabled and negotiate an ATT MTU of at least 28. [CAN notification](BLE-Telemetry.md#can-notification) |
-| The Windows simulator fails to advertise | Enable Bluetooth and check peripheral role support. Run `TurnScopeLabBleSimulator.exe --self-test` to test packet generation without a radio. [Windows simulator](Android-and-Windows.md#test-with-the-windows-ble-simulator) |
+| The Windows simulator fails to advertise | Enable Bluetooth and check peripheral role support. Run `TRACELabBleSimulator.exe --self-test` to test packet generation without a radio. [Windows simulator](Android-and-Windows.md#test-with-the-windows-ble-simulator) |
 | Screen-off capture stops early | Check the connection, foreground service notification and battery exemption. [Screen-off capture](Android-and-Windows.md#screen-off-capture) |
 | Roll and pitch are blank in replay | Aiding code 0 means the filter is waiting to initialize. After sensor streaming starts, record at least one second while still to allow for the 500 ms quiet initialization window. A gap above 100 ms or excessive pitch can require initialization again. [Prediction](02-Sensor-Fusion-and-EKF.md#prediction) |
 | Lean sign or level offset looks wrong | Check the installed axes and yaw. Tare upright and level. Supply the same mounting angles to replay with `--mount`. [Calibration](03-Hardware-Mounting-and-Calibration.md) |
 | The app reports rejected calibration | Keep the bike still and inspect the serial log for motion, IMU sample gaps or NVS errors. If GPS previously reported motion, wait for a fresh accepted stationary fix. [Calibration checks](03-Hardware-Mounting-and-Calibration.md#perform-and-verify-mounting-tare) |
-| `--device-estimate` finds no lean records | Use a `.mt07` capture with an TurnScope-Core estimate stream, or recompute from raw IMU/GPS with the standard replay command. [Replay](Replay-and-Simulation.md#replay-an-android-recording) |
+| `--device-estimate` finds no lean records | Use a `.mlog` capture with an TRACE-Core estimate stream, or recompute from raw IMU/GPS with the standard replay command. [Replay](Replay-and-Simulation.md#replay-an-android-recording) |

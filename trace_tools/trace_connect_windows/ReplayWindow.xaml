@@ -1,0 +1,56 @@
+<Window x:Class="Mt07.ReplayWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Mt07"
+        Title="TRACE Connect - Replay" Style="{StaticResource DarkWindow}" Width="1080" Height="900" MinWidth="780" MinHeight="620" WindowStartupLocation="CenterOwner">
+  <DockPanel Margin="24">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+      <TextBlock Text="Recording replay" FontSize="26" FontWeight="SemiBold"/>
+      <TextBlock x:Name="FileLabel" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/>
+    </StackPanel>
+    <Border DockPanel.Dock="Bottom" Style="{StaticResource CardStyle}" Margin="0,12,0,0">
+      <StackPanel>
+        <DockPanel>
+          <TextBlock x:Name="PlaybackTime" FontSize="17" VerticalAlignment="Center"/>
+          <TextBlock x:Name="MarkerLabel" Foreground="{StaticResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+        </DockPanel>
+        <Grid Height="42" Margin="0,8,0,8">
+          <Canvas x:Name="MarkerTrack" Height="12" VerticalAlignment="Top" SizeChanged="MarkerTrack_SizeChanged"/>
+          <Slider x:Name="Timeline" Minimum="0" Maximum="1" VerticalAlignment="Bottom" IsMoveToPointEnabled="True" ValueChanged="Timeline_Changed"/>
+        </Grid>
+        <WrapPanel>
+          <Button x:Name="PlayButton" Content="Play" Click="Play_Click" Background="#176A77"/>
+          <Button Content="−5 sec" Click="Back_Click"/>
+          <Button Content="+5 sec" Click="Forward_Click"/>
+          <Button Content="Previous marker" Click="PreviousMarker_Click"/>
+          <Button Content="Next marker" Click="NextMarker_Click"/>
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+        <local:StreetDashboard x:Name="StreetDash" MaxWidth="1010" Margin="0,0,0,14" />
+    <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+      <StackPanel Grid.Column="0" Margin="0,0,12,0">
+        <Border Style="{StaticResource CardStyle}">
+          <local:RideGauges x:Name="Gauges" Height="430"/>
+        </Border>
+        <Border x:Name="VehicleCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
+          <StackPanel><TextBlock Text="Motorcycle CAN" Style="{StaticResource SectionTitle}"/><local:VehicleGauges x:Name="VehicleGauges" Height="354"/></StackPanel>
+        </Border>
+      </StackPanel>
+      <Border Grid.Column="1" Style="{StaticResource CardStyle}" Margin="0" VerticalAlignment="Top">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="Ride route" Style="{StaticResource SectionTitle}"/>
+          <WrapPanel DockPanel.Dock="Top">
+            <Button Content="−" Click="ZoomOut_Click"/><Button Content="+" Click="ZoomIn_Click"/><Button Content="Follow" Click="Follow_Click"/>
+            <CheckBox x:Name="MapOnline" Content="Load OpenStreetMap" Checked="MapOnline_Changed" Unchecked="MapOnline_Changed"/>
+          </WrapPanel>
+          <TextBlock DockPanel.Dock="Bottom" x:Name="PositionText" Foreground="{StaticResource Muted}" Margin="0,8,0,0"/>
+          <local:RideMap x:Name="Map" Height="480"/>
+        </DockPanel>
+      </Border>
+    </Grid>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

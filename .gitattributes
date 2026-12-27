@@ -1,4 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 
-turnscope_hardware/** linguist-detectable=false
+trace_hardware/** linguist-detectable=false

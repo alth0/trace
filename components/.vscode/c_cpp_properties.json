@@ -3,11 +3,11 @@
         {
             "name": "ESP-IDF Shared Components",
             "compileCommands": [
-                "${workspaceFolder}/../turnscope_bletest/build/compile_commands.json",
-                "${workspaceFolder}/../turnscope_core/build/compile_commands.json",
-                "${workspaceFolder}/../turnscope_hwtest/build/compile_commands.json",
-                "${workspaceFolder}/../turnscope_gvret/build/compile_commands.json",
-                "${workspaceFolder}/../turnscope_tools/turnscope_lab_hil/build/compile_commands.json"
+                "${workspaceFolder}/../trace_bletest/build/compile_commands.json",
+                "${workspaceFolder}/../trace_core/build/compile_commands.json",
+                "${workspaceFolder}/../trace_hwtest/build/compile_commands.json",
+                "${workspaceFolder}/../trace_gvret/build/compile_commands.json",
+                "${workspaceFolder}/../trace_tools/trace_lab_hil/build/compile_commands.json"
             ]
         }
     ],

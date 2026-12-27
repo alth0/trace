@@ -1,10 +1,14 @@
-# TurnScope
+# TRACE
 
-TurnScope is an ESP32-S3 motorcycle telemetry system initially developed for the 2025 Yamaha MT-07 with a Bosch BMI270 IMU and a FOXEER M10Q-250 receiver based on u-blox M10. The telemetry firmware estimates roll and pitch with a four-state EKF and streams the estimate and raw sensor data to Android and Windows companion apps over BLE.
+TRACE (Telemetry Recording, Attitude & CAN Evaluation) is an ESP32-S3 motorcycle telemetry engineering project built around the electrical and CAN architecture of the 2025 Yamaha MT-07 with a Bosch BMI270 IMU and a FOXEER M10Q-250 receiver based on u-blox M10. The telemetry firmware estimates roll and pitch with a four-state EKF and streams the estimate and raw sensor data to Android and Windows companion apps over BLE.
+
+## Vehicle-specific design scope
+
+The PCB power and connector interface, eight decoded CAN identifiers and signal scaling, wheel-speed-derived deceleration, and mounting calibration are designed for the 2025 Yamaha MT-07. Adapting TRACE to another motorcycle requires verification of its wiring, CAN message layouts and timing, sensor mounting, and estimator behavior. This is a development platform requiring vehicle-specific integration and validation.
 
 ## Hardware and wiring
 
-The PCB uses an ESP32-S3-WROOM-1U with an external antenna connector. The five ESP-IDF projects are configured for 16 MB flash and no PSRAM. The board powers the IMU from a dedicated 3.3 V rail and uses an SN65HVD230 for Classic CAN. [KiCad schematic](turnscope_hardware/turnscope-core.kicad_sch) · [PCB layout](turnscope_hardware/turnscope-core.kicad_pcb)
+The PCB uses an ESP32-S3-WROOM-1U with an external antenna connector. The five ESP-IDF projects are configured for 16 MB flash and no PSRAM. The board powers the IMU from a dedicated 3.3 V rail and uses an SN65HVD230 for Classic CAN. [KiCad schematic](trace_hardware/trace-core.kicad_sch) · [PCB layout](trace_hardware/trace-core.kicad_pcb)
 
 The table lists the stock wiring. GPIO numbers and UART directions are relative to the ESP32-S3. Connector numbers refer to the PCB connectors.
 
@@ -24,19 +28,19 @@ The telemetry firmware probes 230400 baud first and moves receivers found at a f
 Install ESP-IDF 6.1.1 with the ESP32-S3 tools and open an ESP-IDF terminal. For a first bench check, use USB-C power and leave the vehicle harness disconnected. From the repository root, substitute the board's serial port for `COM5`.
 
 ```sh
-cd turnscope_hwtest
+cd trace_hwtest
 idf.py set-target esp32s3
 idf.py build
 idf.py -p COM5 flash monitor
 ```
 
-Press FUNC to start the IMU stream. Release and press it again to switch to the UBX GPS check. For live lean and pitch, repeat the build and flash steps in `turnscope_core`, attach the external antenna, and select **TurnScope Core** in the Android app. Set the GPS pin order and mounting yaw under `idf.py menuconfig` before building if your setup differs from the defaults. [Build and flash](wiki/Getting-Started.md) · [Mount and calibrate](wiki/03-Hardware-Mounting-and-Calibration.md)
+Press FUNC to start the IMU stream. Release and press it again to switch to the UBX GPS check. For live lean and pitch, repeat the build and flash steps in `trace_core`, attach the external antenna, and select **TRACE Core** in the Android app. Set the GPS pin order and mounting yaw under `idf.py menuconfig` before building if your setup differs from the defaults. [Build and flash](wiki/Getting-Started.md) · [Mount and calibrate](wiki/03-Hardware-Mounting-and-Calibration.md)
 
 Run these commands from the repository root in a Python environment with a GCC-compatible C17 compiler, CMake and Ninja on PATH. The script builds the production EKF for the host and runs the nominal and stress scenarios.
 
 ```sh
 python -m pip install matplotlib
-python turnscope_tools/sim_tools/simulate_lean_ekf/simulate_lean_ekf.py
+python trace_tools/sim_tools/simulate_lean_ekf/simulate_lean_ekf.py
 ```
 
 Open `simulation-results/lean_ekf.png` and `lean_ekf_stress.png` in the same directory. Use `--cc` to select a native compiler by path. [Simulation and validation](wiki/04-Simulation-and-Validation.md)
@@ -45,34 +49,34 @@ Open `simulation-results/lean_ekf.png` and `lean_ekf_stress.png` in the same dir
 
 | Project | Use |
 | --- | --- |
-| [TurnScope Core](turnscope_core/) | Live EKF attitude, mounting tare and BLE telemetry |
-| [Hardware test](turnscope_hwtest/) | BMI270 SPI and TWAI boot checks, IMU CSV and UBX GPS bring-up |
-| [BLE sensor test](turnscope_bletest/) | Raw IMU and GPS streams for replay, with optional listen-only CAN recording |
-| [GVRET bridge](turnscope_gvret/) | Classic CAN capture in SavvyCAN over native USB or Wi-Fi TCP |
-| [TurnScope Lab (CAN HiL)](turnscope_tools/turnscope_lab_hil/) | Second ESP32-S3 board generates the nine MT-07 CAN IDs on an isolated bench, controlled by a Windows USB serial companion |
-| [TurnScope Connect for Android](turnscope_tools/turnscope_connect_android/) | Live gauges and GPS trail, mounting calibration, `.mt07` recording and timeline replay |
-| [TurnScope Connect for Windows](turnscope_tools/turnscope_connect_windows/) | Native BLE central, live cockpit, calibration, compatible recordings and timeline replay |
-| [Windows BLE simulator](turnscope_tools/sim_tools/ble_simulator/) | Synthetic BLE sensor notifications for app development |
-| [TurnScope Lab, Replay and Studio](turnscope_tools/sim_tools/) | Live EKF cockpit, synthetic scenarios, and recording replay |
-| [KiCad design](turnscope_hardware/) | Schematics, PCB layout, component libraries and parts lists |
+| [TRACE Core](trace_core/) | Live EKF attitude, mounting tare and BLE telemetry |
+| [Hardware test](trace_hwtest/) | BMI270 SPI and TWAI boot checks, IMU CSV and UBX GPS bring-up |
+| [BLE sensor test](trace_bletest/) | Raw IMU and GPS streams for replay, with optional listen-only CAN recording |
+| [GVRET bridge](trace_gvret/) | Classic CAN capture in SavvyCAN over native USB or Wi-Fi TCP |
+| [TRACE Lab (CAN HiL)](trace_tools/trace_lab_hil/) | Second ESP32-S3 board generates the nine MT-07 CAN IDs on an isolated bench, controlled by a Windows USB serial companion |
+| [TRACE Connect for Android](trace_tools/trace_connect_android/) | Live gauges and GPS trail, mounting calibration, `.mlog` recording and timeline replay |
+| [TRACE Connect for Windows](trace_tools/trace_connect_windows/) | Native BLE central, live cockpit, calibration, compatible recordings and timeline replay |
+| [Windows BLE simulator](trace_tools/sim_tools/ble_simulator/) | Synthetic BLE sensor notifications for app development |
+| [TRACE Lab, Replay and Studio](trace_tools/sim_tools/) | Live EKF cockpit, synthetic scenarios, and recording replay |
+| [KiCad design](trace_hardware/) | Schematics, PCB layout, component libraries and parts lists |
 
-Open the multi-root workspace to browse the projects together. All standalone applications, simulation, replay and diagnostic tools are collected in [`turnscope_tools`](turnscope_tools/). [VS Code workspace](turnscope.code-workspace)
+Open the multi-root workspace to browse the projects together. All standalone applications, simulation, replay and diagnostic tools are collected in [`trace_tools`](trace_tools/). [VS Code workspace](trace.code-workspace)
 
-## Compatibility
+## Recording and device interfaces
 
-TurnScope preserves existing .mt07 recordings, the MT07LOG binary signature, BLE UUIDs, Android application ID, NVS keys and CONFIG_MT07_* symbols. Connect discovers TurnScope-Core and TurnScope-BLE as well as legacy StreetScope-Core, StreetScope-BLE, MT07-LEAN and MT07-BLE devices. The repository URL is unchanged.
+MotoLog uses the `.mlog` extension and the `MT07LOG` version 1 binary signature. TRACE Connect discovers `TRACE-Core` and `TRACE-BLE`. The BLE UUIDs, Android application ID, NVS calibration keys and `CONFIG_MT07_*` symbols remain stable.
 
 ## Shared firmware components
 
 The five ESP-IDF projects resolve shared modules under [`components/`](components/).
-Each app's `main/` declares its dependencies by component name. Configure board and application settings through the [shared TurnScope menu](wiki/Menuconfig.md).
+Each app's `main/` declares its dependencies by component name. Configure board and application settings through the [shared TRACE menu](wiki/Menuconfig.md).
 
 | Component | Used by |
 | --- | --- |
 | [`bmi270_imu`](components/bmi270_imu/) and [`gps_ubx`](components/gps_ubx/) | Telemetry firmware, bletest, hwtest |
 | [`ble_telemetry`](components/ble_telemetry/) | Telemetry firmware, bletest |
 | [`can_twai`](components/can_twai/) | Telemetry firmware, hwtest, GVRET, bletest CAN capture, and CAN HiL simulator |
-| [`turnscope_config`](components/turnscope_config/) | Shared menu for all five ESP-IDF projects and FUNC/STAT setup |
+| [`trace_config`](components/trace_config/) | Shared menu for all five ESP-IDF projects and FUNC/STAT setup |
 
 ## Wiki
 
@@ -89,7 +93,7 @@ Start with the four engineering guides. These links open the versioned Wiki sour
 | Wire or bring up the board | [Hardware reference](wiki/Hardware.md) · [Hardware test](wiki/Hardware-Test.md) |
 | Capture CAN | [GVRET bridge](wiki/GVRET-Bridge.md) · [GVRET protocol](wiki/GVRET-Protocol.md) |
 | Stream or record | [BLE packet reference](wiki/BLE-Telemetry.md) · [Android and Windows](wiki/Android-and-Windows.md) |
-| Reprocess recordings | [Replay and simulation](wiki/Replay-and-Simulation.md) · [.mt07 binary format specification](wiki/MT07-Binary-Format.md) |
+| Reprocess recordings | [Replay and simulation](wiki/Replay-and-Simulation.md) · [.mlog binary format specification](wiki/MT07-Binary-Format.md) |
 | Maintain or diagnose | [Troubleshooting](wiki/Troubleshooting.md) · [Documentation and Doxygen](wiki/Documentation.md) |
 
 Previous entry points remain available for existing links. [Architecture](wiki/Architecture.md) · [Telemetry firmware guide](wiki/Telemetry-Firmware.md)

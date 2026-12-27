@@ -1,26 +1,26 @@
 # Hardware test
 
-Flash `turnscope_hwtest` for initial bench bring-up. Connect via USB-C and watch the ESP-IDF serial monitor. [Build and flash](Getting-Started.md#build-and-flash) · [Hardware reference](Hardware.md)
+Flash `trace_hwtest` for initial bench bring-up. Connect via USB-C and watch the ESP-IDF serial monitor. [Build and flash](Getting-Started.md#build-and-flash) · [Hardware reference](Hardware.md)
 
 ## Boot checks and FUNC
 
 1. STAT flashes during the one-second startup wait.
 2. The firmware reads BMI270 chip ID `0x24` over SPI and submits a Classic CAN frame with ID `0x123` to the TWAI controller in self-test mode at 500 kbit/s. This checks local driver startup and frame submission. Verify actual bus wiring and reception independently.
 3. STAT toggles every 500 ms while waiting for FUNC if both checks succeeded. A failed check changes the interval to 100 ms. Read the log for the failing component.
-4. Press FUNC to start the IMU stream with STAT on. Keep the board still for the blocking BMI270 retrim at stream startup. Release and press FUNC again to select the GPS test. Each later press toggles the test. [Main state loop](../turnscope_hwtest/main/main.c) · [CRT procedure](03-Hardware-Mounting-and-Calibration.md#bmi270-component-re-trimming)
+4. Press FUNC to start the IMU stream with STAT on. Keep the board still for the blocking BMI270 retrim at stream startup. Release and press FUNC again to select the GPS test. Each later press toggles the test. [Main state loop](../trace_hwtest/main/main.c) · [CRT procedure](03-Hardware-Mounting-and-Calibration.md#bmi270-component-re-trimming)
 
 ## Live IMU plot
 
 The BMI270 is configured for 100 Hz with ranges of ±8 g and ±1000 °/s. The driver prints a row when both sensors report fresh data. CSV columns are `t_ms,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps`.
 
-Close the serial monitor and run this from `turnscope_hwtest`. Use the board's native serial port in place of `COM5`.
+Close the serial monitor and run this from `trace_hwtest`. Use the board's native serial port in place of `COM5`.
 
 ```sh
 python -m pip install pyserial matplotlib
-python tools/plot_bmi270.py --port COM5
+python ../trace_tools/diagnostics/plot_bmi270.py --port COM5
 ```
 
-[IMU driver](../components/bmi270_imu/bmi270_imu.c) · [Serial plotter](../turnscope_tools/diagnostics/plot_bmi270.py)
+[IMU driver](../components/bmi270_imu/bmi270_imu.c) · [Serial plotter](../trace_tools/diagnostics/plot_bmi270.py)
 
 ## GPS test
 

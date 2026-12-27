@@ -1,7 +1,0 @@
-config MT07_PROJECT_KIND
-    string
-    default "firmware"
-    help
-        Application role used to select the relevant shared TurnScope menus.
-
-rsource "../../components/turnscope_config/Kconfig.turnscope"

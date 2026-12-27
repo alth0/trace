@@ -1,0 +1,52 @@
+{
+	"folders": [
+		{
+			"name": "trace_hwtest",
+			"path": "trace_hwtest"
+		},
+		{
+			"name": "components",
+			"path": "components"
+		},
+		{
+			"name": "trace_gvret",
+			"path": "trace_gvret"
+		},
+		{
+			"name": "trace_bletest",
+			"path": "trace_bletest"
+		},
+		{
+			"name": "trace_core",
+			"path": "trace_core"
+		},
+		{
+			"name": "trace_tools",
+			"path": "trace_tools"
+		},
+		{
+			"name": "trace_lab_hil",
+			"path": "trace_tools/trace_lab_hil"
+		},
+		{
+			"name": "trace_hardware",
+			"path": "trace_hardware"
+		}
+	],
+	"settings": {
+		"cmake.configureOnOpen": false,
+		"cmake.configureOnEdit": false,
+		"cmake.exclude": [
+			"${workspaceFolder:components}",
+			"${workspaceFolder:trace_tools}",
+			"${workspaceFolder:trace_hardware}"
+		],
+		"clangd.path": "C:\\Espressif\\tools\\esp-clangd\\esp-21.1.3_20260408\\esp-clangd\\bin\\clangd.exe",
+		"clangd.arguments": [
+			"--background-index",
+			"--query-driver=**"
+		],
+		"C_Cpp.intelliSenseEngine": "default",
+		"idf.currentSetup": "C:\\esp\\v6.1.1\\esp-idf"
+	}
+}

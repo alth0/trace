@@ -1,0 +1,7 @@
+config MT07_PROJECT_KIND
+    string
+    default "hwtest"
+    help
+        Application role used to select the relevant shared TRACE menus.
+
+rsource "../../components/trace_config/Kconfig.trace"
