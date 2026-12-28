@@ -38,6 +38,14 @@ config MT07_PIN_IMU_CS
         usable ESP32-S3 GPIO within 0 to 48 and avoid flash, USB and
         reserved pads.
 
+config MT07_PIN_IMU_INT1
+    int "BMI270 INT1 GPIO"
+    depends on MT07_PROJECT_SENSORS
+    range -1 48
+    default 9
+    help
+        Active-high data-ready input. Set to -1 to poll over SPI.
+
 choice MT07_BOARD_IMU_SPI
     prompt "BMI270 SPI host"
     default MT07_BOARD_IMU_SPI_2

@@ -51,7 +51,7 @@ public sealed class VehicleGauges : FrameworkElement
     }
     private void DecelMeter(DrawingContext dc, double x)
     {
-        Text(dc, "DECEL", x, 0, 11, Muted, alignment: TextAlignment.Center);
+        Text(dc, vehicle?.VirtualBrake == true ? "BRAKE" : "DECEL", x, 0, 11, Muted, alignment: TextAlignment.Center);
         for (int i = 0; i < 12; i++)
             dc.DrawRoundedRectangle(decel >= i + 0.5 ? Cyan : Track, null,
                 new Rect(x - 24, 64 - 4 * i, 12, 3), 1, 1);

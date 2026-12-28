@@ -5,6 +5,7 @@
 
 #include "ble_telemetry.h"
 #include "telemetry_payload.h"
+#include "virtual_brake.h"
 
 #include "esp_log.h"
 #include "esp_bt.h"
@@ -62,6 +63,12 @@ static const ble_uuid128_t vehicle_uuid = TELEMETRY_UUID(0x0C);
 static QueueHandle_t lean_queue;
 /** ISR writes replace the pending engine reading. The BLE host consumes the newest one. */
 static QueueHandle_t vehicle_queue;
+typedef struct {
+    uint32_t timestamp_ms;
+    float forward_m_s2;
+    bool valid;
+} brake_input_t;
+static QueueHandle_t brake_input_queue;
 static esp_timer_handle_t engine_publish_timer;
 static struct ble_npl_event engine_publish_event;
 static QueueHandle_t calibration_status_queue;
@@ -325,7 +332,16 @@ static void publish_engine(struct ble_npl_event *event) {
     static unsigned vehicle_tick;
     xQueueReceive(vehicle_queue, &vehicle, 0);
     const uint32_t now_ms = (uint32_t)(esp_timer_get_time() / 1000);
-    const uint16_t valid = vehicle_fresh_mask(&vehicle, now_ms);
+    uint16_t valid = vehicle_fresh_mask(&vehicle, now_ms);
+    static brake_input_t brake_input;
+    static virtual_brake_t brake;
+    xQueueReceive(brake_input_queue, &brake_input, 0);
+    const bool brake_valid = brake_input.valid && isfinite(brake_input.forward_m_s2) &&
+        now_ms - brake_input.timestamp_ms <= VIRTUAL_BRAKE_INPUT_TIMEOUT_MS &&
+        (valid & VEH_VALID(VEH_APS)) != 0;
+    const bool brake_active = virtual_brake_update(&brake, now_ms, brake_valid,
+        brake_input.forward_m_s2, vehicle.aps * (100.0f / 31672.0f));
+    if (brake_valid) valid |= VEH_VIRTUAL_BRAKE_VALID;
     const bool engine_valid = (valid & VEH_VALID(VEH_ENGINE)) != 0;
     const uint32_t engine_timestamp = vehicle.timestamp_ms[VEH_ENGINE];
     if (!engine_value.available || engine_valid != engine_was_valid ||
@@ -351,7 +367,7 @@ static void publish_engine(struct ble_npl_event *event) {
     bytes[6] = vehicle.ecu_gear | (vehicle.tcs << 3);
     bytes[7] = vehicle.pwr | (vehicle.pwr_dash << 2) |
         (vehicle.starter ? 0x10 : 0) | (vehicle.first_start ? 0x20 : 0) |
-        (vehicle.neutral ? 0x80 : 0);
+        (brake_active ? 0x40 : 0) | (vehicle.neutral ? 0x80 : 0);
     bytes[8] = vehicle.rear_pulses;
     bytes[9] = vehicle.water_temp;
     bytes[10] = vehicle.air_temp;
@@ -618,6 +634,15 @@ bool ble_telemetry_submit_vehicle_from_isr(const vehicle_can_sample_t *sample) {
     return woken == pdTRUE;
 }
 
+void ble_telemetry_submit_brake_input(float forward_m_s2, bool valid) {
+    const brake_input_t input = {
+        .timestamp_ms = (uint32_t)(esp_timer_get_time() / 1000),
+        .forward_m_s2 = forward_m_s2,
+        .valid = valid,
+    };
+    xQueueOverwrite(brake_input_queue, &input);
+}
+
 bool ble_telemetry_take_calibration_request(void) {
     uint8_t command;
     return xQueueReceive(calibration_requests, &command, 0) == pdTRUE;
@@ -674,6 +699,7 @@ esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
 #ifdef CONFIG_MT07_PROJECT_ATTITUDE
     lean_queue = xQueueCreate(1, sizeof(ble_lean_sample_t));
     vehicle_queue = xQueueCreate(1, sizeof(vehicle_can_sample_t));
+    brake_input_queue = xQueueCreate(1, sizeof(brake_input_t));
     calibration_status_queue = xQueueCreate(1, sizeof(ble_calibration_status_t));
     calibration_requests = xQueueCreate(1, sizeof(uint8_t));
     gyro_calibration_status_queue = xQueueCreate(1, sizeof(ble_gyro_calibration_status_t));
@@ -681,7 +707,7 @@ esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
     foc_status_queue = xQueueCreate(1, sizeof(ble_foc_status_t));
     foc_requests = xQueueCreate(1, sizeof(uint8_t));
     battery_queue = xQueueCreate(1, sizeof(ble_battery_sample_t));
-    if (!lean_queue || !vehicle_queue || !calibration_status_queue || !calibration_requests ||
+    if (!lean_queue || !vehicle_queue || !brake_input_queue || !calibration_status_queue || !calibration_requests ||
         !gyro_calibration_status_queue || !gyro_calibration_requests || !foc_status_queue || !foc_requests || !battery_queue) {
         return ESP_ERR_NO_MEM;
     }

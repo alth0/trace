@@ -281,14 +281,14 @@ The unaligned 16-bit integers at offsets 11, 13, 15 and 17 must be decoded from 
 | `flags` | 2–3 | Dash PWR | `((flags >> 2) & 3) + 1` |
 | `flags` | 4 | Starter | `(flags & 0x10) != 0` |
 | `flags` | 5 | First start | `(flags & 0x20) != 0` |
-| `flags` | 6 | Legacy brake (reserved) | `(flags & 0x40) != 0` in historical files; zero in current firmware |
+| `flags` | 6 | Virtual brake | `(flags & 0x40) != 0` when validity bit 11 is set; historical bit 2 is ignored |
 | `flags` | 7 | Neutral switch | `(flags & 0x80) != 0` |
 
 ECU gear is a three-bit ECU indication (0 neutral, 1–6 gear, 7 representable). Actual rider-facing gear comes from `0x08`. The recorded representation supports TCS 0–15 and both PWR values 1–4. The MT-07 Street HiL simulator restricts its controls to the supplied motorcycle's operating values of TCS 0/1/2 and PWR 1/2. Keep the bit widths and decoding above so historical or unexpected CAN values can still be read faithfully.
 
 #### Per-source validity
 
-Test `valid_mask & (1 << bit)` before exposing the associated value. A cleared bit means unavailable, even if the corresponding raw bytes contain nonzero values from an earlier CAN frame. Historical recordings can have all eleven validity bits set (`0x07FF`). Current firmware reserves bit 2 and has a maximum valid mask of `0x07FB`. Bits 11–15 are reserved and currently zero.
+Test `valid_mask & (1 << bit)` before exposing the associated value. A cleared bit means unavailable, even if the corresponding raw bytes contain nonzero values from an earlier CAN frame. Historical recordings can have all eleven validity bits set (`0x07FF`). Current firmware reserves bit 2 and uses bit 11 for the inferred brake signal; the maximum current validity mask is `0x0FFB`. Bits 12–15 are reserved and currently zero.
 
 | Bit | Mask | CAN source | Fields gated by this bit | Firmware timeout |
 | ---: | --- | --- | --- | ---: |
@@ -303,6 +303,7 @@ Test `valid_mask & (1 << bit)` before exposing the associated value. A cleared b
 | 8 | `0x0100` | `0x759` | Commanded throttle valve | 500 ms |
 | 9 | `0x0200` | `0x765` | Front wheel speed | 500 ms |
 | 10 | `0x0400` | `0x76E` | Dash PWR | 2000 ms |
+| 11 | `0x0800` | IMU grade compensation + APS | Virtual brake | IMU age <= 250 ms, APS <= 500 ms |
 
 Each bit is set only when its source has been observed and its age is strictly less than its timeout. The snapshot contains the latest values from several independent CAN frames, which may have different acquisition times. Only the snapshot publication timestamp is stored. The publisher runs at 20 Hz and can stop sending repeated all-invalid snapshots after publishing the transition to zero validity. Handle gaps and invalidate stale displayed snapshots; the original mobile and Windows replay views use a 1000 ms per-track staleness threshold for `0x08` and `0x0C`.
 
@@ -518,7 +519,7 @@ Expected decoded values:
 | `0x04` | 1000 ms, marked, roll +32°, pitch −2.5°, GPS aided (3) |
 | `0x05` | 1000 ms, marked, GPS epoch 123456 ms, north 15 m/s, east 20 m/s, speed accuracy 0.12 m/s, valid |
 | `0x08` | 1000 ms, marked, 6000 RPM, gear 3, valid |
-| `0x0C` | 1000 ms, marked, mask `0x07FF`, ECU gear 3, TCS 2, PWR 2, dash PWR 1, starter off, first start on, brake on, neutral off, 20 rear pulses, coolant 90°C, air 25°C, rear speed 87.5 km/h, front speed 87 km/h, APS 50%, TPS raw 1155, commanded TPS raw 72 |
+| `0x0C` | 1000 ms, marked, mask `0x07FF`, ECU gear 3, TCS 2, PWR 2, dash PWR 1, starter off, first start on, historical brake flag on (virtual brake unavailable), neutral off, 20 rear pulses, coolant 90°C, air 25°C, rear speed 87.5 km/h, front speed 87 km/h, APS 50%, TPS raw 1155, commanded TPS raw 72 |
 
 Create an actual fixture by writing `bytes.fromhex(...)` with the hexadecimal block above to a binary `.mlog` file. A correct reader returns seven records in the stated order, with exactly six marked packets. Re-encoding the returned raw fields with `write_mt07` reproduces the original 119 bytes. The presentation timeline starts at 0 ms for all six timed samples; the calibration metadata does not create a 100 ms lead-in.
 

@@ -60,7 +60,9 @@ internal static class SelfTest
                 BinaryPrimitives.WriteUInt16LittleEndian(p.AsSpan(17), 1155);
                 p[19] = 72;
             });
-            Check(vehicle.Value is Vehicle { EcuGear: 3, Tcs: 4, Pwr: 2, PwrDash: 3, Brake: true, Water: 90, Air: 25, RearKmh: 87.5, Aps: 50 }, "Vehicle CAN decoding");
+            Check(vehicle.Value is Vehicle { EcuGear: 3, Tcs: 4, Pwr: 2, PwrDash: 3, VirtualBrake: null, Water: 90, Air: 25, RearKmh: 87.5, Aps: 50 }, "Vehicle CAN decoding");
+            var inferred = (Vehicle)vehicle.Value;
+            Check((inferred with { Mask = (ushort)(inferred.Mask | 0x0800) }).VirtualBrake == true, "Virtual brake validity");
             var can = new byte[25];
             BinaryPrimitives.WriteUInt64LittleEndian(can.AsSpan(4), 123456);
             BinaryPrimitives.WriteUInt32LittleEndian(can.AsSpan(12), 0x27C);

@@ -181,6 +181,8 @@ internal static class SelfTest
         var vehicle = (Vehicle)Protocol.Decode(12, vehicleBytes)!.Value;
         long now = Stopwatch.GetTimestamp();
         var observation = new Observation(engine, now, vehicle, now);
+        var withBrake = observation with { Vehicle = vehicle with { Mask = (ushort)(vehicle.Mask | 0x0800) } };
+        Check(TelemetryComparison.Compare(expected, withBrake, now).All(c => c.Passed), "Virtual brake does not affect CAN validation");
         var street = StreetData.FromReceiver(observation, now);
         Check(street.Gear == expected.Gear && street.Rpm == expected.Rpm && street.Speed == expected.Front / 100.0 && street.Power == expected.DashPwr, "Street cockpit reads BLE data");
         Check(StreetData.FromReceiver(observation with { Vehicle = vehicle with { Mask = (ushort)(vehicle.Mask & ~(1 << 9)) } }, now).Speed == expected.Rear / 100.0, "Street cockpit rear speed fallback");

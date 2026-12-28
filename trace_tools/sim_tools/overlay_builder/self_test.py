@@ -121,7 +121,7 @@ def check_compound_rules(builder, ride, directory, app):
     dialog.test_input.setValue(90)
     assert dialog.preview_text.text() == "SHIFT NOW"
     dialog.output.setText("SHIFT · GEAR {gear}")
-    assert dialog.preview_text.text() == "SHIFT · GEAR 4"
+    assert dialog.preview_text.text() == f"SHIFT · GEAR {frame.gear}"
     dialog.show()
     app.processEvents()
     assert dialog.grab().save(str(directory / "compound-value-format.png"))
@@ -299,7 +299,7 @@ def check_multisignal_media(builder, ride, directory, app):
     definition = MultiSignalText("{speed} | GEAR {gear} | {rpm}", [TextBinding.for_signal("speed"),
                                                                    TextBinding.for_signal("gear"), TextBinding.for_signal("rpm")])
     reading = definition.render(frame)
-    assert "km/h" in reading and "GEAR 4" in reading and "rpm" in reading
+    assert "km/h" in reading and f"GEAR {frame.gear}" in reading and "rpm" in reading
     partial = Frame(ride, 0, gear=0)
     assert definition.render(partial) == "— | GEAR N | —"
     definition.inputs[1].value_format = CUSTOM_FORMAT
@@ -335,7 +335,7 @@ def check_multisignal_media(builder, ride, directory, app):
         builder.multisignal_edit.click()
     assert original.kind == "multi_text" and original.multi_text.inputs[0].custom_format is not None
     assert (original.x, original.y, original.w, original.h, original.rotation, original.opacity) == before
-    assert "| 4" in original.multi_text.render(frame)
+    assert f"| {frame.gear}" in original.multi_text.render(frame)
 
     # Import genuine raster and vector assets. The two event gates exercise AND,
     # OR, unavailable data, marker timing and a deterministic replay threshold.
@@ -351,9 +351,9 @@ def check_multisignal_media(builder, ride, directory, app):
     image = GaugeElement.create("image")
     image.image_asset = svg
     image.x, image.y, image.w, image.h = .72, .04, .20, .30
-    image.event_filter = EventFilter("All", [EventCondition("time", ">=", 15.03), EventCondition("gear", "==", 4)])
+    image.event_filter = EventFilter("All", [EventCondition("time", ">=", 15.03), EventCondition("gear", "==", frame.gear)])
     assert not image.event_filter.matches(frame) and image.event_filter.matches(ride.frame(15.05))
-    assert EventFilter("Any", [EventCondition("rpm", ">", 99999), EventCondition("gear", "==", 4)]).matches(frame)
+    assert EventFilter("Any", [EventCondition("rpm", ">", 99999), EventCondition("gear", "==", frame.gear)]).matches(frame)
     assert EventFilter("All", [EventCondition("rpm", "missing")]).matches(partial)
     assert not EventFilter("All", [EventCondition("rpm", ">=", 0)]).matches(partial)
     assert not EventFilter("All", [EventCondition("rpm", "missing")]).matches(ride.frame(-1))
@@ -599,7 +599,12 @@ def run(directory, app):
     ride = Ride.sample()
     check_track_layout(directory, ride)
     assert ride.frame(0).gear == 0
-    assert ride.frame(15).gear == 4 and ride.frame(15).speed("Auto")[0] > 50
+    moving = ride.frame(15)
+    speed = moving.speed("Auto")[0]
+    ratios = (8.4, 11.5, 14.5, 17.5, 20.2, 22.6)
+    assert moving.gear in range(1, 7) and speed > 50
+    assert abs(moving.rpm - speed * 1000 / ratios[moving.gear - 1]) < 10
+    assert any(frame[1].get("brake") is True for frame in ride.tracks["vehicle"].rows)
     assert ride.frame(18).vehicle["decel"] > 0
     assert ride.frame(ride.duration + 1).rpm is None
     assert ride.frame(-1).speed("Auto")[0] is None

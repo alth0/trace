@@ -68,7 +68,7 @@ final class Telemetry {
         int pwrDash() { return ((flags >> 2) & 3) + 1; }
         boolean starter() { return (flags & 16) != 0; }
         boolean firstStart() { return (flags & 32) != 0; }
-        boolean brake() { return (flags & 64) != 0; }
+        Boolean virtualBrake() { return has(11) ? (flags & 64) != 0 : null; }
         boolean neutral() { return (flags & 128) != 0; }
         double water() { return waterRaw * .625 - 30; }
         double air() { return airRaw * .625 - 30; }

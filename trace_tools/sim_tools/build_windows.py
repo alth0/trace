@@ -2,6 +2,7 @@
 
 import argparse
 from collections import deque
+import filecmp
 import os
 from pathlib import Path
 import shutil
@@ -118,6 +119,31 @@ def install_package(package, tool, work):
         dist.rename(backup)
     try:
         package.rename(dist)
+    except PermissionError:
+        # Windows directory handles can block replacing the directory entry
+        # while allowing its files to be updated. Only fall back when the
+        # package has exactly the same file layout, and retain a rollback copy
+        # of every changed file until the update succeeds.
+        if not backup.exists():
+            raise
+        backup.rename(dist)
+        existing = {p.relative_to(dist) for p in dist.rglob("*") if p.is_file()}
+        incoming = {p.relative_to(package) for p in package.rglob("*") if p.is_file()}
+        if existing != incoming:
+            raise
+        changed = [rel for rel in sorted(incoming)
+                   if not filecmp.cmp(package / rel, dist / rel, shallow=False)]
+        for rel in changed:
+            saved = backup / rel
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(dist / rel, saved)
+        try:
+            for rel in changed:
+                shutil.copy2(package / rel, dist / rel)
+        except OSError:
+            for rel in changed:
+                shutil.copy2(backup / rel, dist / rel)
+            raise
     except OSError:
         if backup.exists():
             backup.rename(dist)

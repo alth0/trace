@@ -67,8 +67,10 @@ internal static class TelemetryComparison
         EngineField("RPM", engineValid ? e.Rpm : 0, engine?.Rpm ?? -1, Integer);
         EngineField("Gear", engineValid ? e.Gear : 255, engine?.Gear ?? 255, Gear);
 
-        checks.Add(new("Extended validity mask", $"0x{e.ValidMask:X3}", vehicleAvailable ? $"0x{vehicle!.Mask:X3}" : "No fresh packet",
-            vehicleAvailable && vehicle!.Mask == e.ValidMask ? "PASS" : "FAIL"));
+        // The estimator-derived brake is independent of the CAN traffic on the HiL bench.
+        int canValidity = vehicleAvailable ? vehicle!.Mask & ~0x0800 : 0;
+        checks.Add(new("CAN validity mask", $"0x{e.ValidMask:X3}", vehicleAvailable ? $"0x{canValidity:X3}" : "No fresh packet",
+            vehicleAvailable && canValidity == e.ValidMask ? "PASS" : "FAIL"));
         void Field(string name, int bit, int expected, int actual, Func<int, string> format) =>
             Check(name, (e.ValidMask & (1 << bit)) != 0, expected, vehicleAvailable, vehicle?.Has(bit) == true, actual, format);
         Field("ECU gear", 0, e.EcuGear, vehicle?.EcuGear ?? 0, Gear);

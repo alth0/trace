@@ -107,6 +107,7 @@ SIGNALS = {
     "front": SignalSpec("Speed · Front wheel", "km/h", 0, 200, 1, vehicle("front")),
     "rear": SignalSpec("Speed · Rear wheel", "km/h", 0, 200, 1, vehicle("rear")),
     "gps_speed": SignalSpec("Speed · GPS", "km/h", 0, 200, 1, attr("gps")),
+    "brake": SignalSpec("Vehicle - Virtual brake", "", 0, 1, 0, vehicle("brake"), "On / Off"),
     "decel": SignalSpec("Vehicle · Wheel deceleration", "m/s²", 0, 12, 1, vehicle("decel")),
     "aps": SignalSpec("Vehicle · Throttle grip / APS", "%", 0, 100, 1, vehicle("aps")),
     "tps": SignalSpec("Vehicle · Throttle valve / TPS", "%", 0, 100, 1, vehicle("tps")),

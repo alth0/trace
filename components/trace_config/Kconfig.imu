@@ -1,13 +1,19 @@
 menu "IMU & Sensor Acquisition"
     depends on MT07_PROJECT_SENSORS
 
+config MT07_IMU_DRDY
+    bool "Use BMI270 INT1 data-ready interrupts"
+    default y
+    help
+        Timestamp rising edges and wake the sampling task. Disabling this
+        option or setting INT1 to -1 selects periodic SPI status polling.
+
 choice MT07_IMU_ODR
     prompt "Accelerometer and gyro ODR"
     default MT07_IMU_ODR_100
     help
-        Set the hardware output data rate of both sensors. The task polls
-        data-ready at the requested cadence, limited by the FreeRTOS tick
-        rate.
+        Set the hardware output data rate of both sensors. In polling mode
+        the FreeRTOS tick rate limits the sampling cadence.
 
 config MT07_IMU_ODR_25
     bool "25 Hz"

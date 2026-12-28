@@ -21,6 +21,8 @@ typedef enum {
 
 #define VEH_VALID(signal) (UINT16_C(1) << (signal))
 #define VEHICLE_PACKET_SIZE 20
+/** New virtual-brake validity bit. Historical raw brake validity remains reserved at bit 2. */
+#define VEH_VIRTUAL_BRAKE_VALID (UINT16_C(1) << 11)
 
 /** Latest values in native CAN units. Each independently received field ages out. */
 typedef struct {

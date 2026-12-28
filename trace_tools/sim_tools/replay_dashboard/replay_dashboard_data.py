@@ -11,6 +11,31 @@ from replay_lean_ekf.replay_lean_ekf import (GPS_FIELDS, GPS_LIMITS, IMU_FIELDS,
                              run_native_replay, uptime_delta)
 
 G = 9.80665
+BRAKE_ENGAGE_M_S2 = -3.0
+BRAKE_RELEASE_M_S2 = -2.1
+BRAKE_APS_ENGAGE_PCT = 5.0
+BRAKE_APS_RELEASE_PCT = 6.0
+BRAKE_MIN_HOLD_S = 0.1
+
+
+class VirtualBrake:
+    """Offline Schmitt trigger using gravity-free forward acceleration."""
+    def __init__(self):
+        self.active = False
+        self.engaged = 0.0
+
+    def update(self, time, forward, aps):
+        if forward is None or aps is None or not math.isfinite(forward) or not math.isfinite(aps):
+            self.active = False
+            return None
+        if not self.active:
+            if aps < BRAKE_APS_ENGAGE_PCT and forward <= BRAKE_ENGAGE_M_S2:
+                self.active = True
+                self.engaged = time
+        elif time - self.engaged >= BRAKE_MIN_HOLD_S - 1e-9 and (
+                aps >= BRAKE_APS_RELEASE_PCT or forward >= BRAKE_RELEASE_M_S2):
+            self.active = False
+        return self.active
 
 
 def interpolate(rows, t, gap=0.5):
@@ -81,7 +106,7 @@ def vehicle_row(t, fields):
         pwr=valid(0, (flags & 3) + 1), pwr_dash=valid(10, ((flags >> 2) & 3) + 1),
         pulses=valid(0, pulses), starter=valid(0, bool(flags & 16)),
         first_start=valid(1, bool(flags & 32)),
-        neutral=valid(4, bool(flags & 128)),
+        neutral=valid(4, bool(flags & 128)), brake=valid(11, bool(flags & 64)),
         water=valid(3, water * .625 - 30), air=valid(3, air * .625 - 30),
         rear=valid(5, rear / 100), front=valid(9, front / 100),
         aps=valid(6, aps * 100 / 31672), tps=valid(7, tps * 100 / 2310.4),
@@ -265,6 +290,23 @@ def finish_ride(name, attitude, speed, force, route, engine, marks, wheelies, co
         dt = t - history[0][0]
         if .2 - 1e-9 <= dt <= .5:
             frame["decel"] = max(0, (history[0][1] - history[-1][1]) / dt)
+    # Current captures carry the authoritative firmware result. Older captures
+    # use wheel-speed deceleration or the already gravity-free road-frame force.
+    brake = VirtualBrake()
+    for t, frame in vehicle:
+        recorded = frame.get("brake")
+        if recorded is not None:
+            if recorded and not brake.active:
+                brake.engaged = t
+            brake.active = recorded
+            continue
+        decel = frame.get("decel")
+        forward = -decel if decel is not None else None
+        if forward is None:
+            values = interpolate(force, t, .25)
+            if values and values[0] is not None:
+                forward = values[0] * G
+        frame["brake"] = brake.update(t, forward, frame.get("aps"))
     if not raw_inputs and not any((attitude, speed, force, route, engine, vehicle)):
         raise ValueError("No ride telemetry was found")
     marks_sorted = sorted(set(marks))
@@ -403,8 +445,11 @@ def sample_capture():
                    (35, -42), (37, 27), (40, 31), (44, 0), (56, 0), (60, -34), (63, -32),
                    (68, 0), (77, 0)]
     lift_points = [(0, 0), (49.8, 0), (50.12, 23), (51.3, 25), (51.75, 0), (77, 0)]
-    shift_speed_m_s = (8, 14, 20, 26, 32)
-    rpm_per_m_s = (1340, 720, 510, 390, 310, 255)
+    # User-specified approximate 2025 MT-07 road speed per 1000 RPM.
+    kmh_per_krpm = (8.4, 11.5, 14.5, 17.5, 20.2, 22.6)
+    gear = 0
+    last_shift = -1.0
+    brake = VirtualBrake()
     heading = 0.4
     lat, lon = 47.691, 8.641
     pitch = 0.0
@@ -438,13 +483,32 @@ def sample_capture():
         if t_ms % 100 == 0:
             append(3, t_ms, round(lat * 1e7), round(lon * 1e7), 410000, round(speed * 100), 0x83, 12)
             append(5, t_ms, (1 << 31) | t_ms, round(north * 1000), round(east * 1000), 100)
-            gear = bisect.bisect_right(shift_speed_m_s, speed) + 1 if speed > 0.3 else 0
-            rpm = max(1200, round(speed * rpm_per_m_s[gear - 1])) if gear else 1200
+            throttle = max(0, min(1, .2 + forward / 5)) if speed > .3 else 0.0
+            if speed <= .3:
+                gear = 0
+            elif gear == 0:
+                gear = 1
+                last_shift = t
+            elif t - last_shift >= .35:
+                rpm_now = speed * 3600 / kmh_per_krpm[gear - 1]
+                upshift_rpm = 6500 + 3000 * throttle if forward > .35 else 4700
+                if gear < 6 and forward >= -.2 and rpm_now >= upshift_rpm:
+                    gear += 1
+                    last_shift = t
+                elif gear > 1 and rpm_now < (4200 if forward < -.5 else 2300):
+                    lower_rpm = speed * 3600 / kmh_per_krpm[gear - 2]
+                    if lower_rpm < 7000:
+                        gear -= 1
+                        last_shift = t
+            rpm = max(1200, round(speed * 3600 / kmh_per_krpm[gear - 1])) if gear else 1200
+            starter = .2 <= t < .8
+            if t < .8:
+                rpm = 250 if starter else 0
             append(8, t_ms, rpm, gear, 1)
-            throttle = max(0, min(1, .2 + forward / 5))
             wheel = round(speed * 360)
-            mask = 0x7fb & ~(1 << 4)
-            flags = 1 | (1 << 2) | (32 if t > 1 else 0)
+            mask = (0x7fb & ~(1 << 4)) | (1 << 11)
+            brake_active = brake.update(t, forward, throttle * 100)
+            flags = 1 | (1 << 2) | (16 if starter else 0) | (32 if t >= .8 else 0) | (64 if brake_active else 0)
             append(12, t_ms, mask, gear | (2 << 3), flags, min(255, round(speed * .23)),
                    192, 88, wheel, wheel, round(throttle * 31672),
                    round(throttle * 2310.4), round(throttle * 144.4))

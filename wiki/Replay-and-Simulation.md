@@ -64,3 +64,8 @@ Use `--plot-output` to override the HTML path, `--no-browser` to save without op
 ## Synthetic EKF simulation
 
 Run the [nominal and stress scenarios](04-Simulation-and-Validation.md#run-the-simulator) to compare with known attitude. This is separate from the [Windows BLE simulator](Android-and-Windows.md#test-with-the-windows-ble-simulator), which exercises the phone's connection and recording workflow.
+
+
+### Virtual brake replay
+
+MotoLog vehicle snapshots carry the inferred brake flag when validity mask bit 11 is set. Older recordings derive the state from the 200 ms wheel-speed deceleration window or gravity-free road-frame acceleration, using the same APS and deceleration hysteresis thresholds. The inferred state is available as the `brake` signal in Studio; DECEL remains a numeric wheel-speed measurement.

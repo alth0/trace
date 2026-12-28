@@ -337,6 +337,7 @@ function renderStreet(gpsSpeed) {
     $("street-air").textContent = number(vehicle.air, 0) + " °C";
     $("street-power").textContent = number(vehicle.pwr_dash ?? vehicle.pwr, 0);
     $("street-tcs").textContent = number(vehicle.tcs, 0);
+    $("street-decel-label").textContent = vehicle.brake ? "BRAKE" : "DECEL";
     $("street-decel").textContent = number(vehicle.decel, 1);
     const tach = $("street-tach");
     const sweep = clamp(rpm ?? 0, 0, maxRpm);
@@ -410,7 +411,7 @@ function renderVehicle() {
     }
     const onOff = value => value == null ? "—" : value ? "active" : "idle";
     const yesNo = value => value == null ? "—" : value ? "yes" : "no";
-    $("can-start").textContent = "Starter " + onOff(v.starter) + " · First start " + yesNo(v.first_start);
+    $("can-start").textContent = "Starter " + onOff(v.starter) + " · First start " + yesNo(v.first_start) + " / Virtual brake " + onOff(v.brake);
     const engine = ride.engine[indexAfter(ride.engine, position) - 1];
     const neutral = engine && position - engine[0] <= 0.5 && engine[1] === 0 && v.neutral != null
         ? v.neutral ? "N" : "in gear" : "—";

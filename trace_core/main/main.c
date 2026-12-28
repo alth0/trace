@@ -20,6 +20,7 @@
 #include "lean_mount_calibration.h"
 #include "lean_mount_storage.h"
 #include "trace_board_io.h"
+#include "virtual_brake.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
@@ -310,6 +311,7 @@ static void on_imu(const bmi270_sample_t *sample) {
     if (gyro_crt_requested || foc_requested) {
         const ble_lean_sample_t unavailable = {.timestamp_ms = sample->timestamp_ms};
         ble_telemetry_submit_lean(&unavailable);
+        ble_telemetry_submit_brake_input(0.0f, false);
         return;
     }
     float accel[3], gyro[3];
@@ -317,7 +319,8 @@ static void on_imu(const bmi270_sample_t *sample) {
 
     lean_estimate_t estimate;
     ble_lean_sample_t output = {.timestamp_ms = sample->timestamp_ms};
-    if (lean_ekf_update(&filter, sample->timestamp_ms, accel, gyro, &estimate)) {
+    const bool estimate_valid = lean_ekf_update(&filter, sample->timestamp_ms, accel, gyro, &estimate);
+    if (estimate_valid) {
         if (calibration_reinitializing) {
             calibration_reinitializing = false;
             mt07_stat_set(false);
@@ -336,6 +339,9 @@ static void on_imu(const bmi270_sample_t *sample) {
         output.pitch_cdeg = (int16_t)lroundf(estimate.pitch_rad * (100.0f / LEAN_DEG_TO_RAD));
         output.aiding = (uint8_t)estimate.aiding;
     }
+    const float grade_rad = filter.road_pitch_baseline_deg * LEAN_DEG_TO_RAD;
+    const float forward_m_s2 = virtual_brake_net_accel(filter.accel_average[0], grade_rad);
+    ble_telemetry_submit_brake_input(forward_m_s2, estimate_valid && filter.accel_average_valid);
     ble_telemetry_submit_lean(&output);
     ble_telemetry_submit_imu(sample);
 }

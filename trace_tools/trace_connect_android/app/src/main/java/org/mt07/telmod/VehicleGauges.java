@@ -70,7 +70,7 @@ final class VehicleGauges extends View {
     }
 
     private void decelMeter(Canvas c, float x) {
-        text(c, "DECEL", x, 13, 11, MUTED, false, Paint.Align.CENTER);
+        text(c, vehicle != null && Boolean.TRUE.equals(vehicle.virtualBrake()) ? "BRAKE" : "DECEL", x, 13, 11, MUTED, false, Paint.Align.CENTER);
         for (int i = 0; i < 12; i++) {
             float y = 69 - 4 * i;
             paint.setColor(decel != null && decel >= i + 0.5 ? CYAN : TRACK);

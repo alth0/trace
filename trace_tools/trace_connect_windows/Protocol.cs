@@ -30,7 +30,7 @@ internal sealed record Vehicle(uint Time, ushort Mask, byte GearTcs, byte Flags,
     public int PwrDash => (Flags >> 2 & 3) + 1;
     public bool Starter => (Flags & 16) != 0;
     public bool FirstStart => (Flags & 32) != 0;
-    public bool Brake => (Flags & 64) != 0;
+    public bool? VirtualBrake => Has(11) ? (Flags & 64) != 0 : null;
     public bool Neutral => (Flags & 128) != 0;
     public double Water => WaterRaw * .625 - 30;
     public double Air => AirRaw * .625 - 30;

@@ -14,6 +14,10 @@
 #include "esp_log.h"
 #include "esp_rom_sys.h"
 #include "driver/spi_master.h"
+#include "driver/gpio.h"
+#include "esp_attr.h"
+#include "esp_intr_alloc.h"
+#include "esp_timer.h"
 #include "sdkconfig.h"
 #include "bmi2.h"
 #include "bmi270.h"
@@ -554,8 +558,98 @@ static void print_sample(const bmi270_sample_t *sample) {
     fflush(stdout);
 }
 
+#if defined(CONFIG_MT07_IMU_DRDY) && CONFIG_MT07_PIN_IMU_INT1 >= 0
+#define BMI270_USE_DRDY 1
+static portMUX_TYPE drdy_lock = portMUX_INITIALIZER_UNLOCKED;
+static int64_t drdy_us;
+
+static void IRAM_ATTR drdy_isr(void *arg) {
+    const int64_t now = esp_timer_get_time();
+    BaseType_t wake = pdFALSE;
+    portENTER_CRITICAL_ISR(&drdy_lock);
+    drdy_us = now;
+    portEXIT_CRITICAL_ISR(&drdy_lock);
+    vTaskNotifyGiveFromISR((TaskHandle_t)arg, &wake);
+    if (wake) {
+        portYIELD_FROM_ISR();
+    }
+}
+
+// Coalesce edges like the sensor's non-FIFO data registers. A notification
+// racing the snapshot may wake us again, but cannot reuse the same edge.
+static int64_t take_drdy_time(void) {
+    portENTER_CRITICAL(&drdy_lock);
+    const int64_t timestamp = drdy_us;
+    drdy_us = 0;
+    portEXIT_CRITICAL(&drdy_lock);
+    return timestamp;
+}
+
+static esp_err_t start_drdy(struct bmi2_dev *imu) {
+    const gpio_config_t input = {
+        .pin_bit_mask = 1ULL << CONFIG_MT07_PIN_IMU_INT1,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_POSEDGE,
+    };
+    esp_err_t err = gpio_config(&input);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        return err;
+    }
+    const uint8_t output = 0x0A, latch = 0x00, map = 0x04;
+    int8_t result = bmi2_set_regs(BMI2_INT1_IO_CTRL_ADDR, &output, 1, imu);
+    if (result == BMI2_OK) {
+        result = bmi2_set_regs(BMI2_INT_LATCH_ADDR, &latch, 1, imu);
+    }
+    if (result == BMI2_OK) {
+        result = bmi2_set_regs(BMI2_INT_MAP_DATA_ADDR, &map, 1, imu);
+    }
+    if (check_bmi270_result(result, "INT1 data ready") != ESP_OK) {
+        return ESP_FAIL;
+    }
+    ulTaskNotifyTake(pdTRUE, 0);
+    take_drdy_time();
+    // Adding the handler enables the pin again after CRT or FOC.
+    return gpio_isr_handler_add(CONFIG_MT07_PIN_IMU_INT1, drdy_isr, xTaskGetCurrentTaskHandle());
+}
+
+static int8_t read_drdy(struct bmi2_dev *imu, struct bmi2_sens_data *data, uint32_t *timestamp_ms) {
+    const uint32_t notifications = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(25));
+    int64_t edge = take_drdy_time();
+    data->status = 0;
+    if (!edge) {
+        if (notifications) {
+            return BMI2_OK;
+        }
+        // A missed startup edge can leave INT1 high. Read ready data to
+        // release it, keeping the rising-edge handler armed throughout.
+        uint8_t status;
+        int8_t result = bmi2_get_regs(BMI2_STATUS_ADDR, &status, 1, imu);
+        if (result != BMI2_OK) {
+            return result;
+        }
+        edge = take_drdy_time();
+        if (!edge && (status & (BMI2_DRDY_ACC | BMI2_DRDY_GYR)) != (BMI2_DRDY_ACC | BMI2_DRDY_GYR)) {
+            return BMI2_OK;
+        }
+    }
+    *timestamp_ms = (uint32_t)((edge ? edge : esp_timer_get_time()) / 1000);
+    // Supply Bosch's parser with its usual register offsets, preserving
+    // remapping and gyro cross-axis compensation without reading AUX/time.
+    uint8_t frame[BMI2_ACC_GYR_AUX_SENSORTIME_NUM_BYTES] = {BMI2_DRDY_ACC | BMI2_DRDY_GYR};
+    int8_t result = bmi2_get_regs(BMI2_ACC_X_LSB_ADDR, frame + BMI2_ACC_START_INDEX,
+                                  BMI2_ACC_NUM_BYTES + BMI2_GYR_NUM_BYTES, imu);
+    return result == BMI2_OK ? bmi2_parse_sensor_data(frame, data, imu) : result;
+}
+#endif
+
 /**
- * @brief Run the BMI270 sampling loop for either hardware-test output.
+ * @brief Run the BMI270 sampling loop in the caller's task.
  * @param stop_requested Optional callback that returns true to stop.
  * @param on_sample Callback for each complete motion sample.
  * @param print_csv_header True to print the serial plotter's column names.
@@ -629,15 +723,35 @@ static esp_err_t stream_samples(bool (*stop_requested)(void),
     }
 
     struct bmi2_sens_data sensor_data = {0};
+#ifdef BMI270_USE_DRDY
+    esp_err_t err = start_drdy(&imu);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "INT1 setup failed: %s", esp_err_to_name(err));
+        bmi2_sensor_disable(sensors, 2, &imu);
+        return err;
+    }
+    ESP_LOGI(TAG, "BMI270 DRDY on GPIO%d", CONFIG_MT07_PIN_IMU_INT1);
+    // GPS and telemetry use esp_log_timestamp(). Align epochs once so
+    // only timer edge differences contribute to the EKF integration step.
+    const uint32_t epoch_offset_ms = esp_log_timestamp() - (uint32_t)(esp_timer_get_time() / 1000);
+#else
     const TickType_t requested_period = configTICK_RATE_HZ / CONFIG_MT07_IMU_ODR_HZ;
     const TickType_t period = requested_period ? requested_period : 1;
     TickType_t next_poll = xTaskGetTickCount();
+#endif
 #ifdef CONFIG_MT07_DIAG_IMU_VERBOSE
     uint32_t reads = 0, errors = 0;
     uint32_t last_report_ms = esp_log_timestamp();
 #endif
     while (!stop_requested || !stop_requested()) {
+#ifdef BMI270_USE_DRDY
+        uint32_t timestamp_ms = 0;
+        int8_t result = read_drdy(&imu, &sensor_data, &timestamp_ms);
+        timestamp_ms += epoch_offset_ms;
+#else
         int8_t result = bmi2_get_sensor_data(&sensor_data, &imu);
+        const uint32_t timestamp_ms = esp_log_timestamp();
+#endif
         if (result != BMI2_OK) {
 #ifdef CONFIG_MT07_DIAG_IMU_VERBOSE
             ++errors;
@@ -646,7 +760,7 @@ static esp_err_t stream_samples(bool (*stop_requested)(void),
         } else if ((sensor_data.status & BMI2_DRDY_ACC) &&
                    (sensor_data.status & BMI2_DRDY_GYR)) {
             const bmi270_sample_t sample = {
-                .timestamp_ms = esp_log_timestamp(),
+                .timestamp_ms = timestamp_ms,
                 .accel = {sensor_data.acc.x, sensor_data.acc.y, sensor_data.acc.z},
                 .gyro = {sensor_data.gyr.x, sensor_data.gyr.y, sensor_data.gyr.z},
             };
@@ -664,13 +778,25 @@ static esp_err_t stream_samples(bool (*stop_requested)(void),
             reads = errors = 0;
         }
 #endif
+#ifndef BMI270_USE_DRDY
         if (xTaskDelayUntil(&next_poll, period) == pdFALSE) {
             // Avoid a burst of catch-up polls when a consumer stalls.
             vTaskDelay(1);
             next_poll = xTaskGetTickCount();
         }
+#endif
     }
 
+#ifdef BMI270_USE_DRDY
+    // The same task performs CRT/FOC only after this stream returns.
+    gpio_intr_disable(CONFIG_MT07_PIN_IMU_INT1);
+    err = gpio_isr_handler_remove(CONFIG_MT07_PIN_IMU_INT1);
+    ulTaskNotifyTake(pdTRUE, 0);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "INT1 removal failed: %s", esp_err_to_name(err));
+        return err;
+    }
+#endif
     check_bmi270_result(bmi2_sensor_disable(sensors, 2, &imu), "sensor disable");
     return ESP_OK;
 }

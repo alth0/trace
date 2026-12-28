@@ -270,7 +270,6 @@ public final class MainActivity extends Activity {
         gyroCalibrationButton = button("Calibrate gyro (CRT)", this::confirmGyroCalibration);
         gyroCalibrationCard.addView(gyroCalibrationButton);
         focCalibrationCard = card(content, "Fast offset compensation (FOC)");
-        focCalibrationCard.addView(label("Perform CRT first. FOC requires a stationary, truly level module (sensor Z vertical).", 15, MUTED, false));
         focCalibrationStatus = label("FOC status unavailable", 15, MUTED, false);
         focCalibrationCard.addView(focCalibrationStatus);
         focCalibrationButton = button("Calibrate accel and gyro (FOC)", this::confirmFocCalibration);

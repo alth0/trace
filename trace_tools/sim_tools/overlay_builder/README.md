@@ -211,3 +211,6 @@ To run from source:
 ```powershell
 python trace_tools/sim_tools/overlay_builder/overlay_builder.py --cc "C:/cygwin64/bin/x86_64-w64-mingw32-gcc.exe"
 ```
+
+
+The `brake` signal represents inferred braking and is suitable for custom text or event visibility. It uses the firmware result when available and the replay hysteresis otherwise. The `decel` signal remains the numeric wheel-speed deceleration. Set Warning enabled and threshold 10500 on a 12000 RPM value or segmented bar to highlight the redline zone.

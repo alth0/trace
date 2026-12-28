@@ -253,3 +253,8 @@ The host tests in `tests/test_lean_ekf.c` check static tilt, left and right
 turns, GPS dropout, GPS week rollover, and an IMU timing gap. These cases
 exercise the model and its signs. Installed mounting alignment and
 on-motorcycle accuracy require separate measurements.
+
+
+## Inferred braking
+
+The EKF uses a 6.5 s road-pitch baseline. Positive pitch raises the nose, so the body-X gravity component is positive. For the virtual brake estimate the firmware subtracts `9.80665 * sinf(grade_rad)` from averaged body-X specific force. It uses only fresh APS and IMU data. The separate vehicle snapshot validity bit 11 marks the inferred brake signal; the event is not a physical brake switch measurement.

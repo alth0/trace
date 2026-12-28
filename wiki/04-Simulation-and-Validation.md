@@ -78,3 +78,15 @@ gcc -std=c17 -O2 -Wall -Wextra -Werror -I main -I ../components/bmi270_imu/inclu
 [EKF tests](../trace_core/tests/test_lean_ekf.c) · [Mounting tare tests](../trace_core/tests/test_lean_mount_calibration.c)
 
 [Previous · Hardware mounting and calibration](03-Hardware-Mounting-and-Calibration.md) · [Home](Home.md)
+
+
+## Virtual brake regression check
+
+Run the standalone C test from the repository root with a native GCC-compatible compiler. It checks the firmware brake thresholds, 100 ms hold, a steady 10% uphill grade, a steep downhill grade and timestamp rollover.
+
+```powershell
+gcc -std=c17 -Wall -Wextra -Werror -I components/ble_telemetry/include trace_core/tests/test_virtual_brake.c -lm -o test_virtual_brake.exe
+.\test_virtual_brake.exe
+```
+
+The configurable constants are in [virtual_brake.h](../components/ble_telemetry/include/virtual_brake.h).

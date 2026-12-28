@@ -164,9 +164,6 @@ def bar(p, e, rect, value):
                   else QRectF(i*step, 0, step-gap, thickness))
         shape.addRoundedRect(bounds, min(e.corner, bounds.width()/2), min(e.corner, bounds.height()/2))
     p.fillPath(shape, QColor(e.track_color))
-    if value is None:
-        return
-    filled = fraction(e, value)*length
     threshold = fraction(e, e.threshold)*length if e.warning else length
     p.save()
     p.setClipPath(shape, Qt.ClipOperation.IntersectClip)
@@ -175,8 +172,12 @@ def bar(p, e, rect, value):
             return
         bounds = QRectF(0, length-end, thickness, end-start) if vertical else QRectF(start, 0, end-start, thickness)
         p.fillRect(bounds, QColor(color))
-    paint(0, min(filled, threshold), e.color)
-    paint(threshold, filled, e.warning_color)
+    if e.warning:
+        paint(threshold, length, rgba(e.warning_color, .30))
+    if value is not None:
+        filled = fraction(e, value)*length
+        paint(0, min(filled, threshold), e.color)
+        paint(threshold, filled, e.warning_color)
     p.restore()
 
 

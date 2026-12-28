@@ -62,6 +62,9 @@ void ble_telemetry_submit_lean(const ble_lean_sample_t *sample);
 /** Replace the pending CAN snapshot from the ISR. Returns true if a task was woken. */
 bool ble_telemetry_submit_vehicle_from_isr(const vehicle_can_sample_t *sample);
 
+/** Supply the latest grade-compensated forward acceleration from the IMU task. */
+void ble_telemetry_submit_brake_input(float forward_m_s2, bool valid);
+
 /** Mounting calibration states sent to the companion app. */
 typedef enum {
     BLE_CALIBRATION_IDLE,

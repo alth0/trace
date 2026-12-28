@@ -12,7 +12,7 @@ The board supplies the GPS data. The live trail and recording work offline. In *
 
 ## Record from the board
 
-The vehicle CAN cockpit displays RPM, gear and ECU gear, TCS/PWR, DECEL (m/s²), front and rear wheel speed, three throttle signals, temperatures, rear pulses and starter/neutral status. DECEL is the positive magnitude of speed loss over approximately 200 ms, using rear wheel speed with front wheel speed as a fallback. It also appears during replay. Freshness is shown independently for each CAN source. Both companions record these values in `.mlog` and show them during replay.
+The vehicle CAN cockpit displays RPM, gear and ECU gear, TCS/PWR, DECEL (m/s²), front and rear wheel speed, three throttle signals, temperatures, rear pulses and starter/neutral status. DECEL is the positive magnitude of speed loss over approximately 200 ms, using rear wheel speed with front wheel speed as a fallback. It also appears during replay. Freshness is shown independently for each CAN source. Both companions record these values in `.mlog` and show them during replay. The vehicle card shows BRAKE while the firmware virtual brake flag is valid and active; the numeric wheel-speed deceleration remains available.
 
 The **TRACE Core** context has separate **Calibrate gyro (CRT)** and **Calibrate accel and gyro (FOC)** actions. Perform CRT first. FOC requires a truly level, stationary module with sensor Z vertical and the engine off. Both are saved to ESP32 NVS. A new successful CRT clears the previous FOC. [Calibration procedure](03-Hardware-Mounting-and-Calibration.md#bmi270-fast-offset-compensation)
 
