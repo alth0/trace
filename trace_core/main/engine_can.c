@@ -1,4 +1,5 @@
 #include "engine_can.h"
+#include <stdatomic.h>
 
 #include "ble_telemetry.h"
 #include "can_twai.h"
@@ -11,6 +12,11 @@
 static const char *TAG = "ENGINE_CAN";
 /** Only the CAN receive ISR modifies this snapshot; BLE receives copies. */
 static vehicle_can_sample_t latest;
+static atomic_uint last_frame_ms;
+
+uint32_t engine_can_last_frame_ms(void) {
+    return atomic_load_explicit(&last_frame_ms, memory_order_relaxed);
+}
 
 static bool receive_engine_frame(twai_node_handle_t node, const twai_rx_done_event_data_t *event,
                                  void *context) {
@@ -22,10 +28,11 @@ static bool receive_engine_frame(twai_node_handle_t node, const twai_rx_done_eve
         frame.header.rtr || frame.header.fdf || frame.header.dlc > sizeof(bytes)) {
         return false;
     }
-    if (!vehicle_can_decode(&latest, frame.header.id, bytes, frame.header.dlc,
-                            (uint32_t)(esp_timer_get_time() / 1000))) {
+    const uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    if (!vehicle_can_decode(&latest, frame.header.id, bytes, frame.header.dlc, now)) {
         return false;
     }
+    atomic_store_explicit(&last_frame_ms, now, memory_order_relaxed);
     return ble_telemetry_submit_vehicle_from_isr(&latest);
 }
 

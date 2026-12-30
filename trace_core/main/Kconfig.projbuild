@@ -5,3 +5,38 @@ config MT07_PROJECT_KIND
         Application role used to select the relevant shared TRACE menus.
 
 rsource "../../components/trace_config/Kconfig.trace"
+
+menu "TRACE Core status LED"
+    depends on MT07_PIN_STAT >= 0
+
+config MT07_STAT_HEARTBEAT
+    bool "Show startup and operational heartbeat"
+    default y
+
+config MT07_STAT_PERIOD_MS
+    int "Heartbeat period (ms)"
+    depends on MT07_STAT_HEARTBEAT
+    range 1000 10000
+    default 2000
+
+config MT07_STAT_DIAGNOSTICS
+    bool "Show diagnostic codes on a three-second FUNC hold"
+    depends on MT07_PIN_FUNC >= 0
+    default y
+
+config MT07_STAT_BLE_DEBUG
+    bool "Log STAT timing after BLE connection"
+    default n
+    help
+        Five seconds after each connection, log the LED pulse count,
+        longest polling gap, FUNC state and diagnostic mask.
+
+config MT07_STAT_CALIBRATION
+    bool "Show calibration progress and result"
+    default y
+
+config MT07_STAT_FAULT
+    bool "Flash on IMU failure or stalled sampling"
+    default y
+
+endmenu

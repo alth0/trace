@@ -4,6 +4,7 @@
  */
 
 #include "ble_telemetry.h"
+#include <stdatomic.h>
 #include "telemetry_payload.h"
 #include "virtual_brake.h"
 
@@ -19,6 +20,12 @@
 #include "os/os_mbuf.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
+
+static atomic_bool connected;
+
+bool ble_telemetry_connected(void) {
+    return atomic_load(&connected);
+}
 
 #ifdef CONFIG_MT07_PROJECT_ATTITUDE
 #define LEAN_PACKET_SIZE 9
@@ -532,6 +539,7 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
         if (event->connect.status != 0) {
             advertise();
         } else {
+            atomic_store(&connected, true);
             ESP_LOGI(TAG, "Phone connected");
             const struct ble_gap_upd_params preferred = {
                 .itvl_min = BLE_GAP_CONN_ITVL_MS(15),
@@ -545,6 +553,7 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
         }
         break;
     case BLE_GAP_EVENT_DISCONNECT:
+        atomic_store(&connected, false);
 #ifdef CONFIG_MT07_BLE_CAN_CAPTURE
         can_capture.subscribe(event->disconnect.conn.conn_handle, false);
 #endif
@@ -591,6 +600,7 @@ static void on_host_sync(void) {
  * @param reason NimBLE reset reason.
  */
 static void on_host_reset(int reason) {
+    atomic_store(&connected, false);
     esp_timer_stop(publish_timer);
 #ifdef CONFIG_MT07_PROJECT_ATTITUDE
     esp_timer_stop(engine_publish_timer);

@@ -6,6 +6,56 @@ This ESP-IDF project runs the four-state roll/pitch EKF and advertises as **TRAC
 
 Flash the board, attach the external antenna and keep the motorcycle upright and still through BMI270 initialization, restoration of saved CRT/FOC values and EKF initialization. Press and release **FUNC** to start a mounting tare. The firmware saves roll and pitch to ESP32 NVS and restores them on boot. Configure yaw under **IMU & Sensor Acquisition** in the [TRACE menu](../wiki/Menuconfig.md). [Mounting and calibration](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/03-Hardware-Mounting-and-Calibration.md)
 
+## STAT and FUNC
+
+The status task drives STAT (GPIO21) and debounces FUNC (GPIO14) on Core 1
+below IMU priority (Core 0 on single-core builds).
+
+For troubleshooting, enable **TRACE Core status LED → Log STAT timing after BLE
+connection** (`CONFIG_MT07_STAT_BLE_DEBUG`, off by default). Five seconds after
+each connection, STAT logs the number of LED on commands, longest polling gap,
+FUNC state and diagnostic mask. GPIO errors and FUNC diagnostic logs remain
+enabled independently.
+
+**Short press and release** requests a mounting tare. **Hold for 3 seconds**
+to read diagnostics without requesting a tare. Keep the motorcycle still
+while calibration is active. The default heartbeat repeats every 2 seconds.
+
+| STAT pattern | Meaning |
+| --- | --- |
+| Solid for 500 ms at boot | LED check |
+| Slow blink (1 Hz) | Waiting for the first valid EKF estimate or reinitializing |
+| One short pulse | Estimate ready, no BLE client |
+| Two short pulses | Estimate ready, BLE connected |
+| Three short pulses | BLE connected, estimate ready, usable GNSS fix and recent decoded CAN traffic |
+| Steady during calibration | Mounting tare, gyro CRT or FOC in progress |
+| Three quick flashes once | Calibration succeeded |
+| Rapid blinking for 3 seconds | Calibration rejected or failed |
+| Continuous rapid blinking (5 Hz) | IMU failed or samples stalled |
+| Repeating groups of five | BLE startup failed before the sensor tasks started |
+
+A BLE connection does not confirm recording. A valid estimate can be gyro-only.
+With no BLE client, use FUNC to check GNSS and CAN separately.
+
+Diagnostics show the active codes once in ascending order, with a pause
+between groups. A single **long** light means no faults were detected.
+Normal indication resumes automatically. Calibration takes priority.
+
+| Flashes | Diagnostic |
+| ---: | --- |
+| 1 | IMU failed, no initial sample after 5 s, or sample stream stalled for over 250 ms. Blocking CRT/FOC and restart have a 30 s allowance. |
+| 2 | No recent NAV-PVT message (700 ms at the default 10 Hz). |
+| 3 | NAV-PVT received but position invalid or reported speed error above 0.5 m/s. |
+| 4 | No recognized vehicle CAN frame in the last 500 ms. |
+| 5 | BLE service initialization failed. |
+| 6 | EKF estimate unavailable. |
+| 7 | IMU sample gap of at least two periods (20 ms at 100 Hz) within the last 5 seconds. |
+
+Use **TRACE Core status LED** in menuconfig to change the heartbeat interval,
+toggle startup and heartbeat, calibration feedback, IMU fault indication or
+FUNC diagnostics. With diagnostics disabled or STAT disconnected, an extended
+press and release retains the original tare behavior.
+
 ## CAN reception
 
 The firmware defaults to **Acknowledged receive**, which enables TWAI acknowledgments and controller error signaling. Bridge `TX_EN1` to enable the transceiver's transmitter. The firmware decodes incoming vehicle frames and has no application CAN transmit path. Select **Listen-only** under **TRACE Hardware & Firmware Configuration → CAN / TWAI Bus Interface → TWAI operating mode** for passive capture.

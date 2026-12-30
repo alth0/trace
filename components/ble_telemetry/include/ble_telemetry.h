@@ -30,6 +30,9 @@ typedef struct {
  */
 esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks);
 
+/** Whether a BLE central is connected. Does not imply recording. */
+bool ble_telemetry_connected(void);
+
 /**
  * @brief Replace the pending IMU sample with a newer one.
  * @param sample Sample to copy into the BLE service queue.
