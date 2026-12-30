@@ -94,9 +94,28 @@ a_r &= \left\lVert\mathbf v_k\right\rVert\,
 \end{aligned}
 $$
 
-Here, a_f and a_r are the forward and rightward accelerations.
-The first accepted GPS forward acceleration is used directly. Subsequent
-forward samples are smoothed with `gain = Δt_GPS / (0.15 s + Δt_GPS)`.
+The projected derivative above provides forward acceleration during startup.
+The first usable pair seeds it directly. Later pairs use the smoothing gain
+`Δt_GPS / (0.15 s + Δt_GPS)` until the speed window fills.
+
+At 10 Hz the default window contains eight accepted fixes. For each fix,
+let \(s_i\) be horizontal speed and \(t_i\) the GNSS epoch in seconds
+relative to the newest fix, accounting for week rollover. The least-squares
+slope replaces the startup derivative without additional smoothing.
+
+$$
+a_f = \frac{\sum_i (t_i-\bar t)(s_i-\bar s)}
+           {\sum_i (t_i-\bar t)^2}.
+$$
+
+Eight equally spaced fixes span 700 ms. The slope describes acceleration
+near the midpoint, about 350 ms before the latest fix. A shorter window
+responds faster to changing acceleration. Set `CONFIG_MT07_EKF_GPS_SPEED_WINDOW`
+to 3 through 8 for regression or 2 for the original smoothed derivative.
+Rates below 10 Hz default to 2. Invalid fixes clear the history. An unusable
+pair starts a new window with the current fix if it meets the speed gate.
+Duplicate epochs and rejected velocity spikes leave the history unchanged.
+
 Rightward acceleration uses the latest accepted GPS speed and the current
 gyro heading rate, projected from body rates using roll and pitch. The
 correction holds that value fixed across the three accelerometer axes.

@@ -1,4 +1,5 @@
 #include "lean_ekf.h"
+#include "sdkconfig.h"
 
 #include <assert.h>
 #include <math.h>
@@ -271,6 +272,35 @@ static void test_banked_yaw_at_pitch(void) {
     assert(fabsf(estimate.pitch_rad - pitch) < 0.1f * RAD_PER_DEG);
 }
 
+static void test_speed_regression(void) {
+    lean_ekf_t f = {0};
+    // Seven equal speeds and a 0.12 m/s step give a slope of 0.1 m/s²
+    // over eight equally spaced samples. Receive jitter must not affect it.
+    for (unsigned i = 0; i < 8; ++i) {
+        lean_ekf_gps(&f, 1000 + 100*i + (i%2)*20, (604799600u + 100*i) % 604800000u,
+                     0, i == 7 ? 10.12f : 10.0f, true);
+    }
+#if CONFIG_MT07_EKF_GPS_SPEED_WINDOW == 8
+    assert(fabsf(f.forward_m_s2 - 0.1f) < 0.0001f);
+    lean_ekf_gps(&f, 1800, 400, 0, 30, true); // Rejected spike.
+    assert(f.gps_epoch_ms == 300 && f.speed_count == 8);
+    lean_ekf_gps(&f, 1900, 500, 0, 10.0f, true);
+    // Actual epoch offsets are [0,1,2,3,4,5,6,8] in tenths of a second.
+    assert(fabsf(f.forward_m_s2 - 0.05714286f) < 0.0001f);
+#elif CONFIG_MT07_EKF_GPS_SPEED_WINDOW == 2
+    assert(fabsf(f.forward_m_s2 - 0.48f) < 0.0001f);
+#endif
+    lean_ekf_gps(&f, 2000, 600, 0, 0, false);
+    assert(!f.acceleration_valid && !f.speed_count);
+    lean_ekf_gps(&f, 2100, 700, 8, 0, true);
+    lean_ekf_gps(&f, 2200, 800, 7.8f, 0, true);
+    assert(fabsf(f.forward_m_s2 + 2.0f) < 0.0001f);
+    lean_ekf_gps(&f, 3200, 1800, 6, 0, true);
+    assert(!f.acceleration_valid && f.speed_count <= 1);
+    lean_ekf_gps(&f, 3300, 1900, 2, 0, true);
+    assert(!f.speed_count);
+}
+
 static void test_gps_week_boundary(void) {
     lean_ekf_t filter = {0};
     lean_ekf_gps(&filter, 1000, 604799900, 10.0f, 0.0f, true);
@@ -449,6 +479,7 @@ int main(void) {
     test_gravity_stays_off_in_banked_turn(15.0f);
     test_gravity_stays_off_in_banked_turn(35.0f);
     test_banked_yaw_at_pitch();
+    test_speed_regression();
     test_gps_week_boundary();
     test_gps_velocity_spike();
     test_gps_launch_speed_gate();

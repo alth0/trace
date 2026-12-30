@@ -117,12 +117,24 @@ config MT07_EKF_GPS_MAX_ACCEL_M_S2
         Reject GPS velocity differences implying acceleration above this
         limit.
 
+config MT07_EKF_GPS_SPEED_WINDOW
+    int "GNSS speed regression window (fixes)"
+    range 2 8
+    default 8 if MT07_GPS_UPDATE_RATE_HZ >= 10
+    default 2
+    help
+        Fit horizontal speed against GNSS epoch time for forward acceleration.
+        Eight fixes span 700 ms at 10 Hz. Shorter windows reduce lag.
+        Select 2 to keep the smoothed two-fix velocity derivative.
+
 config MT07_EKF_GPS_ACCEL_FILTER_MS
     int "GPS longitudinal filter time constant (ms)"
     range 0 5000
     default 150
     help
-        Smooth the GPS forward acceleration. 0 disables this smoothing.
+        Smooth the two-fix derivative while the regression window fills or
+        when the window is 2. A full regression needs no extra smoothing.
+        Set to 0 to disable this smoothing.
 
 config MT07_EKF_GRAVITY_FALLBACK_QUIET_MS
     int "GPS-less quiet time (ms)"

@@ -67,7 +67,12 @@ typedef struct {
     float speed_m_s; /**< Latest horizontal speed in m/s. */
     float north_accel_m_s2; /**< Unsmoothed north acceleration from the last accepted velocity pair in m/s². */
     float east_accel_m_s2; /**< Unsmoothed east acceleration from the last accepted velocity pair in m/s². */
-    float forward_m_s2; /**< Smoothed forward acceleration in m/s². */
+    float forward_m_s2; /**< Forward acceleration from speed slope or startup derivative. */
+    struct {
+        uint32_t epoch_ms;
+        float speed_m_s;
+    } speed_history[8]; /**< Accepted GNSS fixes in chronological order. */
+    unsigned speed_count;
     bool gps_valid; /**< True after a receiver fix passes validation. */
     bool gps_moving; /**< Last accepted velocity indicated movement. */
     bool acceleration_valid; /**< True if the GPS velocity pair yielded usable acceleration. */

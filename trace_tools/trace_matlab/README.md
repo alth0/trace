@@ -38,6 +38,11 @@ editing C sources or changing host configuration. The module uses the same
 stock settings as the native simulator in `../sim_tools/host/sdkconfig.h`.
 Local ESP-IDF menuconfig changes do not propagate automatically.
 
+The stock 10 Hz filter estimates forward acceleration from eight accepted
+GNSS speeds. Run `build_mex(struct('CONFIG_MT07_EKF_GPS_SPEED_WINDOW',2))`
+to compare the original smoothed derivative. Windows 3 through 8 use a
+least-squares fit once full. Restore stock settings with `build_mex()`.
+
 ## Rides
 
 Each scenario runs for 60 s with 100 Hz IMU and 10 Hz GNSS. The initial

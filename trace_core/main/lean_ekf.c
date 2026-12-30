@@ -245,9 +245,47 @@ static void reset_gps_recovery(lean_ekf_t *filter) {
     filter->gps_recovery_duration_ms = GPS_OUTAGE_RECOVERY_MS;
 }
 
+static uint32_t gps_elapsed_ms(uint32_t now, uint32_t then) {
+    return now >= then ? now - then : GPS_WEEK_MS - then + now;
+}
+
+// Keep the two-fix estimate until a continuous window of moving fixes is available.
+static void update_speed_fit(lean_ekf_t *filter, uint32_t epoch_ms, float speed) {
+    enum { window = CONFIG_MT07_EKF_GPS_SPEED_WINDOW };
+    _Static_assert(window >= 2 && window <= sizeof(filter->speed_history) /
+                  sizeof(filter->speed_history[0]), "Invalid speed regression window");
+    if (window == 2) return;
+    if (!filter->acceleration_valid) filter->speed_count = 0;
+    if (speed < GPS_AID_MIN_SPEED_M_S) return;
+    if (filter->speed_count == window) {
+        memmove(filter->speed_history, filter->speed_history + 1,
+                (window - 1) * sizeof(filter->speed_history[0]));
+        --filter->speed_count;
+    }
+    const unsigned next = filter->speed_count++;
+    filter->speed_history[next].epoch_ms = epoch_ms;
+    filter->speed_history[next].speed_m_s = speed;
+    if (filter->speed_count < window) return;
+
+    // Relative epochs preserve millisecond resolution across GPS week rollover.
+    // Accepted pairs are at least 50 ms apart, so the time variance is positive.
+    double sum_t = 0, sum_v = 0, sum_tv = 0, sum_tt = 0;
+    for (unsigned i = window; i-- > 0;) {
+        const double t = -0.001 * gps_elapsed_ms(epoch_ms, filter->speed_history[i].epoch_ms);
+        const double v = filter->speed_history[i].speed_m_s;
+        sum_t += t;
+        sum_v += v;
+        sum_tv += t * v;
+        sum_tt += t * t;
+    }
+    filter->forward_m_s2 = (float)((window * sum_tv - sum_t * sum_v) /
+                                  (window * sum_tt - sum_t * sum_t));
+}
+
 void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
                   float north_m_s, float east_m_s, bool valid) {
     if (!valid) {
+        filter->speed_count = 0;
         filter->gps_valid = false;
         filter->acceleration_valid = false;
         reset_gps_recovery(filter);
@@ -256,8 +294,7 @@ void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
     if (filter->gps_valid && epoch_ms == filter->gps_epoch_ms) {
         return;
     }
-    const uint32_t dt_ms = epoch_ms >= filter->gps_epoch_ms ?
-        epoch_ms - filter->gps_epoch_ms : GPS_WEEK_MS - filter->gps_epoch_ms + epoch_ms;
+    const uint32_t dt_ms = gps_elapsed_ms(epoch_ms, filter->gps_epoch_ms);
     const uint32_t period_ms = 1000u / CONFIG_MT07_GPS_UPDATE_RATE_HZ;
     const uint32_t max_pair_ms = period_ms > 200 ? 2 * period_ms : 400;
     const bool consecutive = recent_gps(filter, timestamp_ms) && dt_ms >= 50 && dt_ms <= max_pair_ms;
@@ -295,6 +332,7 @@ void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
     if (!filter->acceleration_valid) {
         reset_gps_recovery(filter);
     }
+    update_speed_fit(filter, epoch_ms, speed);
     filter->gps_ms = timestamp_ms;
     filter->gps_epoch_ms = epoch_ms;
     filter->north_m_s = north_m_s;
