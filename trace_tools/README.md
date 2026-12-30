@@ -8,6 +8,7 @@ Standalone host applications, test equipment and development tools are organized
 | [trace_connect_windows](trace_connect_windows/) | Windows BLE telemetry companion | `build.ps1 -SelfTest` from the project directory, then `dist/TRACEConnect.exe` |
 | [trace_lab_hil](trace_lab_hil/) | ESP32-S3 CAN HiL generator, serial/BLE companion and automated validation | `idf.py build` from the project directory; build the Windows application with `dotnet publish companion/TRACELabHil.csproj -c Release -r win-x64 --self-contained true -o dist/companion` |
 | [sim_tools](sim_tools/) | Standalone EKF simulator, live cockpit, raw and graphical replay, Windows BLE simulator | See the [desktop build guide](sim_tools/README.md) |
+| [trace_matlab](trace_matlab/) | Firmware EKF simulation, MotoLog replay, Monte Carlo trials and tuning | Run `test_trace` then `run_simulation('corner')` in MATLAB |
 | [shared_ui](shared_ui/) | Shared Windows/HiL tachometer control | Compiled into the companion apps |
 | [diagnostics](diagnostics/) | GVRET CAN diagnostics and BMI270 serial plotter | `python diagnostics/check_can.py --help` or `python diagnostics/plot_bmi270.py --help` |
 | [maintenance](maintenance/) | GitHub Wiki exporter and Doxygen math filter | See [documentation maintenance](../wiki/Documentation.md) |
