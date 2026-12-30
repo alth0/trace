@@ -24,6 +24,12 @@
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
+// Keep sensor fusion separate from BLE on dual-core builds.
+enum {
+    IO_CORE = 0,
+    IMU_CORE = CONFIG_FREERTOS_NUMBER_OF_CORES > 1 ? 1 : IO_CORE,
+};
+
 /**
  * @brief Logging tag for the telemetry application.
  */
@@ -472,15 +478,17 @@ void app_main(void) {
     ESP_ERROR_CHECK(ble_telemetry_start(NULL));
     report_calibration(0, BLE_CALIBRATION_IDLE);
 
+    // run_imu initializes SPI and installs the GPIO DRDY ISR service on IMU_CORE.
     // SensorAPI FOC averages 128 sensor samples on this task's stack.
-    if (xTaskCreate(run_imu, "lean_imu", 8192, NULL, 5, NULL) != pdPASS) {
+    if (xTaskCreatePinnedToCore(run_imu, "lean_imu", 8192, NULL, 5, NULL, IMU_CORE) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the IMU task");
     }
-    if (xTaskCreate(run_gps, "lean_gps", 4096, NULL, 5, NULL) != pdPASS) {
+    if (xTaskCreatePinnedToCore(run_gps, "lean_gps", 4096, NULL, 5, NULL, IO_CORE) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the GPS task");
     }
     if (CONFIG_MT07_PIN_BATTERY_ADC >= 0 &&
-        xTaskCreate(battery_voltage_run, "battery_adc", 3072, NULL, 4, NULL) != pdPASS) {
+        xTaskCreatePinnedToCore(battery_voltage_run, "battery_adc", 3072, NULL, 4, NULL,
+                                IO_CORE) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the battery ADC task");
     }
     if (CONFIG_MT07_PIN_CAN_TX >= 0 && CONFIG_MT07_PIN_CAN_RX >= 0) {
