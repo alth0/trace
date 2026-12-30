@@ -6,6 +6,21 @@ the error. The MEX module compiles `trace_core/main/lean_ekf.c` directly.
 
 ## First run
 
+Open `trace_dashboard.m` and press **F5**, or enter `trace_dashboard` in
+the Command Window. The script runs all seven rides with the current MEX
+build, prints a comparison table and starts synchronized 3D playback.
+Use **Peak roll** or **Peak pitch** to pause at the largest absolute error.
+Drag the time slider to inspect a sample. Choose Rear for lean and Side for pitch.
+
+Edit the settings at the top to change the starting scenario, playback rate
+or sensor settings. Set `traceTrials` above zero to run the existing randomized
+Monte Carlo model for the initial scenario. The results remain in
+`traceTrialsTable`. Inspect any ride with `traceRides.wheelie.r` (estimate)
+or `traceRides.wheelie.b` (truth). The workspace variables `r,b,imu,gps`
+refer to the initial selection. Switching the viewer leaves them unchanged.
+
+## Compiler setup and regression checks
+
 Open this directory in MATLAB. Use a recent MATLAB release with a configured
 C MEX compiler. Synthetic rides need only base MATLAB. No ESP-IDF build or
 connected board is required.
