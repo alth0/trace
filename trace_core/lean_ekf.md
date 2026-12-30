@@ -37,7 +37,8 @@ applies the rotation, and starts a fresh EKF initialization.
 ## State and gyro prediction
 
 The state is roll `φ`, pitch `θ`, and the gyro biases `bₓ` and `bᵧ`
-on the body X and Y axes. Let `p, q, r` be the body gyro rates. In
+on the body X and Y axes. Let `p, q` be the body X and Y gyro rates and
+`r` the body Z rate after subtracting the stationary Z offset. In
 `predict()`, define `q̃ = q − bᵧ`, `k = sin(φ) q̃ + cos(φ) r`,
 and `l = cos(φ) q̃ − sin(φ) r`.
 
@@ -52,7 +53,8 @@ $$
 The filter advances the angles with a forward Euler step using the elapsed
 IMU timestamp. It wraps roll to the range −π through +π. Pitch outside ±75° or an
 IMU gap over 100 ms invalidates the estimate and requires reinitialization.
-The model uses body yaw rate `r` without estimating a separate yaw bias.
+The stationary Z offset stays fixed between initializations. It adds no
+state to the four-state covariance.
 
 For state order `[φ, θ, bₓ, bᵧ]`, the discrete prediction Jacobian is:
 
@@ -172,9 +174,9 @@ Throttle and braking can change body X specific force before the
 GPS-derived forward acceleration catches up. The filter compares the raw
 X sample with the X force predicted from pitch and forward acceleration.
 It averages the signed difference with a 40 ms time constant to reduce the
-effect of vibration. An absolute mismatch above 0.8 m/s² raises the body X
+effect of vibration. An absolute mismatch above 0.1 m/s² raises the body X
 measurement variance quadratically, up to 256 times its base value at
-2.4 m/s². The other axes keep their base measurement variance. As the
+0.3 m/s². The other axes keep their base measurement variance. As the
 mismatch falls, the X multiplier returns to 1 so the accelerometer can
 again correct pitch and the Y gyro bias at full weight.
 
@@ -187,7 +189,7 @@ while keeping the bias estimates fixed.
 
 Gravity aiding sets forward and right acceleration to zero. After
 initialization it requires 500 ms of consecutive samples with unavailable
-GPS acceleration, an inactive roll hold, absolute raw gyro X/Y/Z rates below
+GPS acceleration, an inactive roll hold, absolute rates `p, q, r` below
 0.03/0.04/0.02 rad/s respectively, and raw acceleration magnitude within
 0.22 m/s² of gravity. A failed check restarts the window. The measurement
 variance is at least 5.0 (m/s²)². A covariance-dependent floor also limits
@@ -215,6 +217,11 @@ below 0.08 rad/s, and no movement latched from a valid GPS speed of at least
 0.6 m/s. If movement has been latched, GPS loss keeps it latched until a
 valid fix reports a lower speed. Start with the motorcycle still, since
 the filter can initialize before it has GPS reception.
+
+The startup gate uses uncompensated body rates. The filter averages body Z
+over the accepted quiet samples. Motion, rejected tilt or an attitude reset
+discards the window. Subtracting this mean from subsequent Z readings keeps
+a constant offset from appearing as a turn in the lateral acceleration model.
 
 $$
 \begin{aligned}

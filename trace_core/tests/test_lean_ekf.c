@@ -17,7 +17,7 @@ static void test_static_and_gap(void) {
     lean_ekf_t filter = {0};
     lean_estimate_t estimate;
     float accel[3];
-    const float gyro[3] = {0.01f, -0.02f, 0.0f};
+    const float gyro[3] = {0.01f, -0.02f, 0.035f};
     const float roll = -18.0f * RAD_PER_DEG;
     const float pitch = 7.0f * RAD_PER_DEG;
     gravity_sample(roll, pitch, accel);
@@ -31,11 +31,40 @@ static void test_static_and_gap(void) {
     assert(!lean_ekf_update(&filter, 2700, accel, gyro, &estimate));
 }
 
+static void test_stationary_z_bias(void) {
+    lean_ekf_t filter = {0};
+    lean_estimate_t e;
+    const float accel[] = {0, 0, -G};
+    float gyro[] = {0, 0, -0.04f};
+    for (unsigned t = 0; t < 300; t += 10)
+        assert(!lean_ekf_update(&filter, t, accel, gyro, &e));
+    gyro[2] = 0.2f; // Motion invalidates the first window.
+    assert(!lean_ekf_update(&filter, 300, accel, gyro, &e));
+    for (unsigned t = 310; t <= 800; t += 10) {
+        gyro[2] = t % 20 ? 0.02f : 0.04f;
+        assert(lean_ekf_update(&filter, t, accel, gyro, &e) == (t == 800));
+    }
+    assert(fabsf(filter.gyro_z_bias_rad_s - 0.03f) < 1e-6f);
+    gyro[2] = 0.03f;
+    for (unsigned t = 810; t <= 5000; t += 10) {
+        if (t % 100 == 0) lean_ekf_gps(&filter, t, t, 30, 0, true);
+        assert(lean_ekf_update(&filter, t, accel, gyro, &e));
+        assert(fabsf(e.roll_rad) < 0.01f * RAD_PER_DEG);
+    }
+    assert(e.aiding == LEAN_GPS_AIDED);
+    lean_ekf_gps(&filter, 5100, 5100, 0, 0, true);
+    gyro[2] = -0.025f;
+    assert(!lean_ekf_update(&filter, 5200, accel, gyro, &e));
+    for (unsigned t = 5210; t <= 5700; t += 10)
+        assert(lean_ekf_update(&filter, t, accel, gyro, &e) == (t == 5700));
+    assert(fabsf(filter.gyro_z_bias_rad_s + 0.025f) < 1e-6f);
+}
+
 static void test_supported_turn(float yaw_rate) {
     lean_ekf_t filter = {0};
     lean_estimate_t estimate;
     const float initial_accel[3] = {0.0f, 0.0f, -G};
-    const float bias[3] = {0.011f, -0.008f, 0.0f};
+    const float bias[3] = {0.011f, -0.008f, -0.03f};
     for (uint32_t t = 0; t < 1000; t += 10) {
         lean_ekf_update(&filter, t, initial_accel, bias, &estimate);
     }
@@ -45,7 +74,7 @@ static void test_supported_turn(float yaw_rate) {
     const float lateral = speed * yaw_rate;
     const float roll = atanf(lateral / G);
     const float accel[3] = {0.0f, 0.0f, -hypotf(lateral, G)};
-    const float gyro[3] = {bias[0], bias[1] + yaw_rate * sinf(roll), yaw_rate * cosf(roll)};
+    const float gyro[3] = {bias[0], bias[1] + yaw_rate * sinf(roll), bias[2] + yaw_rate * cosf(roll)};
     for (uint32_t t = 1000; t <= 8000; t += 10) {
         if (t <= 7400 && t % 100 == 0) {
             const float heading = yaw_rate * (t - 1000) * 0.001f;
@@ -410,6 +439,7 @@ static void test_wheelie_downweights_acceleration(void) {
 
 int main(void) {
     test_static_and_gap();
+    test_stationary_z_bias();
     test_supported_turn(0.5f);
     test_supported_turn(-0.5f);
     test_dynamic_hold();

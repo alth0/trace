@@ -18,6 +18,12 @@ for name = {'corner','dropout','stress','slalom','braking','wheelie','hill'}
         assert(r.wheelieCount(end)==1);
     end
 end
+% A constant body-Z offset must not create a turn during straight braking.
+[reference,~,straight,fix] = run_simulation('braking',p,false);
+straight(:,7) = straight(:,7) + 0.03;
+shifted = run_ekf(straight,fix);
+assert(isequal(reference.valid,shifted.valid));
+assert(max(abs(reference.roll(reference.valid)-shifted.roll(shifted.valid))) < 1e-4);
 r = run_ekf(imu,zeros(0,5));
 assert(~any(r.aiding==3));
 imu(2,1) = imu(1,1);

@@ -216,7 +216,7 @@ static void update_wheelie(lean_ekf_t *filter, uint32_t now_ms, uint32_t dt_ms,
  * @param[in,out] filter Filter state and quiet-window tracker.
  * @param now_ms Current IMU timestamp in milliseconds.
  * @param gps_usable True when GPS acceleration is fresh and valid.
- * @param gyro Raw body angular rates in rad/s.
+ * @param gyro Body angular rates in rad/s with stationary Z bias removed.
  * @param accel_norm Raw specific-force magnitude in m/s².
  * @return True when gravity is eligible to correct the estimate.
  */
@@ -407,6 +407,12 @@ static void correct_axis(lean_ekf_t *filter, float measured, unsigned axis,
     }
 }
 
+static void reset_quiet_window(lean_ekf_t *filter) {
+    filter->quiet_ms = 0;
+    filter->quiet_samples = 0;
+    filter->gyro_z_bias_rad_s = 0.0f;
+}
+
 /**
  * @brief Seed attitude, gyro biases, and covariance after a quiet interval.
  * @param[in,out] filter Filter state and quiet-time accumulator.
@@ -418,14 +424,21 @@ static void correct_axis(lean_ekf_t *filter, float measured, unsigned axis,
  */
 static bool initialize(lean_ekf_t *filter, const float accel[3], const float gyro[3],
                        bool quiet, uint32_t dt_ms) {
-    filter->quiet_ms = quiet ? filter->quiet_ms + dt_ms : 0;
+    if (!quiet) {
+        reset_quiet_window(filter);
+        return false;
+    }
+    // At rest, the mean body Z rate is a fixed offset outside the four EKF states.
+    ++filter->quiet_samples;
+    filter->gyro_z_bias_rad_s += (gyro[2] - filter->gyro_z_bias_rad_s) / filter->quiet_samples;
+    filter->quiet_ms += dt_ms;
     if (filter->quiet_ms < CONFIG_MT07_IMU_STARTUP_BIAS_MS) {
         return false;
     }
 
     lean_gravity_angles(accel, &filter->state[ROLL], &filter->state[PITCH]);
     if (fabsf(filter->state[PITCH]) > MAX_PITCH_RAD) {
-        filter->quiet_ms = 0;
+        reset_quiet_window(filter);
         return false;
     }
     filter->state[BIAS_X] = gyro[0];
@@ -449,7 +462,7 @@ void lean_ekf_reset_attitude(lean_ekf_t *filter) {
     filter->initialized = false;
     filter->accel_average_valid = false;
     filter->longitudinal_residual_m_s2 = 0.0f;
-    filter->quiet_ms = 0;
+    reset_quiet_window(filter);
     filter->gravity_quiet_tracking = false;
     filter->dynamic_hold_until_ms = 0;
     filter->dynamic_hold_active = false;
@@ -457,7 +470,7 @@ void lean_ekf_reset_attitude(lean_ekf_t *filter) {
 }
 
 bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float accel[3],
-                     const float gyro[3], lean_estimate_t *estimate) {
+                     const float raw_gyro[3], lean_estimate_t *estimate) {
     uint32_t dt_ms = timestamp_ms - filter->imu_ms;
     filter->imu_ms = timestamp_ms;
     if (dt_ms > CONFIG_MT07_EKF_MAX_IMU_GAP_MS) {
@@ -465,6 +478,9 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
         dt_ms = 0;
     }
 
+    // Use raw rates during initialization and correct Z once for every subsequent use.
+    const float gyro[3] = {raw_gyro[0], raw_gyro[1],
+                           raw_gyro[2] - (filter->initialized ? filter->gyro_z_bias_rad_s : 0.0f)};
     const float accel_norm = norm3(accel);
     const bool gps_recent = recent_gps(filter, timestamp_ms);
     const bool quiet = !filter->gps_moving &&

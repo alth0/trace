@@ -228,14 +228,14 @@ config MT07_EKF_PITCH_RESIDUAL_AVERAGE_MS
 config MT07_EKF_PITCH_RESIDUAL_START_MM_S2
     int "Pitch lag variance onset (mm/s^2)"
     range 1 10000
-    default 800
+    default 100
     help
         Longitudinal mismatch at which the pitch variance starts increasing.
 
 config MT07_EKF_PITCH_RESIDUAL_WIDTH_MM_S2
     int "Pitch lag variance transition width (mm/s^2)"
     range 1 15000
-    default 1600
+    default 200
     help
         Additional longitudinal mismatch required to reach full pitch
         variance.
