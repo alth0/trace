@@ -166,11 +166,20 @@ Z & \sin(\phi)\,X & 0 & 0\\
 \end{aligned}
 $$
 
-The accelerometer correction uses the raw sample when it agrees with a
+The adaptive smoothing stage uses the raw sample when it agrees with a
 100 ms exponential average to within 0.60 m/s². Between 0.60 and 1.20 m/s²
 of vector difference it blends toward the average, using the full average
 above 1.20 m/s². A raw magnitude error greater than 5 m/s² skips both the
 averaging update and accelerometer correction for that sample.
+
+Before each 100 Hz correction, the EKF averages the current eligible
+smoothed vector and the preceding eligible vector if the samples are
+consecutive and 3 to 7 ms apart. At 200 Hz this cancels alternating
+100 Hz vibration and adds 2.5 ms of nominal accelerometer delay. Each
+tick saves the input to this two-tap filter, including on correction ticks.
+Rejected samples and attitude resets break the pair. Without a valid pair
+the correction uses only the current eligible vector. Gyro prediction and
+the virtual brake's exponential average are unchanged.
 
 `correct_axis()` updates X, Y, and Z sequentially and relinearizes after
 each axis. For one measurement `zᵢ`, use the corresponding row `Hᵢ` and

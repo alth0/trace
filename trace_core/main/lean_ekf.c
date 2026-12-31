@@ -557,6 +557,7 @@ void lean_ekf_reset_attitude(lean_ekf_t *filter) {
     filter->correction_phase_ms = 0;
     filter->correction_aiding = LEAN_GYRO_ONLY;
     filter->initialized = false;
+    filter->previous_accel_valid = false;
     filter->accel_average_valid = false;
     filter->longitudinal_residual_m_s2 = 0.0f;
     reset_quiet_window(filter);
@@ -648,12 +649,28 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
         }
         const float expected_norm = sqrtf(forward * forward + right * right +
                                           GRAVITY_M_S2 * GRAVITY_M_S2);
+        // Pair adjacent 200 Hz observations only. Allow +/-2 ms of timestamp jitter.
+        // Clear eligibility first so shocks, holds and failed gates break the pair.
+        const bool pair = filter->previous_accel_valid && dt_ms >= 3 && dt_ms <= 7;
+        filter->previous_accel_valid = false;
         if (fabsf(accel_norm - expected_norm) <= ACCEL_IMPULSE_ERROR_M_S2) {
             const float r_pitch_scale = pitch_variance_scale(filter, accel[0], forward, dt_ms);
             float measured_accel[3];
             accel_for_correction(filter, accel, dt_ms, measured_accel);
             const float measured_norm = norm3(measured_accel);
             const bool gps_correction = gps_aided && (quiet || fabsf(measured_norm - expected_norm) < (CONFIG_MT07_EKF_ACCEL_GPS_ERROR_MM_S2 * 0.001f));
+            if (gps_correction || gravity_aided) {
+                // Suppress alternating vibration before 100 Hz correction. Retain the
+                // unpaired input on every tick so this stays a two-tap FIR.
+                for (unsigned axis = 0; axis < 3; ++axis) {
+                    const float current = measured_accel[axis];
+                    if (correction_due && pair) {
+                        measured_accel[axis] = 0.5f * (current + filter->previous_accel[axis]);
+                    }
+                    filter->previous_accel[axis] = current;
+                }
+                filter->previous_accel_valid = true;
+            }
             if (!correction_due) {
                 // Keep BLE from alternating aided/gyro-only on prediction ticks.
                 if ((gps_correction && filter->correction_aiding == LEAN_GPS_AIDED) ||

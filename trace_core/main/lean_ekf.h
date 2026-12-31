@@ -49,6 +49,7 @@ typedef struct {
 typedef struct {
     float state[4]; /**< Roll, pitch, and X/Y gyro biases. */
     float covariance[4][4]; /**< State covariance in the same order as state. */
+    float previous_accel[3]; /**< Last eligible measurement before two-sample averaging. */
     float accel_average[3]; /**< Smoothed body specific force for use under vibration, in m/s². */
     float longitudinal_residual_m_s2; /**< Filtered disagreement along the accelerometer X axis. */
     uint32_t correction_phase_ms; /**< Elapsed time modulo the 10 ms correction period. */
@@ -62,6 +63,7 @@ typedef struct {
     uint32_t gps_recovery_elapsed_ms; /**< Time spent in the current GPS variance ramp, capped at its duration. */
     uint32_t gps_recovery_duration_ms; /**< Duration of the selected hold or outage recovery ramp. */
     bool initialized; /**< True if attitude and biases are initialized. */
+    bool previous_accel_valid; /**< Previous IMU update passed the accelerometer gates. */
     bool accel_average_valid; /**< True after the accelerometer average has been seeded. */
     bool gravity_quiet_tracking; /**< True while all GPS-less gravity checks pass. */
     bool dynamic_hold_active; /**< True when a hold deadline is pending, including at rollover. */

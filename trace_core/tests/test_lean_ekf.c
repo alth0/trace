@@ -467,6 +467,38 @@ static void test_wheelie_downweights_acceleration(void) {
     assert(fabsf(protected.roll_rad) < 0.1f * fabsf(normal.roll_rad));
 }
 
+static void test_rolling_accel_pair(void) {
+    lean_ekf_t f = {0};
+    lean_estimate_t e;
+    const float gyro[] = {0, 0, 0};
+    float accel[] = {0, 0, -G};
+    for (unsigned t = 0; t <= 2500; t += 5)
+        lean_ekf_update(&f, t, accel, gyro, &e);
+
+    // Every correction sees +0.5 m/s^2 without the two-tap filter.
+    // Vary spacing between 3 and 7 ms while keeping the correction phase fixed.
+    for (unsigned t = 2510; t <= 4500; t += 10) {
+        accel[1] = -0.5f;
+        assert(lean_ekf_update(&f, t - (3 + (t / 10) % 5), accel, gyro, &e));
+        accel[1] = 0.5f;
+        assert(lean_ekf_update(&f, t, accel, gyro, &e));
+        assert(e.aiding == LEAN_GRAVITY_AIDED);
+        assert(fabsf(e.roll_rad) < 1e-6f);
+    }
+
+    // A missed tick must not carry the previous +0.5 into a 10 ms update.
+    accel[1] = 0;
+    assert(lean_ekf_update(&f, 4510, accel, gyro, &e));
+    assert(fabsf(e.roll_rad) < 1e-6f);
+    const float shock[] = {0, 10, -35};
+    assert(lean_ekf_update(&f, 4515, shock, gyro, &e));
+    assert(!f.previous_accel_valid);
+    assert(lean_ekf_update(&f, 4520, accel, gyro, &e));
+    assert(fabsf(e.roll_rad) < 1e-6f);
+    lean_ekf_reset_attitude(&f);
+    assert(!f.previous_accel_valid);
+}
+
 static void test_multirate(void) {
     lean_ekf_t filter = {0};
     lean_estimate_t e;
@@ -490,6 +522,7 @@ static void test_multirate(void) {
 }
 
 int main(void) {
+    test_rolling_accel_pair();
     test_multirate();
     test_static_and_gap();
     test_stationary_z_bias();
