@@ -282,6 +282,15 @@ static void on_gps(const gps_sample_t *sample) {
     stat_gps_sample(sample->position_valid && sample->speed_accuracy_mm_s <= CONFIG_MT07_GPS_MAX_SPEED_ERROR_MM_S);
     xQueueOverwrite(fusion_gps, sample);
     ble_telemetry_submit_gps(sample);
+
+    // Report receiver traffic separately from fix quality, without logging coordinates.
+    static uint32_t received, last_report_ms;
+    ++received;
+    if (received == 1 || sample->timestamp_ms - last_report_ms >= 10000) {
+        last_report_ms = sample->timestamp_ms;
+        ESP_LOGI(TAG, "NAV-PVT received=%" PRIu32 " fix=%u satellites=%u BLE=%d",
+                 received, sample->fix_type, sample->satellites, ble_telemetry_connected());
+    }
 }
 
 /**
@@ -481,6 +490,9 @@ void app_main(void) {
     restore_mount();
     fusion_gps = xQueueCreate(1, sizeof(gps_sample_t));
     ESP_ERROR_CHECK(fusion_gps ? ESP_OK : ESP_ERR_NO_MEM);
+    // Per-notification INFO logs can saturate the 115200 baud console and
+    // starve the GPS task on the NimBLE host core at 100 Hz.
+    esp_log_level_set("NimBLE", ESP_LOG_WARN);
     esp_err_t ble_err = ble_telemetry_start(NULL);
     if (ble_err != ESP_OK) {
         ESP_LOGE(TAG, "BLE startup failed (%s)", esp_err_to_name(ble_err));
