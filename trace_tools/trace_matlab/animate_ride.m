@@ -33,6 +33,6 @@ while isgraphics(fig)
     drawnow
     if k == numel(r.time), break; end
     pause(0.02);
-    k = min(numel(r.time),1+floor(100*rate*toc(clockStart)));
+    k = min(numel(r.time),1+floor(rate*toc(clockStart)/(b.time(2)-b.time(1))));
 end
 end

@@ -20,9 +20,14 @@ $$
 The rotations act right to left. At zero mounting angles the sensor axes
 must already point forward, right, and down. The accelerometer scale is
 `8 g / 32768` per count, with `g = 9.80665 m/s²`. The gyroscope scale is
-`1000 °/s / 32768` per count. The EKF uses radians, radians per second,
+`500 °/s / 32768` per count. The EKF uses radians, radians per second,
 meters, and seconds. Specific force on an upright stationary
 motorcycle reads approximately `[0, 0, -g]` in body coordinates.
+
+Core samples both sensors at 200 Hz with OSR4. Prediction and adaptive
+accelerometer smoothing run at the sample rate. The filter schedules one
+correction every 10 ms subject to the measurement gates. BLE and MotoLog
+retain the 1000 deg/s gyro scale for compatibility.
 
 At boot the firmware restores the roll and pitch from ESP32 NVS, with
 `menuconfig` angles as the fallback. The configured ψₘ always supplies the

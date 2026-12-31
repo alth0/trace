@@ -70,7 +70,7 @@ esp_err_t bmi270_test_connection(void);
  * @brief Configure the BMI270 and stream motion samples as CSV on stdout.
  *
  * Call @ref bmi270_test_connection() first to set up SPI. The accelerometer
- * and gyroscope are configured for 100 Hz, with ranges of ±8 g and ±1000 °/s.
+ * and gyroscope are configured for the selected ODR, ranges and bandwidths.
  * Keep the assembly still during the volatile retrim at initialization.
  * A row is printed when both sensors report fresh data.
  *

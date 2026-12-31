@@ -45,7 +45,7 @@ least-squares fit once full. Restore stock settings with `build_mex()`.
 
 ## Rides
 
-Each scenario runs for 60 s with 100 Hz IMU and 10 Hz GNSS. The initial
+Each scenario runs for 60 s with 200 Hz IMU, 100 Hz correction slots and 10 Hz GNSS. Synthetic gyro samples use the 500 deg/s range. MotoLog replay retains the 1000 deg/s wire scale. The simulation does not reproduce the Bosch OSR4 frequency response. The initial
 stationary interval gives the EKF time to initialize. Positive roll leans
 right and positive pitch raises the nose. The animation uses a heading-following
 camera with a schematic bike. It compares roll and pitch only.

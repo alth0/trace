@@ -467,7 +467,30 @@ static void test_wheelie_downweights_acceleration(void) {
     assert(fabsf(protected.roll_rad) < 0.1f * fabsf(normal.roll_rad));
 }
 
+static void test_multirate(void) {
+    lean_ekf_t filter = {0};
+    lean_estimate_t e;
+    float accel[] = {0, 0, -G};
+    float gyro[] = {0, 0, 0};
+    for (uint32_t t = 0; t <= 2500; t += 5)
+        lean_ekf_update(&filter, t, accel, gyro, &e);
+    assert(e.aiding == LEAN_GRAVITY_AIDED);
+    assert(filter.correction_phase_ms == 0);
+    gravity_sample(0.1f, 0, accel);
+    gyro[0] = 0.01f;
+    assert(lean_ekf_update(&filter, 2505, accel, gyro, &e));
+    assert(fabsf(e.roll_rad - 0.00005f) < 1e-6f);
+    assert(e.aiding == LEAN_GRAVITY_AIDED);
+    assert(lean_ekf_update(&filter, 2510, accel, gyro, &e));
+    assert(e.roll_rad > 0.0001f);
+    assert(lean_ekf_update(&filter, 2515, accel, gyro, &e));
+    assert(filter.correction_phase_ms == 5);
+    assert(!lean_ekf_update(&filter, 2700, accel, gyro, &e));
+    assert(filter.correction_phase_ms == 0);
+}
+
 int main(void) {
+    test_multirate();
     test_static_and_gap();
     test_stationary_z_bias();
     test_supported_turn(0.5f);

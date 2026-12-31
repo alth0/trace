@@ -49,7 +49,7 @@ Normal indication resumes automatically. Calibration takes priority.
 | 4 | No recognized vehicle CAN frame in the last 500 ms. |
 | 5 | BLE service initialization failed. |
 | 6 | EKF estimate unavailable. |
-| 7 | IMU sample gap of at least two periods (20 ms at 100 Hz) within the last 5 seconds. |
+| 7 | IMU sample gap of at least two periods (10 ms at 200 Hz) within the last 5 seconds. |
 
 Use **TRACE Core status LED** in menuconfig to change the heartbeat interval,
 toggle startup and heartbeat, calibration feedback, IMU fault indication or

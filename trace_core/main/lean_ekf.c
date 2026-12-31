@@ -14,6 +14,7 @@
  * @brief Standard gravitational acceleration in meters per second squared.
  */
 #define GRAVITY_M_S2 9.80665f
+#define CORRECTION_PERIOD_MS 10u
 /**
  * @brief Half a revolution in radians.
  */
@@ -497,6 +498,8 @@ void lean_ekf_reset_attitude(lean_ekf_t *filter) {
         finish_wheelie(filter);
     }
     filter->wheelie_lift_recent = false;
+    filter->correction_phase_ms = 0;
+    filter->correction_aiding = LEAN_GYRO_ONLY;
     filter->initialized = false;
     filter->accel_average_valid = false;
     filter->longitudinal_residual_m_s2 = 0.0f;
@@ -531,6 +534,11 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
         }
         aiding = LEAN_GRAVITY_AIDED;
     } else if (dt_ms != 0) {
+        // Keep prediction and all gates at IMU rate. Discard missed slots after
+        // a gap rather than applying multiple corrections to one observation.
+        filter->correction_phase_ms += dt_ms;
+        const bool correction_due = filter->correction_phase_ms >= CORRECTION_PERIOD_MS;
+        filter->correction_phase_ms %= CORRECTION_PERIOD_MS;
         const float roll_rate = predict(filter, gyro, dt_ms * 0.001f);
         update_wheelie(filter, timestamp_ms, dt_ms, gyro[1],
                       gps_recent ? filter->speed_m_s : 0.0f);
@@ -585,12 +593,18 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
             accel_for_correction(filter, accel, dt_ms, measured_accel);
             const float measured_norm = norm3(measured_accel);
             const bool gps_correction = gps_aided && (quiet || fabsf(measured_norm - expected_norm) < (CONFIG_MT07_EKF_ACCEL_GPS_ERROR_MM_S2 * 0.001f));
-            if (gps_correction || gravity_aided) {
+            if (!correction_due) {
+                // Keep BLE from alternating aided/gyro-only on prediction ticks.
+                if ((gps_correction && filter->correction_aiding == LEAN_GPS_AIDED) ||
+                    (gravity_aided && filter->correction_aiding == LEAN_GRAVITY_AIDED)) {
+                    aiding = filter->correction_aiding;
+                }
+            } else if (gps_correction || gravity_aided) {
                 const float base_variance = gps_aided ? (CONFIG_MT07_EKF_R_GPS_TEN_THOUSANDTHS * 0.0001f) * gps_r_scale : GRAVITY_FALLBACK_VARIANCE;
                 const float measurement_variance = base_variance *
                     (filter->wheelie.wheelie_active ? WHEELIE_R_SCALE : 1.0f);
                 // Bound how much of each innovation is applied after a long outage.
-                const float min_variance_ratio = gravity_aided ? GRAVITY_CORRECTION_MS / dt_ms : 0.0f;
+                const float min_variance_ratio = gravity_aided ? GRAVITY_CORRECTION_MS / fmaxf(dt_ms, CORRECTION_PERIOD_MS) : 0.0f;
                 // Body X is the pitch-only row of the acceleration Jacobian.
                 correct_axis(filter, measured_accel[0], 0, forward, right,
                              measurement_variance * r_pitch_scale, min_variance_ratio);
@@ -611,6 +625,7 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
 
     filter->wheelie.wheelie_current_pitch_deg =
         filter->state[PITCH] / LEAN_DEG_TO_RAD - filter->road_pitch_baseline_deg;
+    filter->correction_aiding = aiding;
     *estimate = (lean_estimate_t) {
         .timestamp_ms = timestamp_ms,
         .roll_rad = remainderf(filter->state[ROLL], 2.0f * PI_RAD),

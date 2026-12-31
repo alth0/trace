@@ -336,7 +336,14 @@ static void on_imu(const bmi270_sample_t *sample) {
     const float forward_m_s2 = virtual_brake_net_accel(filter.accel_average[0], grade_rad);
     ble_telemetry_submit_brake_input(forward_m_s2, estimate_valid && filter.accel_average_valid);
     ble_telemetry_submit_lean(&output);
-    ble_telemetry_submit_imu(sample);
+    // Existing Connect clients and MotoLog files use a fixed +/-1000 dps scale.
+    // Keep full sensor resolution for fusion and calibration above.
+    bmi270_sample_t wire = *sample;
+    for (unsigned i = 0; i < 3; ++i) {
+        const int32_t scaled = (int32_t)sample->gyro[i] * BMI270_GYRO_RANGE_DPS / 1000;
+        wire.gyro[i] = scaled < INT16_MIN ? INT16_MIN : scaled > INT16_MAX ? INT16_MAX : scaled;
+    }
+    ble_telemetry_submit_imu(&wire);
 }
 
 static bool gyro_retrim_requested(void) {

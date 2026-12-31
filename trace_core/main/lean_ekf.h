@@ -33,7 +33,7 @@ typedef struct {
     uint32_t timestamp_ms; /**< IMU sample time in device uptime milliseconds. */
     float roll_rad; /**< Roll in radians. Positive is right lean. */
     float pitch_rad; /**< Pitch in radians. Positive is nose up. */
-    lean_aiding_t aiding; /**< Correction used for this estimate. */
+    lean_aiding_t aiding; /**< Latest eligible correction mode. */
     lean_wheelie_t wheelie;
 } lean_estimate_t;
 
@@ -45,6 +45,8 @@ typedef struct {
     float covariance[4][4]; /**< State covariance in the same order as state. */
     float accel_average[3]; /**< Smoothed body specific force for use under vibration, in m/s². */
     float longitudinal_residual_m_s2; /**< Filtered disagreement along the accelerometer X axis. */
+    uint32_t correction_phase_ms; /**< Elapsed time modulo the 10 ms correction period. */
+    lean_aiding_t correction_aiding; /**< Latest correction mode between measurement updates. */
     uint32_t imu_ms; /**< Previous IMU timestamp in device uptime milliseconds. */
     uint32_t quiet_ms; /**< Accumulated quiet time before initialization. */
     uint32_t quiet_samples; /**< Number of samples in the current stationary mean. */

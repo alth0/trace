@@ -1,6 +1,7 @@
 function b = motorcycle_model(name)
 % Prescribed kinematics in a horizontal heading frame. Positive yaw turns right.
-t = (0:0.01:60)';
+dt = 1/200;
+t = (0:dt:60)';
 g = 9.80665;
 step = @(start,len) smoothstep((t-start)/len);
 pulse = @(a,b,len) step(a,len)-step(b,len);
@@ -27,7 +28,7 @@ switch char(name)
         error('TRACE:scenario','Choose corner, dropout, stress, slalom, braking, wheelie or hill.');
 end
 % Horizontal speed and grade give upward velocity on a climb.
-dt = 0.01;
+
 af = gradient(speed,dt);
 ar = speed.*yaw;
 down = -g - gradient(speed.*tan(grade),dt);
