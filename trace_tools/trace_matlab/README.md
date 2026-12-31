@@ -4,6 +4,32 @@ Run the production four-state lean EKF on a synthetic ride or recorded sensor
 data. MATLAB generates the measurements, visualizes the estimate and scores
 the error. The MEX module compiles `trace_core/main/lean_ekf.c` directly.
 
+## Compare attitude with and without CAN velocity aiding
+
+Run the following in this folder after changing firmware sources.
+
+```matlab
+build_mex
+scores = compare_attitude(42:51)
+compare_velocity('braking')
+```
+
+`compare_attitude` builds paired inputs for the original GNSS regression
+and the integrated CAN/GNSS attitude EKF. The table gives mean per-run
+roll and pitch RMSE, mean per-run peak absolute errors (degrees) and valid
+fractions. Both builds are scored on the same jointly valid samples.
+The last three cases repeat the corner with individual sources removed.
+`trace_fused_mex(imu,gps,wheels)` takes an N-by-2 matrix in m/s, front then
+rear, with NaN for every axis without a fresh observation on that IMU tick.
+The standard dashboard continues to use the GNSS regression build.
+
+`compare_velocity` isolates the two-state velocity filter for acceleration
+plots. It does not apply the attitude filter's wheelie and correction gates.
+Both comparisons use nominal 10 Hz front and 20 Hz rear observations, 20 and
+15 ms delivery delays, 0.03 m/s wheel noise and 0.01 km/h quantization.
+The wheelie test reduces front speed and stress adds rear slip during a
+GNSS outage. These are synthetic inputs, not measured ECU characteristics.
+
 ## First run
 
 Open `trace_dashboard.m` and press **F5**, or enter `trace_dashboard` in

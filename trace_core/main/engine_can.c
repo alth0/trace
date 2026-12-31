@@ -8,6 +8,33 @@
 #include "esp_twai.h"
 #include "sdkconfig.h"
 #include "vehicle_can_decode.h"
+#ifdef CONFIG_MT07_EKF_CAN_VELOCITY_AIDING
+#include "freertos/FreeRTOS.h"
+#include "vehicle_velocity.h"
+
+static portMUX_TYPE wheel_lock = portMUX_INITIALIZER_UNLOCKED;
+static struct {
+    uint32_t ms;
+    uint16_t raw;
+    bool pending;
+} wheels[2];
+
+unsigned engine_can_take_wheels(uint16_t raw[2]) {
+    unsigned mask = 0;
+    portENTER_CRITICAL(&wheel_lock);
+    const uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
+    for (unsigned i = 0; i < 2; ++i) {
+        // Discard pre-calibration samples and never replay a held CAN value.
+        if (wheels[i].pending && now - wheels[i].ms <= 25) {
+            raw[i] = wheels[i].raw;
+            mask |= 1u << i;
+        }
+        wheels[i].pending = false;
+    }
+    portEXIT_CRITICAL(&wheel_lock);
+    return mask;
+}
+#endif
 
 static const char *TAG = "ENGINE_CAN";
 /** Only the CAN receive ISR modifies this snapshot; BLE receives copies. */
@@ -33,6 +60,17 @@ static bool receive_engine_frame(twai_node_handle_t node, const twai_rx_done_eve
         return false;
     }
     atomic_store_explicit(&last_frame_ms, now, memory_order_relaxed);
+#ifdef CONFIG_MT07_EKF_CAN_VELOCITY_AIDING
+    if (frame.header.id == 0x765 || frame.header.id == 0x756) {
+        const bool front = frame.header.id == 0x765;
+        const unsigned i = front ? VV_FRONT : VV_REAR;
+        portENTER_CRITICAL_ISR(&wheel_lock);
+        wheels[i].ms = now;
+        wheels[i].raw = front ? latest.front_speed : latest.rear_speed;
+        wheels[i].pending = true;
+        portEXIT_CRITICAL_ISR(&wheel_lock);
+    }
+#endif
     return ble_telemetry_submit_vehicle_from_isr(&latest);
 }
 

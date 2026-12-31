@@ -148,10 +148,12 @@ static float pitch_variance_scale(lean_ekf_t *filter, float accel_x, float forwa
  * @param now_ms Current device uptime in milliseconds.
  * @return True if a valid velocity was received within the age limit.
  */
+#ifndef CONFIG_MT07_EKF_CAN_VELOCITY_AIDING
 static bool recent_gps(const lean_ekf_t *filter, uint32_t now_ms) {
     return filter->gps_valid && now_ms - filter->gps_ms <= GPS_MAX_AGE_MS;
 }
 
+#endif
 static void finish_wheelie(lean_ekf_t *filter) {
     if (filter->wheelie.wheelie_duration_ms >= WHEELIE_MIN_DURATION_MS) {
         ++filter->wheelie.wheelie_count;
@@ -246,6 +248,58 @@ static void reset_gps_recovery(lean_ekf_t *filter) {
     filter->gps_recovery_duration_ms = GPS_OUTAGE_RECOVERY_MS;
 }
 
+#ifdef CONFIG_MT07_EKF_CAN_VELOCITY_AIDING
+void lean_ekf_wheel(lean_ekf_t *f, velocity_source_t source, float speed) {
+    if (source != VV_FRONT && source != VV_REAR) return;
+    f->pending_speed[source] = speed;
+    f->pending_mask |= 1u << source;
+}
+
+void lean_ekf_gps(lean_ekf_t *f, uint32_t now, uint32_t epoch,
+                  float north, float east, bool valid) {
+    if (!valid) {
+        f->gps_valid = false;
+        f->pending_mask &= ~(1u << VV_GNSS);
+        f->velocity.active &= ~(1u << VV_GNSS);
+        return;
+    }
+    if (f->gps_valid && epoch == f->gps_epoch_ms) return;
+    f->gps_ms = now;
+    f->gps_epoch_ms = epoch;
+    f->gps_valid = true;
+    f->pending_speed[VV_GNSS] = hypotf(north, east);
+    f->pending_mask |= 1u << VV_GNSS;
+}
+
+// All arrivals are quantized to the consuming IMU tick, never mixed across clocks.
+static void update_velocity(lean_ekf_t *f, uint32_t now) {
+    vehicle_velocity_t *v = &f->velocity;
+    const velocity_noise_t *noise = &velocity_default_noise;
+    velocity_predict(v, noise, now);
+    if (f->wheelie.wheelie_active) {
+        f->pending_mask &= ~(1u << VV_FRONT);
+        v->seen &= ~(1u << VV_FRONT);
+        v->active &= ~(1u << VV_FRONT);
+        v->disagreement = false;
+    }
+    if ((int32_t)(now - f->gps_ms) > GPS_MAX_AGE_MS)
+        f->pending_mask &= ~(1u << VV_GNSS);
+    // GNSS goes first when sources arrive together.
+    for (int i = VV_GNSS; i >= VV_FRONT; --i) {
+        if (f->pending_mask & (1u << i))
+            velocity_observe(v, noise, now, i, f->pending_speed[i]);
+    }
+    f->pending_mask = 0;
+    f->speed_m_s = v->active ? v->speed : 0;
+    f->forward_m_s2 = v->active ? v->acceleration : 0;
+    if (v->active)
+        f->gps_moving = v->speed >= CONFIG_MT07_EKF_GPS_MOVING_SPEED_MM_S * 0.001f;
+    // Unresolved disagreement without a ground reference cannot support tilt.
+    f->acceleration_valid = v->active && v->speed >= GPS_AID_MIN_SPEED_M_S &&
+        (!v->disagreement || (v->active & (1u << VV_GNSS))) &&
+        v->paa < 16.0f && fabsf(v->acceleration) <= CONFIG_MT07_EKF_GPS_MAX_ACCEL_M_S2;
+}
+#else
 static uint32_t gps_elapsed_ms(uint32_t now, uint32_t then) {
     return now >= then ? now - then : GPS_WEEK_MS - then + now;
 }
@@ -342,6 +396,8 @@ void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
     filter->gps_valid = true;
     filter->gps_moving = speed >= (CONFIG_MT07_EKF_GPS_MOVING_SPEED_MM_S * 0.001f);
 }
+
+#endif
 
 /**
  * @brief Propagate attitude and covariance with the gyro rates and process noise.
@@ -523,7 +579,12 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
     const float gyro[3] = {raw_gyro[0], raw_gyro[1],
                            raw_gyro[2] - (filter->initialized ? filter->gyro_z_bias_rad_s : 0.0f)};
     const float accel_norm = norm3(accel);
+#ifdef CONFIG_MT07_EKF_CAN_VELOCITY_AIDING
+    update_velocity(filter, timestamp_ms);
+    const bool gps_recent = filter->velocity.active != 0;
+#else
     const bool gps_recent = recent_gps(filter, timestamp_ms);
+#endif
     const bool quiet = !filter->gps_moving &&
                        fabsf(accel_norm - GRAVITY_M_S2) < (CONFIG_MT07_IMU_STARTUP_ACCEL_BAND_MM_S2 * 0.001f) &&
                        norm3(gyro) < (CONFIG_MT07_IMU_STARTUP_MAX_GYRO_MRAD_S * 0.001f);
@@ -600,7 +661,16 @@ bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float acce
                     aiding = filter->correction_aiding;
                 }
             } else if (gps_correction || gravity_aided) {
-                const float base_variance = gps_aided ? (CONFIG_MT07_EKF_R_GPS_TEN_THOUSANDTHS * 0.0001f) * gps_r_scale : GRAVITY_FALLBACK_VARIANCE;
+                float base_variance = gps_aided ? (CONFIG_MT07_EKF_R_GPS_TEN_THOUSANDTHS * 0.0001f) * gps_r_scale : GRAVITY_FALLBACK_VARIANCE;
+#ifdef CONFIG_MT07_EKF_CAN_VELOCITY_AIDING
+                if (gps_aided) {
+                    const vehicle_velocity_t *v = &filter->velocity;
+                    // Project velocity uncertainty through lateral acceleration = v * yaw rate.
+                    const float rate = right / v->speed;
+                    base_variance += v->paa + rate * rate * v->pvv;
+                    if (!(v->active & (1u << VV_GNSS)) || v->disagreement) base_variance *= 2;
+                }
+#endif
                 const float measurement_variance = base_variance *
                     (filter->wheelie.wheelie_active ? WHEELIE_R_SCALE : 1.0f);
                 // Bound how much of each innovation is applied after a long outage.

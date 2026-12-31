@@ -4,6 +4,12 @@
  */
 #pragma once
 
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"
+#endif
+#ifdef CONFIG_MT07_EKF_CAN_VELOCITY_AIDING
+#include "vehicle_velocity.h"
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -64,6 +70,12 @@ typedef struct {
 
     uint32_t gps_ms; /**< Latest accepted GPS receive time in device uptime milliseconds. */
     uint32_t gps_epoch_ms; /**< Latest accepted GPS time of week in milliseconds. */
+#ifdef CONFIG_MT07_EKF_CAN_VELOCITY_AIDING
+    vehicle_velocity_t velocity;
+    float pending_speed[VV_SOURCES];
+    unsigned pending_mask;
+    float speed_m_s, forward_m_s2;
+#else
     float north_m_s; /**< Latest north velocity in m/s. */
     float east_m_s; /**< Latest east velocity in m/s. */
     float speed_m_s; /**< Latest horizontal speed in m/s. */
@@ -75,6 +87,7 @@ typedef struct {
         float speed_m_s;
     } speed_history[8]; /**< Accepted GNSS fixes in chronological order. */
     unsigned speed_count;
+#endif
     bool gps_valid; /**< True after a receiver fix passes validation. */
     bool gps_moving; /**< Last accepted velocity indicated movement. */
     bool acceleration_valid; /**< True if the GPS velocity pair yielded usable acceleration. */
@@ -120,3 +133,8 @@ void lean_ekf_gps(lean_ekf_t *filter, uint32_t timestamp_ms, uint32_t epoch_ms,
  */
 bool lean_ekf_update(lean_ekf_t *filter, uint32_t timestamp_ms, const float accel[3],
                      const float gyro[3], lean_estimate_t *estimate);
+
+#ifdef CONFIG_MT07_EKF_CAN_VELOCITY_AIDING
+/** Stage a fresh wheel observation for the next IMU step. */
+void lean_ekf_wheel(lean_ekf_t *filter, velocity_source_t source, float speed_m_s);
+#endif

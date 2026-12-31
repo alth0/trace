@@ -6,6 +6,38 @@ This ESP-IDF project runs the four-state roll/pitch EKF and advertises as **TRAC
 
 Flash the board, attach the external antenna and keep the motorcycle upright and still through BMI270 initialization, restoration of saved CRT/FOC values and EKF initialization. Press and release **FUNC** to start a mounting tare. The firmware saves roll and pitch to ESP32 NVS and restores them on boot. Configure yaw under **IMU & Sensor Acquisition** in the [TRACE menu](../wiki/Menuconfig.md). [Mounting and calibration](https://github.com/alth0/mt07-esp32s3-telmod/blob/main/wiki/03-Hardware-Mounting-and-Calibration.md)
 
+## Velocity source for attitude estimation
+
+The default build uses GNSS speed regression. To try the integrated filter,
+enable **Use CAN wheel speeds and GNSS for attitude aiding** in menuconfig
+(`CONFIG_MT07_EKF_CAN_VELOCITY_AIDING`) and rebuild. Disable it to return
+to regression. The firmware compiles one estimator and runs it in the IMU
+task. There is no shadow task, event queue or comparison log.
+
+The optional two-state filter predicts speed and longitudinal acceleration
+at each IMU step. Front (`0x765`) and rear (`0x756`) wheel speeds are
+decoded in 0.01 km/h units. Each axle supplies its latest new reading once.
+Readings older than 25 ms at handoff are discarded. GNSS and wheel arrivals
+are applied on the next IMU tick without ECU or receiver delay compensation.
+No rear pulse counter is used.
+
+* Rear speed expires after 150 ms. Front and GNSS expire after 300 ms.
+  Wheel loss leaves a GNSS-only Kalman filter. GNSS loss allows wheel-only
+  aiding with doubled variance. With no fresh speed, the existing gravity
+  qualification and gyro prediction apply.
+* The filter rejects innovations beyond five standard deviations. If the
+  axle difference exceeds the larger of 1 m/s and 5% of incoming wheel speed,
+  that wheel's variance increases 16-fold. Unresolved disagreement without
+  GNSS suspends dynamic corrections. A detected wheelie suppresses front input.
+* Acceleration aiding requires the configured minimum speed and acceleration
+  limit, and acceleration variance below 16 (m/s^2)^2. Velocity uncertainty
+  increases measurement variance. BLE aiding code 3 denotes dynamic aiding
+  in this build and does not guarantee a current GNSS fix.
+
+The CAN option is experimental. Both wheels can share rolling-radius errors.
+Paired simulations improved braking but increased hill and slalom pitch error.
+See [MATLAB comparison](../trace_tools/trace_matlab/README.md) before enabling it.
+
 ## STAT and FUNC
 
 The status task drives STAT (GPIO21) and debounces FUNC (GPIO14) on Core 1

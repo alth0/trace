@@ -296,6 +296,13 @@ static void on_imu(const bmi270_sample_t *sample) {
                      gps.east_mm_s * 0.001f, valid);
     }
 
+#ifdef CONFIG_MT07_EKF_CAN_VELOCITY_AIDING
+    uint16_t raw[2];
+    const unsigned fresh = engine_can_take_wheels(raw);
+    for (unsigned i = 0; i < 2; ++i) {
+        if (fresh & (1u << i)) lean_ekf_wheel(&filter, i, raw[i] / 360.0f);
+    }
+#endif
     update_gyro_calibration(sample);
     update_foc_calibration(sample);
     update_mount_calibration(sample);

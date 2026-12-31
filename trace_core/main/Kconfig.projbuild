@@ -6,6 +6,13 @@ config MT07_PROJECT_KIND
 
 rsource "../../components/trace_config/Kconfig.trace"
 
+config MT07_EKF_CAN_VELOCITY_AIDING
+    bool "Use CAN wheel speeds and GNSS for attitude aiding"
+    default n
+    help
+        Fuse front and rear wheel speeds with GNSS in the IMU task.
+        Disable to use the original GNSS-only speed regression.
+
 menu "TRACE Core status LED"
     depends on MT07_PIN_STAT >= 0
 
