@@ -164,8 +164,18 @@ static int read_telemetry(uint16_t connection, uint16_t attribute,
 
 #ifdef CONFIG_MT07_PROJECT_ATTITUDE
 /** Accept a one-byte start request and hand it off to the IMU task. */
+#ifdef CONFIG_MT07_OTA
+extern int maintenance_register(void);
+extern void maintenance_disconnect(void);
+extern bool maintenance_active(void);
+#endif
+
 static int access_calibration(uint16_t connection, uint16_t attribute,
                               struct ble_gatt_access_ctxt *context, void *arg) {
+#ifdef CONFIG_MT07_OTA
+    if (maintenance_active() && context->op == BLE_GATT_ACCESS_OP_WRITE_CHR)
+        return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+#endif
     if (context->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
         return read_telemetry(connection, attribute, context, arg);
     }
@@ -209,6 +219,9 @@ static int access_calibration(uint16_t connection, uint16_t attribute,
  */
 static int access_can(uint16_t connection, uint16_t attribute,
                       struct ble_gatt_access_ctxt *context, void *arg) {
+#ifdef CONFIG_MT07_OTA
+    if (maintenance_active()) return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
+#endif
     (void)connection;
     (void)attribute;
     (void)arg;
@@ -393,6 +406,9 @@ static void publish_engine(struct ble_npl_event *event) {
  * @param event Publish event from the host queue.
  */
 static void publish_samples(struct ble_npl_event *event) {
+#ifdef CONFIG_MT07_OTA
+    if (maintenance_active()) return;
+#endif
     (void)event;
     if (!ble_hs_synced()) {
         return;
@@ -541,11 +557,21 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
         } else {
             atomic_store(&connected, true);
             ESP_LOGI(TAG, "Phone connected");
-            const struct ble_gap_upd_params preferred = {
+            struct ble_gap_upd_params preferred = {
                 .itvl_min = BLE_GAP_CONN_ITVL_MS(15),
                 .itvl_max = BLE_GAP_CONN_ITVL_MS(30),
                 .supervision_timeout = 400, // 4 seconds in 10 ms units.
             };
+#ifdef CONFIG_MT07_OTA
+            if (maintenance_active()) {
+                preferred.itvl_min = 6;  // 7.5 ms, in 1.25 ms units
+                preferred.itvl_max = 12;
+                uint16_t conn = event->connect.conn_handle;
+                ble_gap_set_data_len(conn, 251, 2120);
+                // Allow both 1M and 2M, subject to central support.
+                ble_gap_set_prefered_le_phy(conn, 3, 3, 0);
+            }
+#endif
             int result = ble_gap_update_params(event->connect.conn_handle, &preferred);
             if (result != 0) {
                 ESP_LOGI(TAG, "Connection interval request was not queued (%d)", result);
@@ -553,6 +579,9 @@ static int on_gap_event(struct ble_gap_event *event, void *arg) {
         }
         break;
     case BLE_GAP_EVENT_DISCONNECT:
+#ifdef CONFIG_MT07_OTA
+        maintenance_disconnect();
+#endif
         atomic_store(&connected, false);
 #ifdef CONFIG_MT07_BLE_CAN_CAPTURE
         can_capture.subscribe(event->disconnect.conn.conn_handle, false);
@@ -759,6 +788,10 @@ esp_err_t ble_telemetry_start(const ble_telemetry_can_hooks_t *can_hooks) {
         return ESP_FAIL;
     }
 
+#ifdef CONFIG_MT07_OTA
+    // Append after legacy services so existing handles remain stable.
+    if (maintenance_register()) return ESP_FAIL;
+#endif
     ble_npl_event_init(&publish_event, publish_samples, NULL);
 #ifdef CONFIG_MT07_BLE_CAN_CAPTURE
     ble_npl_event_init(&can_publish_event, publish_can, NULL);

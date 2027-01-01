@@ -10,6 +10,16 @@ namespace Mt07;
 
 public partial class MainWindow : Window
 {
+    private void Firmware_Click(object sender, RoutedEventArgs e)
+    {
+        if (link?.Device is not { } device || capture != null || recordingTransition || connecting != null)
+        {
+            MessageBox.Show(this, "Connect to Core and stop recording first.");
+            return;
+        }
+        new Firmware(device) { Owner = this }.ShowDialog();
+    }
+
     private readonly object gate = new();
     private readonly Dictionary<byte, (Packet Packet, long Arrived)> latest = [];
     private readonly DispatcherTimer timer;

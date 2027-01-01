@@ -47,3 +47,7 @@ config MT07_STAT_FAULT
     default y
 
 endmenu
+
+config MT07_OTA
+    bool "TRACE signed BLE maintenance (requires OTA build profile)"
+    default n

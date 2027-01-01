@@ -293,11 +293,23 @@ static void on_gps(const gps_sample_t *sample) {
     }
 }
 
+#ifdef CONFIG_MT07_OTA
+extern void maintenance_sample(void);
+extern void maintenance_task_failed(void);
+extern void maintenance_init(void);
+extern bool maintenance_active(void);
+extern void maintenance_run(void);
+extern void maintenance_health(void);
+#endif
+
 /**
  * @brief Rotate and scale the sample, update the EKF, and publish lean and raw IMU.
  * @param sample Raw BMI270 sample.
  */
 static void on_imu(const bmi270_sample_t *sample) {
+#ifdef CONFIG_MT07_OTA
+    maintenance_sample();
+#endif
     gps_sample_t gps;
     if (xQueueReceive(fusion_gps, &gps, 0) == pdTRUE) {
         const bool valid = gps.position_valid && gps.speed_accuracy_mm_s <= CONFIG_MT07_GPS_MAX_SPEED_ERROR_MM_S;
@@ -485,6 +497,15 @@ void app_main(void) {
     ESP_ERROR_CHECK(nvs_flash_init());
     ESP_ERROR_CHECK(mt07_func_init());
     ESP_ERROR_CHECK(mt07_stat_init());
+#ifdef CONFIG_MT07_OTA
+    maintenance_init();
+    if (maintenance_active()) {
+        esp_log_level_set("NimBLE", ESP_LOG_WARN);
+        ESP_ERROR_CHECK(ble_telemetry_start(NULL));
+        maintenance_run();
+        return;
+    }
+#endif
     // Keep FUNC polling independent of BLE host traffic, below IMU priority.
     ESP_ERROR_CHECK(stat_led_start(IMU_CORE));
     restore_mount();
@@ -497,6 +518,9 @@ void app_main(void) {
     if (ble_err != ESP_OK) {
         ESP_LOGE(TAG, "BLE startup failed (%s)", esp_err_to_name(ble_err));
         stat_ble_failed();
+#ifdef CONFIG_MT07_OTA
+        maintenance_health();
+#endif
         return; // Sensor producers require the BLE queues to be initialized.
     }
     report_calibration(0, BLE_CALIBRATION_IDLE);
@@ -509,6 +533,9 @@ void app_main(void) {
     }
     if (xTaskCreatePinnedToCore(run_gps, "lean_gps", 4096, NULL, 5, NULL, IO_CORE) != pdPASS) {
         ESP_LOGE(TAG, "Could not start the GPS task");
+#ifdef CONFIG_MT07_OTA
+        maintenance_task_failed();
+#endif
     }
     if (CONFIG_MT07_PIN_BATTERY_ADC >= 0 &&
         xTaskCreatePinnedToCore(battery_voltage_run, "battery_adc", 3072, NULL, 4, NULL,
@@ -521,4 +548,7 @@ void app_main(void) {
             ESP_LOGW(TAG, "Engine telemetry unavailable (%s)", esp_err_to_name(err));
         }
     }
+#ifdef CONFIG_MT07_OTA
+    maintenance_health();
+#endif
 }

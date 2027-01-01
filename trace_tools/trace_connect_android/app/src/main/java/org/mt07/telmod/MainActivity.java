@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
     private boolean exportBusy;
     private boolean destroyed;
     private final EnumMap<BleLink.Source, Button> tabs = new EnumMap<>(BleLink.Source.class);
+    private Firmware updater;
     private BleLink.Source connectSource = BleLink.Source.LEAN;
     private int mapGeneration = -1;
     private String connectionError;
@@ -181,6 +182,13 @@ public final class MainActivity extends Activity {
             render();
         });
         connection.addView(connectionButton);
+        connection.addView(button("Core firmware", () -> {
+            updater = service == null ? null : service.updater(this);
+            if (updater == null) {
+                android.widget.Toast.makeText(this, "Connect to Core and stop recording or calibration first.",
+                        android.widget.Toast.LENGTH_LONG).show();
+            } else updater.open();
+        }));
 
         streetCard = card(content, null);
         streetDash = new StreetDash(this);
@@ -670,6 +678,11 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == Firmware.PICK && resultCode == RESULT_OK && updater != null &&
+                data != null && data.getData() != null) {
+            updater.load(data.getData(), "local");
+            return;
+        }
         if (requestCode == REQUEST_ENABLE && resultCode == RESULT_OK) {
             requestConnection();
         } else if (requestCode == REQUEST_REPLAY && resultCode == RESULT_OK
@@ -765,6 +778,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (updater != null) updater.cancel();
         destroyed = true;
         map.close();
         disk.shutdown();

@@ -58,6 +58,15 @@ final class BleLink {
     private BluetoothLeScanner scanner;
     private ScanCallback scan;
     private BluetoothGatt link;
+    private volatile java.lang.ref.WeakReference<Firmware> firmware =
+            new java.lang.ref.WeakReference<>(null);
+
+    Firmware updater(android.app.Activity host) {
+        if (link == null) return null;
+        Firmware session = new Firmware(host, link, mtu);
+        firmware = new java.lang.ref.WeakReference<>(session);
+        return session;
+    }
     private BluetoothGattDescriptor pendingDescriptor;
     private boolean replayAvailable;
     private BluetoothGattCharacteristic readingCalibration;
@@ -214,7 +223,7 @@ final class BleLink {
                 if (source == Source.BLETEST) {
                     can = service.getCharacteristic(CanPacket.CHARACTERISTIC);
                 }
-                waitingForMtu = can != null && mtu < CanPacket.MIN_MTU && gatt.requestMtu(247);
+                waitingForMtu = (can != null || gatt.getService(Firmware.SERVICE) != null) && mtu < 247 && gatt.requestMtu(247);
                 if (!waitingForMtu) {
                     subscribeNext();
                 }
@@ -238,6 +247,11 @@ final class BleLink {
 
         @Override public void onDescriptorWrite(BluetoothGatt gatt, BluetoothGattDescriptor descriptor,
                                                 int status) {
+            Firmware updater = firmware.get();
+            if (descriptor.getCharacteristic().getUuid().equals(Firmware.FAST)) {
+                if (updater != null) updater.reply(gatt, Firmware.FAST, new byte[]{1}, status);
+                return;
+            }
             main.post(() -> {
                 if (link != gatt) {
                     return;
@@ -275,6 +289,8 @@ final class BleLink {
 
         @Override public void onCharacteristicRead(BluetoothGatt gatt,
                 BluetoothGattCharacteristic characteristic, byte[] value, int status) {
+            Firmware updater = firmware.get();
+            if (updater != null && updater.reply(gatt, characteristic.getUuid(), value, status)) return;
             finishCalibrationRead(gatt, characteristic.getUuid(), value.clone(), status);
         }
 
@@ -282,12 +298,16 @@ final class BleLink {
         public void onCharacteristicRead(BluetoothGatt gatt,
                 BluetoothGattCharacteristic characteristic, int status) {
             byte[] value = characteristic.getValue();
+            Firmware updater = firmware.get();
+            if (updater != null && updater.reply(gatt, characteristic.getUuid(), value, status)) return;
             finishCalibrationRead(gatt, characteristic.getUuid(),
                     value == null ? null : value.clone(), status);
         }
 
         @Override public void onCharacteristicWrite(BluetoothGatt gatt,
                 BluetoothGattCharacteristic characteristic, int status) {
+            Firmware updater = firmware.get();
+            if (updater != null && updater.reply(gatt, characteristic.getUuid(), new byte[]{1}, status)) return;
             main.post(() -> {
                 if (gatt == link && writingCalibration != null
                         && writingCalibration.getUuid().equals(characteristic.getUuid())) {
@@ -314,6 +334,11 @@ final class BleLink {
     }
 
     private void receive(BluetoothGatt gatt, UUID uuid, byte[] value) {
+        if (uuid.equals(Firmware.FAST)) {
+            Firmware updater = firmware.get();
+            if (updater != null) updater.ack(gatt, value);
+            return;
+        }
         main.post(() -> {
             if (link == gatt) {
                 deliver(uuid, value);

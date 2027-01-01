@@ -7,6 +7,7 @@
         <StackPanel><TextBlock Text="TRACE CONNECT" FontSize="26" FontWeight="SemiBold"/><TextBlock Text="Windows companion" Foreground="{StaticResource Muted}" FontSize="13"/></StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
           <Button x:Name="ConnectButton" Content="Connect" Click="Connect_Click" Background="#176A77"/>
+          <Button Content="Firmware" Click="Firmware_Click"/>
           <Button Content="Open recording" Click="Replay_Click"/>
         </StackPanel>
       </Grid>

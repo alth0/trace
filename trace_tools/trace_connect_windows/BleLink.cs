@@ -13,6 +13,7 @@ internal sealed class BleLink : IDisposable
     private readonly Dictionary<byte, GattCharacteristic> characteristics = [];
     private readonly SemaphoreSlim operations = new(1, 1);
     private BluetoothLEDevice? device;
+    internal BluetoothLEDevice? Device => device;
     private GattDeviceService? service;
     private GattSession? session;
     private volatile bool disposed;

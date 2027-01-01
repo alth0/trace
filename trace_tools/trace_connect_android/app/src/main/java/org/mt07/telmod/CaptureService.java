@@ -245,6 +245,11 @@ public final class CaptureService extends Service implements BleLink.Listener {
         }
     }
 
+    Firmware updater(android.app.Activity host) {
+        return linkReady && recording == null && !captureBusy && !calibrationBusy()
+            ? ble.updater(host) : null;
+    }
+
     void disconnect() {
         ble.stop("Disconnected");
     }
