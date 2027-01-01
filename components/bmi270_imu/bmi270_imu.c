@@ -24,6 +24,12 @@
 #include "bmi270_imu.h"
 #include "bmi270_scale.h"
 
+/** Default gyroscope offset compensation table. */
+__attribute__((used, section(".rodata")))
+static const uint8_t bmi270_gyr_off_comp_tbl[8] = {
+    0x49, 0x42, 0x5f, 0x32, 0x32, 0x31, 0x31, 0x00
+};
+
 /** Logging tag for BMI270-related messages. */
 static const char *TAG = "BMI270";
 

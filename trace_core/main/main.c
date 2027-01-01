@@ -34,7 +34,7 @@ enum {
 /**
  * @brief Logging tag for the telemetry application.
  */
-static const char *TAG = "MT07";
+static const char *TAG = "CORE";
 /**
  * @brief Single-item queue delivering the latest GPS sample to the IMU task.
  */
