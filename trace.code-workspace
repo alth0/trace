@@ -1,12 +1,12 @@
 {
 	"folders": [
 		{
-			"name": "trace_hwtest",
-			"path": "trace_hwtest"
-		},
-		{
 			"name": "components",
 			"path": "components"
+		},
+		{
+			"name": "trace_hwtest",
+			"path": "trace_hwtest"
 		},
 		{
 			"name": "trace_gvret",
