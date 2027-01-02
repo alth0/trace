@@ -8,7 +8,7 @@ Use the KiCad project for net names, connector numbering and footprint orientati
 | --- | --- |
 | MCU | ESP32-S3-WROOM-1U with an external antenna connector. The ESP-IDF defaults select 16 MB flash without PSRAM. |
 | Power | The J1 USB-C and J2 vehicle paths feed the diode-OR circuit. J3 links `MT_12V` at J2 to `MT_12V_IN` on the power sheet. The vehicle path includes a polyfuse, TVS and TPS54302 buck. The `VCC_5V` rail feeds the AP2112K-3.3 for `3V3_ESP` and the TPS7A2033 for `3V3_IMU`. [Power schematic](../trace_hardware/main_input_with_oring_and_buckconv.kicad_sch) |
-| IMU | BMI270 with SPI and a separate 3.3 V rail. The board routes INT1, and the driver polls status over SPI. [IMU schematic](../trace_hardware/imu.kicad_sch) |
+| IMU | BMI270 with SPI and a separate 3.3 V rail. INT1 drives GPIO9 high on data ready. The ESP32-S3 detects the rising edge with both internal pulls disabled. [IMU schematic](../trace_hardware/imu.kicad_sch) |
 | CAN | SN65HVD230 plus PESD1CAN protection, switchable 120 Ω termination and a transmit-enable jumper. [CAN schematic](../trace_hardware/can_transceiver.kicad_sch) |
 | GPS | External FOXEER M10Q-250 on GPS1, with `VCC_5V`, ground and logic-level UART. [UART driver](../components/gps_ubx/gps_ubx.c) |
 
@@ -30,7 +30,7 @@ Directions are relative to the ESP32-S3.
 | Signal | GPIO |
 | --- | ---: |
 | TWAI TX / RX | 4 / 5 |
-| BMI270 SPI2 CS / MOSI / SCK / MISO | 10 / 11 / 12 / 13 |
+| BMI270 SPI2 CS / MOSI / SCK / MISO / INT1 | 10 / 11 / 12 / 13 / 9 |
 | FUNC, active low | 14 |
 | GPS UART1 TX / RX, default | 17 / 18 |
 | STAT, active high | 21 |

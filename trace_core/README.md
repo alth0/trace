@@ -40,7 +40,7 @@ See [MATLAB comparison](../trace_tools/trace_matlab/README.md) before enabling i
 
 ## STAT and FUNC
 
-The status task drives STAT (GPIO21) and debounces FUNC (GPIO14) on Core 1
+The status task drives the STAT LED (GPIO21) and debounces the FUNC button (GPIO14) on Core 1
 below IMU priority (Core 0 on single-core builds).
 
 For troubleshooting, enable **TRACE Core status LED → Log STAT timing after BLE
@@ -58,8 +58,8 @@ while calibration is active. The default heartbeat repeats every 2 seconds.
 | Solid for 500 ms at boot | LED check |
 | Slow blink (1 Hz) | Waiting for the first valid EKF estimate or reinitializing |
 | One short pulse | Estimate ready, no BLE client |
-| Two short pulses | Estimate ready, BLE connected |
-| Three short pulses | BLE connected, estimate ready, usable GNSS fix and recent decoded CAN traffic |
+| Two short pulses | Estimate ready and BLE connected. Core is waiting for GNSS, a recognized CAN frame or both. |
+| Three short pulses | Estimate ready and BLE connected. GNSS and CAN both pass the checks in diagnostics 2–4. |
 | Steady during calibration | Mounting tare, gyro CRT or FOC in progress |
 | Three quick flashes once | Calibration succeeded |
 | Rapid blinking for 3 seconds | Calibration rejected or failed |
@@ -67,7 +67,7 @@ while calibration is active. The default heartbeat repeats every 2 seconds.
 | Repeating groups of five | BLE startup failed before the sensor tasks started |
 
 A BLE connection does not confirm recording. A valid estimate can be gyro-only.
-With no BLE client, use FUNC to check GNSS and CAN separately.
+With no BLE client, use the FUNC button to check GNSS and CAN separately.
 
 Diagnostics show the active codes once in ascending order, with a pause
 between groups. A single **long** light means no faults were detected.
@@ -85,7 +85,7 @@ Normal indication resumes automatically. Calibration takes priority.
 
 Use **TRACE Core status LED** in menuconfig to change the heartbeat interval,
 toggle startup and heartbeat, calibration feedback, IMU fault indication or
-FUNC diagnostics. With diagnostics disabled or STAT disconnected, an extended
+FUNC button diagnostics. With diagnostics disabled or the STAT LED disconnected, an extended
 press and release retains the original tare behavior.
 
 ## CAN reception

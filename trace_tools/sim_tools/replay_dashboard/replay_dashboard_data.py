@@ -348,7 +348,7 @@ def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8, include_raw=F
     start = None
     velocity_fields_encoded = path.suffix.lower() != ".csv"
     attitude, route, speed, engine, vehicle, marks, imu, gps = [], [], [], [], [], [], [], []
-    positions = []
+    positions, fixes = [], []
     for t_ms, kind, fields, marked in raw_records(path):
         if start is None and kind != 6:
             start = t_ms
@@ -368,7 +368,8 @@ def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8, include_raw=F
             if include_raw:
                 positions.append([t, *fields])
             if fields[4] & 0x80:
-                lat, lon, _, cm_s, _, _ = fields
+                lat, lon, altitude, cm_s, _, satellites = fields
+                fixes.append([t, altitude / 1000, satellites])
                 speed.append([t, cm_s * 0.036])
                 route.append([t, lat / 1e7, lon / 1e7, cm_s * 0.036])
         elif kind == 4:
@@ -414,7 +415,14 @@ def load_ride(path, name, cc=None, mount=(0, 0, 0), accel_range=8, include_raw=F
     if force:
         details += " · " + force_source
     result = finish_ride(name, attitude, speed, force, route, engine, marks, wheelies, comparison, raw, details, vehicle,
-                         raw_inputs=bool(include_raw and (imu or gps or positions)))
+                         raw_inputs=bool(imu or gps or positions))
+    if not include_raw:
+        # Keep chip rates in counts. MotoLog doesn't encode the configured range.
+        result["gyro"] = [[t / 1000, *fields[3:6]] for t, fields in imu]
+        result["fixes"] = sorted(fixes)
+        result["accuracy"] = [[t / 1000, fields[3] / 1000] for t, fields in gps if fields[4]]
+        result["duration"] = max(result["duration"], *(rows[-1][0] / 1000 if rows else 0
+                                                      for rows in (imu, gps)))
     if include_raw:
         # The overlay gauge builder needs recorded inputs in addition to the
         # aggregated charts. Keep these out of the web dashboard JSON by default.

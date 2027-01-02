@@ -85,13 +85,13 @@ The live BLE service UUID is `4d740700-92b6-4ceb-91e2-9214783b0001`. The stored 
 | 4 | 2 | `int16` | `ax_raw` | Native accelerometer X count |
 | 6 | 2 | `int16` | `ay_raw` | Native accelerometer Y count |
 | 8 | 2 | `int16` | `az_raw` | Native accelerometer Z count |
-| 10 | 2 | `int16` | `gx_raw` | Native gyroscope X count |
-| 12 | 2 | `int16` | `gy_raw` | Native gyroscope Y count |
-| 14 | 2 | `int16` | `gz_raw` | Native gyroscope Z count |
+| 10 | 2 | `int16` | `gx_raw` | BLE-scaled gyroscope X count |
+| 12 | 2 | `int16` | `gy_raw` | BLE-scaled gyroscope Y count |
+| 14 | 2 | `int16` | `gz_raw` | BLE-scaled gyroscope Z count |
 
-These are BMI270 sensor-axis readings as returned by the sensor driver, before the firmware's motorcycle mounting rotation and EKF. The firmware reads the accelerometer and gyro together when both data-ready flags are set. Hardware compensation already applied by the sensor is inherent in these readings.
+The readings use the BMI270 sensor axes before mounting rotation. Core scales the gyroscope counts for BLE after passing the original sample to the EKF. By default, INT1 triggers a single 12-byte read of the accelerometer and gyro. The sample timestamp records the rising edge in milliseconds on the device uptime clock. Timeout recovery uses the read time if no edge was captured. Hardware compensation already applied by the sensor is inherent in these readings.
 
-Use the configured full-scale ranges to convert each signed count:
+Convert each signed count using the full-scale values encoded on the wire.
 
 ```text
 acceleration_g    = accel_raw * accel_range_g / 32768
@@ -100,7 +100,7 @@ angular_rate_dps  = gyro_raw * gyro_range_dps / 32768
 angular_rate_rad_s = angular_rate_dps * pi / 180
 ```
 
-Stock settings are ±8 g and ±1000 °/s. Supported menuconfig ranges are ±2, ±4, ±8 and ±16 g, and ±125, ±250, ±500, ±1000 and ±2000 °/s. Older captures may use ±4 g. The file carries no range, ODR, filter configuration or axis-remapping metadata, so physical conversion requires knowing the recording configuration. At the stock range, `−4096` corresponds to `−1 g` and `32768` would represent the positive full-scale limit. The largest stored signed count is `32767`.
+For current Core recordings, use 8 g and 1000 °/s in these conversion formulas. The sensor runs at ±500 °/s, but Core rescales gyro counts to ±1000 °/s before BLE transmission. Supported menuconfig ranges are ±2, ±4, ±8 and ±16 g, and ±125, ±250, ±500, ±1000 and ±2000 °/s. Older captures may use ±4 g. The file carries no range, ODR, filter configuration or axis-remapping metadata, so physical conversion requires knowing the recording configuration. At the stock range, `−4096` corresponds to `−1 g` and `32768` would represent the positive full-scale limit. The largest stored signed count is `32767`.
 
 For fusion in motorcycle coordinates, use the sensor-to-body mounting rotation described in §2.5. The firmware's FRD body frame is X forward, Y right, Z down. An upright stationary motorcycle has specific force approximately `(0, 0, −9.80665)` m/s² in that frame. [Sensor serializer](../components/ble_telemetry/telemetry_payload.c) · [Scale constants](../components/bmi270_imu/include/bmi270_scale.h) · [Frame transform](../trace_core/main/lean_imu_frame.h)
 
@@ -319,7 +319,7 @@ valve_percent   = tps_raw * 100.0 / 2310.4
 command_percent = command_raw * 100.0 / 144.4
 ```
 
-DECEL is derived in the companions from the rear wheel speed, with front wheel speed as a fallback, over approximately 200 ms; no extra record field is required. The recorder stores the raw decoded values. Do not clamp them at 100 percent when parsing; a user interface may impose visual limits independently. Neutral has the supplied engine-off switch semantics. Prefer the actual gear field of a valid engine packet during normal riding.
+Connect reads inferred braking from bit 6 of byte 7 when mask bit 11 is valid. The recorder stores the raw decoded values. Do not clamp them at 100 percent when parsing; a user interface may impose visual limits independently. Neutral has the supplied engine-off switch semantics. Prefer the actual gear field of a valid engine packet during normal riding.
 
 #### Reference CAN-to-snapshot extraction
 
@@ -372,9 +372,9 @@ To keep exact marker information, expose `marked` per record. To display marker 
 
 | Kind | Nominal stock publication cadence |
 | --- | --- |
-| IMU `0x02` | 60 Hz BLE publication, 100 Hz onboard acquisition |
+| IMU `0x02` | 100 Hz BLE publication, 200 Hz onboard acquisition |
 | GPS position `0x03` | Up to 10 Hz |
-| Attitude `0x04` | 60 Hz BLE publication |
+| Attitude `0x04` | 100 Hz BLE publication |
 | GPS velocity `0x05` | Up to 10 Hz |
 | Mounting calibration `0x06` | On state changes, plus initial snapshot when available |
 | Engine `0x08` | Up to 60 Hz, new readings and validity transitions |

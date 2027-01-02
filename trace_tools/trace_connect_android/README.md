@@ -1,13 +1,26 @@
 # TRACE Connect for Android
 
-Select **TRACE Core** for live TRACE-Core gauges, a GPS trail, mounting calibration and `.mlog` recording. Select **BLE test** to record raw IMU and GPS to `.mlog`, with optional listen-only CAN capture in a separate `-gvret.csv`. Select **Simulator** for telemetry CSV recording from the Windows BLE peripheral. [Connection and recording guide](../../wiki/Android-and-Windows.md)
+Connect to **TRACE Core** and select **Start recording**. The recording controls stay visible across all four sections. **Mark event** flags the next 100 ms of telemetry using the board clock. **Stop recording** saves the ride as a MotoLog v1 file.
 
-Use **Mark event** while recording to flag the next 100 ms of telemetry. Use **Export recording** to export each file. For a TRACE Core capture, **Replay recording** opens the timeline with the saved lean, speed and GPS trail. The phone can replay exported `.mlog` files through **Open MotoLog file…**. [Desktop replay and file format](../../wiki/Replay-and-Simulation.md)
+| Section | What you can do |
+| --- | --- |
+| Live | Monitor lean, pitch, aiding mode, speed, RPM, gear, throttle grip, inferred braking, battery voltage and the route. |
+| Rides | Review, import, rename, export or delete a recording. Open a file directly to review it without importing it. |
+| Device | Check the supply voltage, calibrate mounting or open firmware updates. Advanced sensor calibration contains CRT and FOC. Stop recording before starting maintenance. |
+| Diagnostics | Check incoming stream rates, age, IMU packet timing, raw motion, GNSS and decoded CAN signals. Disconnect before switching to BLE test or Simulator. |
 
-In the TRACE Core context, perform **Calibrate gyro (CRT)** before **Calibrate accel and gyro (FOC)**. FOC requires a truly level, stationary module with sensor Z vertical and the engine off. Both are saved to ESP32 NVS. A new successful CRT clears the previous FOC. [Calibration procedure](../../wiki/03-Hardware-Mounting-and-Calibration.md#bmi270-fast-offset-compensation)
+Speed uses the front wheel, then rear wheel, then GNSS. The gauge names the source. Inferred braking uses Core's validity and state bits. A dash means unavailable. GNSS distance integrates valid ground speeds and skips gaps over two seconds. Live statistics reset on connection and recording start. Replay statistics cover the full file, independent of the cursor.
 
-The Motorcycle CAN cockpit includes RPM, gear, ECU gear, TCS and power modes, front/rear wheel speeds, grip/actual/commanded throttle, wheel-speed-derived DECEL (m/s²), coolant and air temperatures, rear pulses and starter/neutral status. The source signals are recorded; DECEL is recomputed during timeline replay. [CAN signals](../../wiki/BLE-Telemetry.md#decoded-mt-07-can-telemetry)
+Review shows recorded attitude, speed and lean history, route, markers and playback from 0.5× to 4×. The local summary cache is keyed by file name, size and modification time. A truncated final packet is ignored and the file is labeled incomplete.
 
-Build with JDK 17 and Android SDK 35. From this directory, run `./gradlew assembleDebug` on macOS/Linux or `.\gradlew.bat assembleDebug` on Windows. The debug APK appears in `app/build/outputs/apk/debug/`. [Host build instructions](../../wiki/Android-and-Windows.md#build-the-host-applications)
+BLE test records MotoLog with optional separate listen-only GVRET CAN CSV. Simulator records raw IMU and GNSS to CSV. [CAN signals](../../wiki/BLE-Telemetry.md) · [MotoLog format](../../wiki/MT07-Binary-Format.md)
 
-The Street dashboard is shown with live telemetry and compatible recorded rides. It combines the segmented 0–12,000 RPM tachometer, gear, front/rear wheel speed (GPS fallback), wheel-speed-derived DECEL, coolant, air temperature, PWR and TCS. Odometer and fuel are displayed as unavailable.
+Recording runs in the foreground service. The notification provides shortcuts to stop recording and disconnect. **Device** includes battery optimization settings for screen-off recording. Export from **Rides** to save app-private recordings elsewhere.
+
+## Build and test
+
+Use JDK 17 and Android SDK 35. Run `./gradlew assembleDebug` on macOS/Linux or `.\gradlew.bat assembleDebug` on Windows. The debug APK appears in `app/build/outputs/apk/debug/`.
+
+The [cross-platform test script](../trace_connect_windows/test-connect.ps1) runs the Java data and recording tests on the host JVM and exchanges synthetic logs with the Windows app. It requires no BLE device. [Test instructions](../trace_connect_windows/README.md#cross-platform-tests)
+
+[Calibration procedure](../../wiki/03-Hardware-Mounting-and-Calibration.md#bmi270-fast-offset-compensation)

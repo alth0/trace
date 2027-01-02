@@ -57,7 +57,23 @@ final class BleLink {
     private final ArrayDeque<BluetoothGattCharacteristic> subscriptions = new ArrayDeque<>();
     private BluetoothLeScanner scanner;
     private ScanCallback scan;
-    private BluetoothGatt link;
+    private volatile BluetoothGatt link;
+    private final java.util.concurrent.ExecutorService packets =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private boolean vehicleAvailable;
+    private boolean gpsAvailable;
+    private boolean engineAvailable;
+    boolean hasGps() { return gpsAvailable; }
+    boolean hasEngine() { return engineAvailable; }
+    boolean hasVehicle() { return vehicleAvailable; }
+    boolean updating() {
+        Firmware update = firmware.get();
+        return update != null && update.active();
+    }
+    void shutdown() {
+        close();
+        packets.shutdown();
+    }
     private volatile java.lang.ref.WeakReference<Firmware> firmware =
             new java.lang.ref.WeakReference<>(null);
 
@@ -77,7 +93,7 @@ final class BleLink {
     private BluetoothGattCharacteristic can;
     private int mtu = 23;
     private boolean waitingForMtu;
-    private boolean canRequested;
+    private volatile boolean canRequested;
     private boolean canSubscribed;
     private Boolean canWriteTarget;
     private UUID serviceUuid;
@@ -184,7 +200,7 @@ final class BleLink {
                 subscriptions.add(imu);
                 subscriptions.add(position);
                 BluetoothGattCharacteristic gps = service.getCharacteristic(Telemetry.GPS);
-                replayAvailable = gps != null;
+                gpsAvailable = replayAvailable = gps != null;
                 if (replayAvailable) {
                     subscriptions.add(gps);
                 }
@@ -197,10 +213,12 @@ final class BleLink {
                     subscriptions.add(lean);
                     BluetoothGattCharacteristic engine = service.getCharacteristic(Telemetry.ENGINE);
                     if (engine != null) {
+                        engineAvailable = true;
                         subscriptions.add(engine);
                     }
                     BluetoothGattCharacteristic vehicle = service.getCharacteristic(Telemetry.VEHICLE);
                     if (vehicle != null) {
+                        vehicleAvailable = true;
                         subscriptions.add(vehicle);
                     }
                     calibration = service.getCharacteristic(Telemetry.CALIBRATION);
@@ -339,11 +357,22 @@ final class BleLink {
             if (updater != null) updater.ack(gatt, value);
             return;
         }
-        main.post(() -> {
-            if (link == gatt) {
-                deliver(uuid, value);
-            }
-        });
+        // GATT control callbacks remain on the main thread. Decode the continuous
+        // streams in arrival order, independently of screen layout or map rendering.
+        if (uuid.equals(Telemetry.CALIBRATION) || uuid.equals(Telemetry.GYRO_CALIBRATION)
+                || uuid.equals(Telemetry.FOC)) {
+            main.post(() -> { if (link == gatt) deliver(uuid, value); });
+            return;
+        }
+        try {
+            packets.execute(() -> {
+                synchronized (listener) {
+                    if (link == gatt) deliver(uuid, value);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // Callback raced service shutdown.
+        }
     }
 
     private void deliver(UUID uuid, byte[] value) {
@@ -356,7 +385,8 @@ final class BleLink {
                 listener.onPacket(new Telemetry.Packet(uuid, value));
             }
         } catch (IllegalArgumentException error) {
-            stop(error.getMessage());
+            BluetoothGatt sender = link;
+            main.post(() -> { if (sender != null && sender == link) stop(error.getMessage()); });
         }
     }
 
@@ -544,6 +574,8 @@ final class BleLink {
         main.removeCallbacks(canTimeout);
         cancelScan();
         subscriptions.clear();
+        engineAvailable = gpsAvailable = vehicleAvailable = false;
+        firmware.clear();
         pendingDescriptor = null;
         calibration = null;
         gyroCalibration = null;

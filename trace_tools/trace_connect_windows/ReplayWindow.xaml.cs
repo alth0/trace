@@ -22,18 +22,28 @@ public partial class ReplayWindow : Window
         FileLabel.Text = name + (log.Partial ? " · incomplete final packet ignored" : "");
         Timeline.Maximum = Math.Max(1, log.Duration);
         Map.SetRoute(log.Route);
-        StreetDash.Visibility = log.HasEngine || log.HasVehicle ? Visibility.Visible : Visibility.Collapsed;
+        History.Load(log);
+        Stats.Text = log.Metrics.Summary;
         VehicleCard.Visibility = log.HasVehicle ? Visibility.Visible : Visibility.Collapsed;
-        MarkerLabel.Text = $"{log.Markers.Count} marked events";
+        MarkerLabel.Text = log.Markers.Count == 1 ? "1 marked event" : $"{log.Markers.Count} marked events";
+        PreviousMark.IsEnabled = NextMark.IsEnabled = log.Markers.Count > 0;
+        PlayButton.IsEnabled = log.Duration > 0;
         timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         timer.Tick += (_, _) =>
         {
-            double next = start + clock.Elapsed.TotalMilliseconds;
+            double next = start + speed * clock.Elapsed.TotalMilliseconds;
             Timeline.Value = Math.Min(next, log.Duration);
             if (next >= log.Duration) Pause();
         };
         Closed += (_, _) => timer.Stop();
         RenderFrame();
+    }
+    private double speed = 1;
+    private void Rate_Click(object sender, RoutedEventArgs e)
+    {
+        speed = speed switch { 1 => 2, 2 => 4, 4 => .5, _ => 1 };
+        Rate.Content = $"{speed}×";
+        Seek(Timeline.Value);
     }
     private void Play_Click(object sender, RoutedEventArgs e)
     {
@@ -51,19 +61,19 @@ public partial class ReplayWindow : Window
     {
         if (Map == null || PlaybackTime == null) return;
         // A user drag can occur while playing; only rebase if it differs from the playback clock.
-        if (playing && Math.Abs(e.NewValue - (start + clock.Elapsed.TotalMilliseconds)) > 100)
+        if (playing && Math.Abs(e.NewValue - (start + speed * clock.Elapsed.TotalMilliseconds)) > 100)
         { start = e.NewValue; clock.Restart(); }
         RenderFrame();
     }
     private void RenderFrame()
     {
         long time = (long)Timeline.Value;
-        var (position, lean, engine, vehicle, decel) = log.Frame(time);
-        Gauges.Update(lean, position, engine, null);
-        VehicleGauges.Update(vehicle, engine, decel);
-        StreetDash.Update(position, engine, vehicle, decel);
+        var (position, lean, engine, vehicle) = log.Frame(time);
+        Gauges.Update(lean, position, engine, vehicle);
+        VehicleGauges.Update(vehicle, engine);
+        History.CursorTime = time;
         Map.Update(position, false);
-        PlaybackTime.Text = $"{TimeSpan.FromMilliseconds(time):hh\\:mm\\:ss\\.fff} / {TimeSpan.FromMilliseconds(log.Duration):hh\\:mm\\:ss}";
+        PlaybackTime.Text = $"{TimeSpan.FromMilliseconds(time):hh\\:mm\\:ss\\.fff} / {TimeSpan.FromMilliseconds(log.Duration):hh\\:mm\\:ss\\.fff}";
         PositionText.Text = position?.Valid == true ? $"{position.Lat:F7}, {position.Lon:F7}  ·  {position.Kmh:F1} km/h" : "No valid GPS position";
     }
     private void MarkerTrack_SizeChanged(object sender, SizeChangedEventArgs e)

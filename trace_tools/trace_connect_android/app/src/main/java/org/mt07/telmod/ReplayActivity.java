@@ -35,7 +35,7 @@ import java.util.concurrent.Executors;
 /** Displays the recorded onboard estimate independent of the live BLE connection. */
 public final class ReplayActivity extends Activity {
     static final String EXTRA_SAVED_FILE = "org.mt07.telmod.REPLAY_FILE";
-    private static final int PANEL = 0xff1c2936;
+    private static final int PANEL = 0xff161f25;
     private static final int PRIMARY = 0xffebf3f9;
     private static final int MUTED = 0xffa8bccd;
     private static final int MARKER = 0xffffc578;
@@ -57,8 +57,10 @@ public final class ReplayActivity extends Activity {
     private Button forward;
     private RideGauges gauges;
     private VehicleGauges vehicleGauges;
-    private StreetDash streetDash;
-    private LinearLayout streetCard;
+    private RideHistory history;
+    private TextView stats;
+    private Button rate;
+    private double speed = 1;
     private LinearLayout vehicleCard;
     private RideMap map;
     private ReplayLog log;
@@ -72,7 +74,7 @@ public final class ReplayActivity extends Activity {
     private final Runnable frame = new Runnable() {
         @Override public void run() {
             long elapsed = SystemClock.elapsedRealtime() - playbackStarted;
-            seek(playbackOffsetMs + elapsed);
+            seek(playbackOffsetMs + (long)(elapsed * speed));
             if (cursorMs == log.durationMs) {
                 pause();
             } else {
@@ -89,10 +91,14 @@ public final class ReplayActivity extends Activity {
     }
 
     private void buildScreen() {
+        var root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xff101419);
         ScrollView scroll = new ScrollView(this);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         scroll.setFillViewport(true);
-        scroll.setBackgroundColor(0xff0f1721);
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+        scroll.setBackgroundColor(0xff101419);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
@@ -116,25 +122,19 @@ public final class ReplayActivity extends Activity {
         message = label("Reading recording…", 15, MUTED);
         content.addView(message);
 
-        streetCard = card(content);
-        streetDash = new StreetDash(this);
-        streetCard.addView(streetDash, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        streetCard.setVisibility(View.GONE);
-
         LinearLayout dashboard = card(content);
-        gauges = new RideGauges(this, true);
-        gauges.setContentDescription("Recorded GPS speed and lean");
-        dashboard.addView(gauges, LinearLayout.LayoutParams.MATCH_PARENT, dp(166));
-        vehicleCard = card(content);
-        vehicleCard.addView(label("Motorcycle CAN", 18, PRIMARY));
-        vehicleGauges = new VehicleGauges(this);
-        vehicleCard.addView(vehicleGauges, LinearLayout.LayoutParams.MATCH_PARENT, dp(VehicleGauges.HEIGHT_DP));
-        vehicleCard.setVisibility(View.GONE);
+        gauges = new RideGauges(this);
+        dashboard.addView(gauges, LinearLayout.LayoutParams.MATCH_PARENT, dp(RideGauges.HEIGHT_DP));
+        stats = label("", 13, MUTED);
+        dashboard.addView(stats);
 
-        LinearLayout timeline = card(content);
+        LinearLayout timeline = card(root);
+        timeline.setPadding(dp(12), dp(4), dp(12), dp(2));
         clock = label("0:00.0 / 0:00.0", 18, PRIMARY);
         clock.setTypeface(Typeface.MONOSPACE);
         timeline.addView(clock);
+        history = new RideHistory(this);
+        dashboard.addView(history, LinearLayout.LayoutParams.MATCH_PARENT, dp(68));
         slider = new SeekBar(this);
         slider.setEnabled(false);
         slider.setContentDescription("Recording timeline");
@@ -169,6 +169,11 @@ public final class ReplayActivity extends Activity {
         play = control(transport, "Play", this::togglePlayback);
         forward = control(transport, "+5 s", () -> jump((long) cursorMs + SKIP_MS));
         forward.setContentDescription("Forward five seconds");
+        rate = control(transport, "1×", () -> {
+            speed = speed == 4 ? .5 : speed * 2;
+            rate.setText(speed == .5 ? "0.5×" : (int)speed + "×");
+            if (log != null) jump(cursorMs);
+        });
         timeline.addView(transport);
         eventControls = new LinearLayout(this);
         previousMarker = control(eventControls, "Previous mark", () -> jumpToMarker(-1));
@@ -203,7 +208,14 @@ public final class ReplayActivity extends Activity {
             }
         });
         navigation.addView(attribution);
-        setContentView(scroll);
+        vehicleCard = card(content);
+        vehicleCard.addView(label("Motorcycle CAN", 18, PRIMARY));
+        vehicleGauges = new VehicleGauges(this);
+        vehicleCard.addView(vehicleGauges, LinearLayout.LayoutParams.MATCH_PARENT, dp(VehicleGauges.HEIGHT_DP));
+        vehicleCard.setVisibility(View.GONE);
+
+
+        setContentView(root);
     }
 
     private LinearLayout card(LinearLayout parent) {
@@ -234,6 +246,9 @@ public final class ReplayActivity extends Activity {
         var button = new Button(this);
         button.setAllCaps(false);
         button.setText(text);
+        button.setTextColor(PRIMARY);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff26363e));
+        button.setPadding(dp(4), 0, dp(4), 0);
         button.setMinHeight(dp(48));
         button.setOnClickListener(view -> action.run());
         return button;
@@ -307,10 +322,8 @@ public final class ReplayActivity extends Activity {
         slider.setEnabled(log.durationMs > 0);
         slider.setKeyProgressIncrement(1_000);
         gauges.setLeanAvailable(log.hasLean());
-        gauges.setEngineAvailable(log.hasEngine());
-        gauges.getLayoutParams().height = dp(RideGauges.HEIGHT_DP + (log.hasEngine() ? RideGauges.ENGINE_HEIGHT_DP : 0));
-        gauges.requestLayout();
-        streetCard.setVisibility(log.hasEngine() || log.hasVehicle() ? View.VISIBLE : View.GONE);
+        stats.setText(log.summary());
+        history.load(log);
         vehicleCard.setVisibility(log.hasVehicle() ? View.VISIBLE : View.GONE);
         map.setReplayRoute(log.route);
         boolean hasMarks = !log.markerTimes.isEmpty();
@@ -365,10 +378,10 @@ public final class ReplayActivity extends Activity {
             displayedTime = cursorMs / 100;
             clock.setText(String.format(Locale.ROOT, "%s / %s", timeText(cursorMs), timeText(log.durationMs)));
         }
-        ReplayLog.Frame sample = log.at(cursorMs);
-        gauges.show(sample.position(), sample.lean(), sample.engine());
-        vehicleGauges.show(sample.vehicle(), sample.engine(), sample.decel());
-        streetDash.show(sample.position(), sample.engine(), sample.vehicle(), sample.decel());
+        Telemetry.Frame sample = log.at(cursorMs);
+        gauges.show(sample.position(), sample.lean(), sample.engine(), sample.vehicle());
+        vehicleGauges.show(sample.vehicle(), sample.engine());
+        history.seek(cursorMs);
         map.showReplayPosition(sample.position());
         updateButtons();
     }

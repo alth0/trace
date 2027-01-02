@@ -12,34 +12,24 @@ import java.util.Objects;
 
 /** CAN cockpit shared by live telemetry and recorded rides. */
 final class VehicleGauges extends View {
-    static final int HEIGHT_DP = 350;
+    static final int HEIGHT_DP = 360;
     private static final int TEXT = 0xffeff8ff, MUTED = 0xffa4bccf, TRACK = 0xff354b5b;
     private static final int CYAN = 0xff79d8f6, GREEN = 0xff67e2be, RED = 0xffff716e;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float density;
     private Telemetry.Vehicle vehicle;
     private Telemetry.Engine engine;
-    private Double decel;
-    private final Telemetry.DecelerationWindow deceleration = new Telemetry.DecelerationWindow();
-
     VehicleGauges(Context context) {
         super(context);
         density = getResources().getDisplayMetrics().density;
     }
 
     void show(Telemetry.Vehicle next, Telemetry.Engine nextEngine) {
-        show(next, nextEngine, deceleration.update(next));
-    }
-
-    void show(Telemetry.Vehicle next, Telemetry.Engine nextEngine, Double decelReading) {
-        if (Objects.equals(vehicle, next) && Objects.equals(engine, nextEngine) && Objects.equals(decel, decelReading)) return;
+        if (Objects.equals(vehicle, next) && Objects.equals(engine, nextEngine)) return;
         vehicle = next;
         engine = nextEngine;
-        decel = decelReading;
         invalidate();
     }
-
-    Double decelReading() { return decel; }
 
     private boolean has(int signal) { return vehicle != null && vehicle.has(signal); }
     private String value(int signal, double value, String format) {
@@ -69,17 +59,6 @@ final class VehicleGauges extends View {
         }
     }
 
-    private void decelMeter(Canvas c, float x) {
-        text(c, vehicle != null && Boolean.TRUE.equals(vehicle.virtualBrake()) ? "BRAKE" : "DECEL", x, 13, 11, MUTED, false, Paint.Align.CENTER);
-        for (int i = 0; i < 12; i++) {
-            float y = 69 - 4 * i;
-            paint.setColor(decel != null && decel >= i + 0.5 ? CYAN : TRACK);
-            c.drawRoundRect(new RectF(x - 24, y, x - 12, y + 3), 1, 1, paint);
-        }
-        text(c, decel == null ? "—" : String.format(Locale.ROOT, "%.1f", decel), x - 5, 46, 16, TEXT, true, Paint.Align.LEFT);
-        text(c, "m/s²", x - 5, 61, 10, MUTED, false, Paint.Align.LEFT);
-    }
-
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float w = getWidth() / density;
@@ -91,7 +70,7 @@ final class VehicleGauges extends View {
         metric(canvas, "ECU GEAR", ecu, w / 8, 13, TEXT);
         metric(canvas, "TCS", integer(0, v.tcs()), 3 * w / 8, 13, TEXT);
         metric(canvas, "PWR", pwr, 5 * w / 8, 13, TEXT);
-        decelMeter(canvas, 7 * w / 8);
+        metric(canvas, "BRAKE*", !has(11) ? "—" : v.virtualBrake() ? "On" : "Off", 7 * w / 8, 13, TEXT);
         metric(canvas, "FRONT km/h", value(9, v.frontKmh(), "%.1f"), w / 4, 87, CYAN);
         metric(canvas, "REAR km/h", value(5, v.rearKmh(), "%.1f"), 3 * w / 4, 87, CYAN);
         bar(canvas, "THROTTLE GRIP", v.aps(), has(6), 135, w, CYAN);
@@ -107,6 +86,7 @@ final class VehicleGauges extends View {
         String neutral = engineOff && has(4) ? v.neutral() ? "N" : "in gear" : "—";
         text(canvas, "Neutral switch: " + neutral + "  ·  PWR dash: " + integer(10, v.pwrDash()),
                 0, 330, 12, MUTED, false, Paint.Align.LEFT);
+        text(canvas, "* Inferred braking", 0, 349, 11, MUTED, false, Paint.Align.LEFT);
         canvas.restore();
     }
 }

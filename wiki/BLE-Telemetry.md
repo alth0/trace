@@ -14,9 +14,9 @@ The board service is `4d740700-92b6-4ceb-91e2-9214783b0001`. Replace its final f
 
 | UUID ending | Value | TRACE-BLE | TRACE-Core | Payload size | Access and cadence |
 | --- | --- | --- | --- | ---: | --- |
-| `0002` | Raw IMU | Yes | Yes | 16 | Read / notify, nominal 60 Hz |
+| `0002` | Raw IMU | Yes | Yes | 16 | Read / notify, Core 100 Hz, BLE test 60 Hz |
 | `0003` | GPS position | Yes | Yes | 20 | Read / notify, up to 10 Hz |
-| `0004` | EKF orientation | — | Yes | 9 | Read / notify, nominal 60 Hz |
+| `0004` | EKF orientation | — | Yes | 9 | Read / notify, nominal 100 Hz |
 | `0005` | GPS input for replay | Yes | Yes | 20 | Read / notify, up to 10 Hz |
 | `0006` | Mounting calibration | — | Yes | 11 | Read / notify on updates. Write `01` to start. |
 | `0007` | CAN batch | If enabled | — | 4 + 21 × frame count | Notify on queued frames |
@@ -26,7 +26,7 @@ The board service is `4d740700-92b6-4ceb-91e2-9214783b0001`. Replace its final f
 | `000b` | Fast offset compensation | — | Yes | 15 | Read / notify on updates. Write `01` to run accelerometer and gyro FOC after CRT. |
 | `000c` | Vehicle CAN snapshot | — | Yes | 20 | Read / notify, up to 20 Hz |
 
-Reads return the latest value. The 100 Hz BMI270 stream and 10 Hz UBX stream are sampled into latest-value queues for BLE publication. Rates observed on the phone depend on timing and delivery.
+Reads return the latest value. Core samples the BMI270 at 200 Hz and publishes the latest IMU and attitude values at up to 100 Hz. GNSS updates arrive at up to 10 Hz. The separate BLE test firmware samples the IMU at 100 Hz and schedules notifications at 60 Hz. Rates observed on the phone depend on timing and delivery.
 
 ### Wire fields
 
@@ -34,7 +34,7 @@ All multi-byte fields are little-endian. The fixed-size telemetry packets below 
 
 | UUID ending | Layout | Fields after uptime |
 | --- | --- | --- |
-| `0002` | `<I6h` | Raw accel X/Y/Z and gyro X/Y/Z. Scale accel by `8/32768` for g and gyro by `1000/32768` for °/s. Raw counts use sensor axes and the configured ±8 g accelerometer range. |
+| `0002` | `<I6h` | Raw accel X/Y/Z and gyro X/Y/Z. Scale accel by `8/32768` for g and gyro by `1000/32768` for °/s. Core samples at ±500 °/s internally and rescales the gyro to a fixed ±1000 °/s for BLE. Accelerometer counts use the configured range, normally ±8 g. Both are in sensor axes. |
 | `0003` | `<IiiiHBB` | Latitude, longitude (10⁻⁷ degrees), altitude (mm MSL), ground speed (cm/s, clamped to uint16), fix type (bits 0–3) with validity (bit 7), satellites used. |
 | `0004` | `<IhhB` | Roll and pitch (signed centidegrees), aiding code. Positive is right lean and nose-up pitch. |
 | `0005` | `<IIiiI` | GPS time of week (ms, bits 0–30) with position validity (bit 31), north/east velocity (mm/s), receiver speed accuracy (mm/s). |
@@ -64,7 +64,7 @@ The telemetry firmware receives standard Classic CAN frames in acknowledged rece
 | `0x76E` | Dash PWR | Byte 1 + 1 for valid mode 1–4 | 10 |
 | IMU + APS | Virtual brake | Grade-compensated forward acceleration with hysteresis | 11 |
 
-The validity mask is little-endian uint16 at offset 4. Byte 6 holds ECU gear (bits 0–2) and TCS (bits 3–6). Byte 7 holds PWR minus one (bits 0–1), dash PWR minus one (bits 2–3), starter (bit 4), first start (bit 5), virtual brake (bit 6, valid only with mask bit 11; historical validity bit 2 remains reserved) and neutral (bit 7). Bytes 8–10 hold pulses, raw coolant and raw air. Unsigned little-endian 16-bit values at offsets 11, 13, 15 and 17 hold rear speed, front speed, APS and TPS. Byte 19 holds commanded TPS. Data with a cleared validity bit is unavailable. The virtual brake estimate uses grade-compensated IMU X and valid APS, engages at -3.0 m/s² below 5% APS, and releases at -2.1 m/s² or 6% APS after a 100 ms hold. It is an inferred deceleration event. The companions derive DECEL in m/s² from successive wheel-speed snapshots over approximately 200 ms. Timeout is 500 ms for the fast signals, 3500 ms for temperatures and 2000 ms for dash PWR.
+The validity mask is little-endian uint16 at offset 4. Byte 6 holds ECU gear (bits 0–2) and TCS (bits 3–6). Byte 7 holds PWR minus one (bits 0–1), dash PWR minus one (bits 2–3), starter (bit 4), first start (bit 5), virtual brake (bit 6, valid only with mask bit 11; historical validity bit 2 remains reserved) and neutral (bit 7). Bytes 8–10 hold pulses, raw coolant and raw air. Unsigned little-endian 16-bit values at offsets 11, 13, 15 and 17 hold rear speed, front speed, APS and TPS. Byte 19 holds commanded TPS. Data with a cleared validity bit is unavailable. The virtual brake estimate uses grade-compensated IMU X and valid APS, engages at -3.0 m/s² below 5% APS, and releases at -2.1 m/s² or 6% APS after a 100 ms hold. It is an inferred deceleration event. Connect displays inferred braking only when mask bit 11 is valid. Timeout is 500 ms for the fast signals, 3500 ms for temperatures and 2000 ms for dash PWR.
 
 Invalid GPS position packets zero the position, altitude and speed fields. Fix type, satellite count and GPS replay metadata remain available. Calibration states are 0 idle, 1 collecting, 2 applied and reinitializing, 3 complete and 4 rejected. Uninitialized lean output carries zero angles and aiding code 0. [Aiding codes](02-Sensor-Fusion-and-EKF.md#aiding-codes) · [Sensor serializers](../components/ble_telemetry/telemetry_payload.c) · [Mounting calibration](03-Hardware-Mounting-and-Calibration.md)
 

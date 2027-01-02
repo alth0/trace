@@ -1,6 +1,6 @@
 # TRACE Wiki
 
-TRACE (Telemetry Recording, Attitude & CAN Evaluation) is designed around the 2025 Yamaha MT-07 electrical and CAN architecture. The ESP32-S3 board acquires BMI270 and u-blox M10 telemetry, estimates attitude and decodes that motorcycle's CAN signals. Other vehicles require wiring, CAN mapping, mounting and estimator validation. The KiCad design and the ESP-IDF, Android and host tools are versioned together. [Repository README](../README.md)
+TRACE is a motorcycle telemetry system for the 2025+ Yamaha MT-07. Core decodes selected CAN signals and estimates lean angle and pitch using its own IMU and GNSS receiver. Connect records the data on Android or Windows. Replay and Studio use those recordings for analysis and video overlays. The [repository README](../README.md) lists the hardware, firmware and applications.
 
 ## Engineering guides
 

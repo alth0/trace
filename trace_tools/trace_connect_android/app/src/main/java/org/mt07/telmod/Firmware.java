@@ -33,6 +33,8 @@ final class Firmware {
     private final Activity host;
     private final BlockingQueue<byte[]> replies = new ArrayBlockingQueue<>(2);
     private volatile boolean cancelled;
+    private volatile boolean finished;
+    boolean active() { return !cancelled && !finished; }
     private AlertDialog progress;
     private int current;
 
@@ -114,6 +116,7 @@ final class Firmware {
     }
 
     private void finish(String message) {
+        finished = true;
         show(() -> dialog(message).setPositiveButton("OK", null).show());
     }
 
@@ -123,11 +126,11 @@ final class Firmware {
             int[] s = read();
             current = s[0];
             if (s[1] != 1) {
-                finish("Build " + current + (s[1] == 0 ? " in normal operation. Hold FUNC at power-up for two seconds and release at solid STAT to update."
+                finish("Build " + current + (s[1] == 0 ? " in normal operation. Hold the FUNC button at power-up for two seconds and release when the STAT LED is solid to update."
                     : " is busy or checking first boot. Check again in 15 seconds."));
                 return;
             }
-            show(() -> new AlertDialog.Builder(host).setTitle("Update build " + current)
+            show(() -> new AlertDialog.Builder(host).setTitle("Update build " + current).setOnCancelListener(d -> cancel())
                 .setItems(new String[]{"Stable", "Development", "Local signed image"}, (d, i) -> {
                     if (i == 2) host.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK);
@@ -186,8 +189,8 @@ final class Firmware {
             }
             String prompt = reinstall ? "Build " + current + " is already installed. Reinstall anyway?"
                 : "Install " + channel + " build " + target + " over " + current + "?";
-            show(() -> dialog(prompt + " Confirm stable bench power and engine off. Keep Connect open.")
-                .setNegativeButton("Cancel", null).setPositiveButton(reinstall ? "Reinstall" : "Install", (d, i) ->
+            show(() -> dialog(prompt + " Confirm stable power and engine off. Keep Connect open.")
+                .setOnCancelListener(d -> cancel()).setNegativeButton("Cancel", (d, i) -> cancel()).setPositiveButton(reinstall ? "Reinstall" : "Install", (d, i) ->
                     run("Starting…", () -> install(image, target))).show());
         });
     }

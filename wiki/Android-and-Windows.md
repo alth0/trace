@@ -1,30 +1,31 @@
 # Android and Windows
 
-**TRACE Connect** supports three connection contexts. Select the context and tap **Connect**. Grant the Bluetooth permissions Android requests. Disconnect nRF Connect before connecting the app to either ESP32 image.
+**TRACE Connect 2.0** opens on **Live**. For a normal ride, power up TRACE Core and select **Connect**. Grant Bluetooth access when prompted. To switch sources, disconnect and open **Diagnostics**.
 
-| Context | Source | Recording and controls |
+| Bluetooth source | Device | Recording and controls |
 | --- | --- | --- |
-| **TRACE Core** | `TRACE-Core` | `.mlog` with raw IMU, GPS, live roll/pitch and calibration status. Speed and lean gauges, GPS trail, **Calibrate mounting** and timeline replay. |
+| **TRACE Core** | `TRACE-Core` | `.mlog` with IMU samples, GNSS position and velocity, recorded attitude, aiding mode, engine data and decoded CAN signals. |
 | **BLE test** | `TRACE-BLE` | `.mlog` with raw IMU and GPS. Optional separate SavvyCAN GVRET Native `-gvret.csv`. |
 | **Simulator** | Windows BLE peripheral | Raw IMU and GPS in the telemetry CSV layout used by desktop replay. |
 
-The board supplies the GPS data. The live trail and recording work offline. In **TRACE Core**, **Load OpenStreetMap** enables online basemap tiles. [Android project](../trace_tools/trace_connect_android) · [BLE layouts](BLE-Telemetry.md#wire-fields)
+The board supplies the GPS data. The live trail and recording work offline. Enable OpenStreetMap to load online map tiles for the visible area. [Android project](../trace_tools/trace_connect_android) · [BLE layouts](BLE-Telemetry.md#wire-fields)
 
 ## Record from the board
 
-The vehicle CAN cockpit displays RPM, gear and ECU gear, TCS/PWR, DECEL (m/s²), front and rear wheel speed, three throttle signals, temperatures, rear pulses and starter/neutral status. DECEL is the positive magnitude of speed loss over approximately 200 ms, using rear wheel speed with front wheel speed as a fallback. It also appears during replay. Freshness is shown independently for each CAN source. Both companions record these values in `.mlog` and show them during replay. The vehicle card shows BRAKE while the firmware virtual brake flag is valid and active; the numeric wheel-speed deceleration remains available.
+**Live** shows the horizon, lean angle, pitch, speed source, engine speed, gear, throttle grip, inferred braking and route. The RPM scale covers 0 to 12,000 rpm in 250 rpm segments. The red zone begins at 10,500 rpm. Speed uses the front wheel, then the rear wheel, then GNSS.
 
-The **TRACE Core** context has separate **Calibrate gyro (CRT)** and **Calibrate accel and gyro (FOC)** actions. Perform CRT first. FOC requires a truly level, stationary module with sensor Z vertical and the engine off. Both are saved to ESP32 NVS. A new successful CRT clears the previous FOC. [Calibration procedure](03-Hardware-Mounting-and-Calibration.md#bmi270-fast-offset-compensation)
+**Diagnostics** shows stream rates, IMU timing, GNSS data and individual CAN signals. Core infers braking from deceleration and grip position. Engine braking can also trigger it. A dash means the signal is unavailable.
 
-1. Flash [telemetry firmware](Telemetry-Firmware.md#set-up-the-board) or [bletest](BLE-Telemetry.md#connect-to-the-ble-test), then connect in the matching context.
-2. For optional CAN in **BLE test**, enable **Include CAN (GVRET CSV)** before recording. The board needs the CAN capture characteristic, a compatible ATT MTU and traffic at the configured bitrate. Capture is listen-only and defaults to 500 kbit/s. [CAN notification](BLE-Telemetry.md#can-notification)
-3. Tap **Record MotoLog (.mlog)**. Include an initial stationary interval for desktop replay. Tap **Mark event** to flag 100 ms of telemetry, starting at the next recorded sample's device timestamp. Overlapping marks extend the interval.
-4. Tap **Stop recording** and **Export recording**. Pick a capture and a destination. Export the `.mlog` and optional `-gvret.csv` separately. CAN timestamps are device uptime in microseconds, while telemetry uses device uptime in milliseconds. Marker flags are stored with telemetry records.
-5. For a capture from **TRACE Core**, use **Replay recording** to review the saved estimates. Use the timeline slider, Play, five-second skips, or **Previous mark** and **Next mark**. The gauges and the GPS cursor follow the replay position. **Open MotoLog file…** in the replay picker can open an exported capture. Use the [desktop replay guide](Replay-and-Simulation.md) to recompute the EKF from raw measurements.
+Open **Device** for **Calibrate mounting** or **Firmware and updates**. Stop recording before starting maintenance. **Advanced sensor calibration** contains **Calibrate gyro (CRT)** and **Calibrate accel and gyro (FOC)**. Perform CRT first. FOC requires a truly level, stationary module with sensor Z vertical and the engine off. Core saves both in NVS. A new successful CRT clears the previous FOC. [Calibration procedure](03-Hardware-Mounting-and-Calibration.md#bmi270-fast-offset-compensation)
+
+1. Connect to **TRACE Core** to record a ride. For **BLE test**, enable the optional GVRET CSV before recording if you need a separate CAN log. Capture requires the CAN characteristic, a compatible ATT MTU and traffic at the configured bitrate. Capture is listen-only and defaults to 500 kbit/s. [CAN notification](BLE-Telemetry.md#can-notification)
+2. Select **Start recording**. Include an initial stationary interval for desktop replay. **Mark event** flags 100 ms of telemetry from the next recorded sample’s device timestamp. Overlapping marks extend the interval.
+3. Select **Stop recording**. Open **Rides** on Android or **Recordings** on Windows. Use **Export** to copy a file. Export the optional `-gvret.csv` separately. CAN timestamps use device uptime in microseconds. MotoLog timestamps use milliseconds.
+4. Choose **Review** to play the saved estimates. The speed and lean traces, gauges and map share a timeline. Use the marker controls or skip five seconds at a time. Choose **Open file** on Android or **Open recording** on Windows to review an external file without importing it. [Recompute the EKF in desktop Replay](Replay-and-Simulation.md)
 
 ### Screen-off capture
 
-Start the capture while the app is visible. The foreground service holds a CPU wake lock during recording and provides a stop action in its notification. Allow notifications if Android prompts for them. Under **Screen-off capture**, **Disable battery optimization** opens Android's exemption prompt. Approve it or set the app's exemption in system settings. Service availability still depends on the system and BLE link. Disconnecting ends the current recording. [Capture service](../trace_tools/trace_connect_android/app/src/main/java/org/mt07/telmod/CaptureService.java)
+Start the capture while the app is visible. The foreground service holds a CPU wake lock during recording and provides a stop action in its notification. Allow notifications if Android prompts for them. Under **Device**, **Disable battery optimization** opens Android's exemption prompt. Approve it or set the app's exemption in system settings. Service availability still depends on the system and BLE link. Disconnecting ends the current recording. [Capture service](../trace_tools/trace_connect_android/app/src/main/java/org/mt07/telmod/CaptureService.java)
 
 ## Windows companion
 
@@ -34,7 +35,7 @@ Open `trace_tools/trace_connect_windows/dist/TRACEConnect.exe` after publishing.
 
 ## Test with the Windows BLE simulator
 
-Use a Windows version supported by .NET 10 and an enabled Bluetooth LE adapter with peripheral role support. The project targets the Windows 19041 API level. Run `TRACELabBleSimulator.exe`, then use **Simulator → Connect** on the phone. Start recording during the first eight seconds at rest. The 36-second ride includes acceleration, quick roll changes and a temporary invalid GPS fix. Disconnect and reconnect to restart the ride. Press Ctrl+C on Windows to stop the peripheral. [Microsoft .NET Windows support](https://learn.microsoft.com/en-us/dotnet/core/install/windows#supported-versions)
+Use a Windows version supported by .NET 10 and an enabled Bluetooth LE adapter with peripheral role support. The project targets the Windows 19041 API level. Run `TRACELabBleSimulator.exe`, then select **Simulator** in **Diagnostics** and choose **Connect** on the phone. Start recording during the first eight seconds at rest. The 36-second ride includes acceleration, quick roll changes and a temporary invalid GPS fix. Disconnect and reconnect to restart the ride. Press Ctrl+C on Windows to stop the peripheral. [Microsoft .NET Windows support](https://learn.microsoft.com/en-us/dotnet/core/install/windows#supported-versions)
 
 The simulated service UUID is `4d740700-92b6-4ceb-91e2-9214783b0101`. It reuses the `783b0002`, `783b0003` and `783b0005` characteristic layouts. Nominal rates are 60 Hz IMU and 10 Hz GPS. [BLE server](../trace_tools/sim_tools/ble_simulator/BleServer.cs) · [Simulated ride](../trace_tools/sim_tools/ble_simulator/SimulatedRide.cs)
 

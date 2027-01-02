@@ -1,10 +1,12 @@
 # TRACE
 
-TRACE (Telemetry Recording, Attitude & CAN Evaluation) is an ESP32-S3 motorcycle telemetry engineering project built around the electrical and CAN architecture of the 2025 Yamaha MT-07 with a Bosch BMI270 IMU and a FOXEER M10Q-250 receiver based on u-blox M10. The telemetry firmware estimates roll and pitch with a four-state EKF and streams the estimate and raw sensor data to Android and Windows companion apps over BLE.
+Motorcycle telemetry for the 2025+ Yamaha MT-07.
+
+TRACE Core reads selected signals from eight CAN identifiers at the motorcycle’s diagnostic port. Independently, a four-state extended Kalman filter estimates lean angle and pitch using a Bosch BMI270 IMU and a FOXEER M10Q-250 GNSS receiver based on the u-blox M10. TRACE Connect records both streams over Bluetooth on Android or Windows. Replay and Studio use the same MotoLog file for analysis and video overlays.
 
 ## Vehicle-specific design scope
 
-The PCB power and connector interface, eight decoded CAN identifiers and signal scaling, wheel-speed-derived deceleration, and mounting calibration are designed for the 2025 Yamaha MT-07. Adapting TRACE to another motorcycle requires verification of its wiring, CAN message layouts and timing, sensor mounting, and estimator behavior. This is a development platform requiring vehicle-specific integration and validation.
+TRACE targets the fourth-generation MT-07 (RM48 and RM49) and MT-07 Y-AMT (RM50 and RM51). The decoder was tested with CAN captures from a 2025 MT-07. Y-AMT signal coverage remains unverified. Other motorcycles require separate checks of the power supply, connector, CAN layout and sensor mounting.
 
 ## Hardware and wiring
 
@@ -15,7 +17,7 @@ The table lists the stock wiring. GPIO numbers and UART directions are relative 
 | Interface | ESP32-S3 pins or connector | Signal or wiring |
 | --- | --- | --- |
 | USB-C | J1, GPIO19 / GPIO20 | Native USB Serial/JTAG, D− / D+. Use a data cable for flashing. |
-| BMI270 SPI2 | GPIO10 / 11 / 12 / 13 | CS / MOSI / SCK / MISO. The onboard IMU runs at 100 Hz with ±8 g accelerometer and ±1000 °/s gyro ranges. |
+| BMI270 SPI2 and INT1 | GPIO10 / 11 / 12 / 13 / 9 | CS / MOSI / SCK / MISO / INT1 (data ready). Core samples at 200 Hz with a ±8 g accelerometer and a ±500 °/s gyroscope. Both use OSR4 filtering. |
 | GPS UART1 | GPIO17 TX / GPIO18 RX | GPS1 pin 3 → receiver RX, receiver TX → GPS1 pin 2. GPS1 pin 1 is GND and pin 4 is the board's `VCC_5V` rail. |
 | CAN controller | GPIO4 TX / GPIO5 RX | On-board connection to SN65HVD230. Connect the bus at J2. |
 | CAN and vehicle power | J2 pins 1 / 2 / 3 / 4 | `MT_12V` / GND / CAN H (`CAN_P`) / CAN L (`CAN_N`). This is the PCB pinout. Verify the vehicle-side harness separately. |
@@ -76,7 +78,7 @@ Each app's `main/` declares its dependencies by component name. Configure board 
 | [`bmi270_imu`](components/bmi270_imu/) and [`gps_ubx`](components/gps_ubx/) | Telemetry firmware, bletest, hwtest |
 | [`ble_telemetry`](components/ble_telemetry/) | Telemetry firmware, bletest |
 | [`can_twai`](components/can_twai/) | Telemetry firmware, hwtest, GVRET, bletest CAN capture, and CAN HiL simulator |
-| [`trace_config`](components/trace_config/) | Shared menu for all five ESP-IDF projects and FUNC/STAT setup |
+| [`trace_config`](components/trace_config/) | Shared menu for all five ESP-IDF projects and FUNC button and STAT LED setup |
 
 ## Wiki
 

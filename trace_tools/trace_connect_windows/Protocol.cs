@@ -40,38 +40,6 @@ internal sealed record Vehicle(uint Time, ushort Mask, byte GearTcs, byte Flags,
     public double Tps => TpsRaw * 100.0 / 2310.4;
     public double CommandedTps => CommandRaw * 100.0 / 144.4;
 }
-// Derive a numeric deceleration magnitude from a short window of wheel-speed
-// snapshots. Rear speed is preferred because its source updates at 20 Hz.
-internal sealed class DecelerationWindow
-{
-    private readonly List<(uint Time, double Speed)> samples = [];
-    private int source;
-    private double? value;
-
-    public void Reset() { samples.Clear(); source = 0; value = null; }
-    public double? Update(Vehicle? sample) => Update(sample?.Time ?? 0,
-        sample?.Has(5) == true ? sample.RearKmh : null,
-        sample?.Has(9) == true ? sample.FrontKmh : null);
-
-    public double? Update(uint time, double? rearKmh, double? frontKmh)
-    {
-        double? speed = rearKmh ?? frontKmh;
-        int nextSource = rearKmh.HasValue ? 1 : frontKmh.HasValue ? 2 : 0;
-        if (!speed.HasValue) { Reset(); return null; }
-        if (source != nextSource || (samples.Count > 0 &&
-            unchecked((int)(time - samples[^1].Time)) is < 0 or > 500)) Reset();
-        source = nextSource;
-        if (samples.Count > 0 && samples[^1].Time == time) return value;
-        samples.Add((time, speed.Value / 3.6));
-        while (samples.Count > 1 && unchecked(time - samples[1].Time) >= 200)
-            samples.RemoveAt(0);
-        uint dt = unchecked(time - samples[0].Time);
-        value = dt is >= 200 and <= 500
-            ? Math.Max(0, (samples[0].Speed - samples[^1].Speed) * 1000 / dt) : null;
-        return value;
-    }
-}
-
 internal sealed record Battery(uint Time, ushort Millivolts, bool Valid);
 internal sealed record Calibration(uint Time, short Roll, short Pitch, short Yaw, byte State);
 internal sealed record GyroCalibration(uint Time, byte X, byte Y, byte Z, byte State, bool Applied);
@@ -98,7 +66,7 @@ internal static class Protocol
     };
     public static int Size(int tag) => tag switch { 2 => 16, 3 => 20, 4 => 9, 5 => 20, 6 => 11, 8 => 8, 9 => 9, 10 => 7, 11 => 15, 12 => 20, _ => 0 };
     public static bool Recordable(int tag) => tag is 2 or 3 or 4 or 5 or 6 or 8 or 12;
-    public static string Mode(byte mode) => mode switch { 0 => "Initializing", 1 => "Gyro only", 2 => "Gravity aided", 3 => "GPS aided", _ => "Unknown" };
+    public static string Mode(byte mode) => mode switch { 0 => "Initializing", 1 => "Gyro only", 2 => "Gravity aided", 3 => "GNSS aided", _ => "Unknown" };
 
     public static Packet? Decode(byte tag, byte[] p)
     {

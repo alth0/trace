@@ -54,6 +54,7 @@ final class Telemetry {
         }
     }
 
+    record Frame(Position position, Lean lean, Engine engine, Vehicle vehicle) {}
     record Lean(long timestamp, int roll, int pitch, int aiding) implements Sample {}
 
     record Engine(long timestamp, int rpm, int gear, boolean valid) implements Sample {}
@@ -77,31 +78,6 @@ final class Telemetry {
         double aps() { return apsRaw * 100.0 / 31672; }
         double tps() { return tpsRaw * 100.0 / 2310.4; }
         double commandedTps() { return commandRaw * 100.0 / 144.4; }
-    }
-
-    static final class DecelerationWindow {
-        private record Speed(long time, double mps) {}
-        private final java.util.ArrayList<Speed> samples = new java.util.ArrayList<>();
-        private int source;
-        private Double value;
-
-        void reset() { samples.clear(); source = 0; value = null; }
-
-        Double update(Vehicle sample) {
-            if (sample == null || (!sample.has(5) && !sample.has(9))) { reset(); return null; }
-            int nextSource = sample.has(5) ? 1 : 2;
-            long time = sample.timestamp();
-            int gap = samples.isEmpty() ? 0 : (int)(time - samples.get(samples.size() - 1).time());
-            if (source != nextSource || gap < 0 || gap > 500) reset();
-            source = nextSource;
-            if (!samples.isEmpty() && samples.get(samples.size() - 1).time() == time) return value;
-            double speed = (nextSource == 1 ? sample.rearKmh() : sample.frontKmh()) / 3.6;
-            samples.add(new Speed(time, speed));
-            while (samples.size() > 1 && (int)(time - samples.get(1).time()) >= 200) samples.remove(0);
-            int dt = (int)(time - samples.get(0).time());
-            value = dt >= 200 && dt <= 500 ? Math.max(0, (samples.get(0).mps() - speed) * 1000 / dt) : null;
-            return value;
-        }
     }
 
     record Battery(long timestamp, int millivolts, boolean valid) implements Sample {}

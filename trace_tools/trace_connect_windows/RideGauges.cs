@@ -9,21 +9,23 @@ public sealed class RideGauges : FrameworkElement
     private Lean? lean;
     private Position? position;
     private Engine? engine;
-    private Battery? battery;
-    private double maxLeft, maxRight;
+    private Vehicle? vehicle;
     private static readonly Brush White = Brush("#F3F7FA");
     private static readonly Brush Muted = Brush("#9DAFBE");
-    private static readonly Brush Cyan = Brush("#43D8E9");
+    private static readonly Brush Cyan = Brush("#77E9D1");
     private static readonly Brush Red = Brush("#FF5265");
-    private static readonly Brush Green = Brush("#57D99D");
+    private static readonly Brush RedTrack = Brush("#743743");
+    private const int RedlineRpm = 10_500;
+    private const int MaxRpm = 12_000;
+    private const int SegmentRpm = 250;
     internal static Brush Brush(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-    internal void Update(Lean? l, Position? p, Engine? e, Battery? b)
+    internal void Update(Lean? l, Position? p, Engine? e, Vehicle? v)
     {
-        lean = l; position = p; engine = e; battery = b;
-        if (l != null) { maxLeft = Math.Max(maxLeft, -l.Roll / 100.0); maxRight = Math.Max(maxRight, l.Roll / 100.0); }
+        if (l == lean && p == position && e == engine && v == vehicle) return;
+        lean = l; position = p; engine = e; vehicle = v;
         InvalidateVisual();
     }
-    internal void Reset() { maxLeft = maxRight = 0; Update(null, null, null, null); }
+    internal void Reset() => Update(null, null, null, null);
     internal void DrawText(DrawingContext dc, string text, double x, double y, double size, Brush? brush = null, bool bold = false, bool center = false)
     {
         var typeface = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, bold ? FontWeights.SemiBold : FontWeights.Normal, FontStretches.Normal);
@@ -33,57 +35,58 @@ public sealed class RideGauges : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        double w = ActualWidth, h = ActualHeight;
-        if (w < 100 || h < 100) return;
-        double pad = 12;
-        DrawText(dc, "ENGINE SPEED", pad, 0, 12, Muted, true);
-        bool valid = engine?.Valid == true;
-        DrawText(dc, (valid ? engine!.Rpm : 0).ToString("N0"), pad, 18, 38, valid && engine!.Rpm >= 10500 ? Red : White, true);
-        DrawText(dc, "RPM", pad, 68, 13, Muted);
-        string gear = valid ? engine!.Gear switch { 0 => "N", >= 1 and <= 6 => engine.Gear.ToString(), 7 => "↔", _ => "–" } : "–";
-        DrawText(dc, "GEAR", w - 47, 0, 12, Muted, true, true);
-        DrawText(dc, gear, w - 47, 14, 53, valid && engine!.Gear == 0 ? Green : White, true, true);
-        double width = w - 2 * pad, y = 93;
-        const int segments = 48;
-        double segment = width / segments;
-        for (int i = 0; i < segments; i++)
-        {
-            double rpm = i * 12000.0 / segments;
-            bool redline = rpm >= 10500;
-            bool active = valid && engine!.Rpm > rpm;
-            Brush color = active ? (redline ? Red : Cyan) : Brush(redline ? "#60343D" : "#33404E");
-            dc.DrawRoundedRectangle(color, null, new Rect(pad + i * segment, y, Math.Max(1, segment - 2), 20), 2, 2);
-        }
-        for (int i = 0; i <= 4; i++) DrawText(dc, (i * 3).ToString(), pad + i * width / 4, y + 23, 11, Muted, center: true);
-        DrawText(dc, battery?.Valid == true ? $"Battery {battery.Millivolts / 1000.0:F1} V" : "Battery – V", pad, 134, 13, Muted);
-        double radius = Math.Max(25, Math.Min((w - 48) / 4, (h - 250) / 2));
-        double cy = 162 + radius;
-        Point speed = new(w / 4, cy);
-        Arc(dc, speed, radius, 250, Brush("#33404E"));
-        if (position?.Valid == true)
-            Arc(dc, speed, radius, Math.Clamp(position.Kmh / 200, 0, 1) * 250, Cyan);
-        DrawText(dc, "GPS SPEED", speed.X, speed.Y - 38, 12, Muted, true, true);
-        DrawText(dc, position?.Valid == true ? $"{position.Kmh:F0}" : "–", speed.X, speed.Y - 20, 42, White, true, true);
-        DrawText(dc, "km/h", speed.X, speed.Y + 32, 13, Muted, center: true);
-        double leanX = w * 3 / 4;
-        Horizon(dc, new Point(leanX, cy), radius, lean?.Roll / 100.0, lean?.Pitch / 100.0);
-        string rollText = lean == null ? "–" : $"{Math.Abs(lean.Roll / 100.0):F1}° {(lean.Roll > 0 ? "R" : lean.Roll < 0 ? "L" : "")}";
-        DrawText(dc, rollText, leanX, cy + radius + 4, 25, White, true, true);
-        DrawText(dc, lean == null ? "Pitch –" : $"Pitch {lean.Pitch / 100.0:+0.0;-0.0;0.0}°", leanX, cy + radius + 35, 13, Muted, center: true);
-        DrawText(dc, lean == null ? "Waiting for attitude" : Protocol.Mode(lean.Mode), leanX, cy + radius + 55, 13, Cyan, true, true);
-        DrawText(dc, $"Max L {maxLeft:F1}°   /   Max R {maxRight:F1}°", speed.X, cy + radius + 12, 12, Muted, center: true);
+        double w = ActualWidth;
+        if (w < 100) return;
+        var valid = lean?.Mode is >= 1 and <= 3;
+        var speed = SpeedReading.Select(vehicle, position);
+        var motor = engine?.Valid == true ? engine : null;
+        void Label(string s, double x, double y, double size = 12, Brush? color = null) =>
+            DrawText(dc, s, x, y, size, color ?? Muted, true, true);
+        Horizon(dc, new Point(w * .24, 84), Math.Min(w * .22, 79),
+            valid ? lean!.Roll / 100.0 : null, valid ? lean!.Pitch / 100.0 : null);
+        double side = w * .74;
+        Label("LEAN ANGLE", side, 7);
+        Label(valid ? $"{Math.Abs(lean!.Roll / 100.0):F1}° {(lean.Roll > 0 ? "R" : lean.Roll < 0 ? "L" : "")}" : "—",
+            side, 28, Math.Min(w * .109, 46), White);
+        Label(valid ? $"Pitch  {lean!.Pitch / 100.0:+0.0;-0.0;0.0}°" : "Pitch  —", side, 91, 17, White);
+        Label(lean == null ? "Waiting for attitude" : Protocol.Mode(lean.Mode), side, 126, Math.Min(13, w / 23), Cyan);
+        Label(speed.Kmh?.ToString("F0") ?? "—", w * .17, 179, 30, White);
+        Label(speed.Source, w * .17, 218);
+        Label("km/h", w * .17, 233, 11);
+        Label(motor?.Rpm.ToString() ?? "—", w * .53, 179, 30, motor?.Rpm >= RedlineRpm ? Red : White);
+        Label("RPM", w * .53, 218);
+        string gear = motor?.Gear switch { 0 => "N", >= 1 and <= 6 => motor.Gear.ToString(), 7 => "↔", _ => "—" };
+        Label(gear, w * .87, 179, 30, White);
+        Label("Gear", w * .87, 218);
+        DrawTachometer(dc, w, motor?.Rpm ?? 0);
+        Label("Throttle grip", w * .24, 304);
+        Label(vehicle?.Has(6) == true ? $"{vehicle.Aps:F0}%" : "—", w * .24, 322, 18, White);
+        Label("Inferred braking", w * .74, 304);
+        Label(vehicle?.VirtualBrake switch { true => "Active", false => "Off", _ => "—" },
+            w * .74, 322, 18, vehicle?.VirtualBrake == true ? Cyan : White);
     }
-    private static void Arc(DrawingContext dc, Point center, double r, double sweep, Brush color)
+    private static readonly Brush Track = Brush("#304047");
+    private void DrawTachometer(DrawingContext dc, double width, int current)
     {
-        if (sweep <= 0) return;
-        Point P(double a) => new(center.X + r * Math.Cos(a * Math.PI / 180), center.Y + r * Math.Sin(a * Math.PI / 180));
-        var geometry = new StreamGeometry();
-        using (var context = geometry.Open())
+        // Keep the end labels centered inside the view in compact windows.
+        double size = Math.Min(12, width / 26);
+        double span = width - 2 * size;
+        double step = span * SegmentRpm / MaxRpm;
+        double inset = Math.Min(1, step * .12);
+        for (int rpm = 0; rpm < MaxRpm; rpm += SegmentRpm)
         {
-            context.BeginFigure(P(145), false, false);
-            context.ArcTo(P(145 + sweep), new Size(r, r), 0, sweep > 180, SweepDirection.Clockwise, true, false);
+            double x = size + span * rpm / MaxRpm;
+            bool red = rpm >= RedlineRpm;
+            bool active = current > rpm || (rpm == RedlineRpm && current == rpm);
+            var color = active ? (red ? Red : Cyan) : (red ? RedTrack : Track);
+            dc.DrawRoundedRectangle(color, null, new Rect(x + inset, 255, step - 2 * inset, 22), 2, 2);
         }
-        dc.DrawGeometry(null, new Pen(color, 7) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, geometry);
+        for (int rpm = 0; rpm <= MaxRpm; rpm += 1000)
+        {
+            double x = size + span * rpm / MaxRpm;
+            var color = rpm >= RedlineRpm ? Red : Muted;
+            DrawText(dc, (rpm / 1000).ToString(), x, 282, size, color, true, true);
+        }
     }
     private void Horizon(DrawingContext dc, Point center, double r, double? roll, double? pitch)
     {

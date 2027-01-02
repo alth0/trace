@@ -41,7 +41,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
     private static final long WAKE_TIMEOUT_MS = 60 * 60 * 1_000L;
 
     record State(String linkStatus, boolean linkActive, boolean canRecord, String captureStatus,
-                 boolean recording, boolean captureBusy, boolean savedCaptures,
+                 boolean recording, boolean captureBusy,
                  Telemetry.Imu imu, long imuReceived, Telemetry.Position position,
                  long positionReceived, Telemetry.Gps gps, long gpsReceived,
                  BleLink.Source source, int linkGeneration,
@@ -52,12 +52,12 @@ public final class CaptureService extends Service implements BleLink.Listener {
                  boolean canCalibrateGyro, String gyroCalibrationStatus,
                  boolean canCalibrateFoc, String focCalibrationStatus,
                  String calibrationStatus, boolean linkReady, boolean canCaptureCan,
-                 String canStatus) {}
+                 String canStatus, TelemetrySession.Report report, boolean canUpdate) {}
 
     private static final class Recording {
         final CaptureFile file;
         final CanCaptureFile can;
-        // Marker timing is owned by the main thread, before rows reach the disk executor.
+        // Serialize marker requests and packet timestamps on the service monitor.
         final CaptureMarker marker = new CaptureMarker();
         boolean canSubscribed;
         boolean canSubscriptionFailed;
@@ -142,23 +142,9 @@ public final class CaptureService extends Service implements BleLink.Listener {
     private int linkGeneration;
     private String captureStatus = "Connect to start recording.";
     private boolean captureBusy;
-    private boolean savedCaptures;
     private Recording recording;
     private int captureRows;
-    private Telemetry.Imu imu;
-    private long imuReceived;
-    private Telemetry.Position position;
-    private long positionReceived;
-    private Telemetry.Gps gps;
-    private long gpsReceived;
-    private Telemetry.Lean lean;
-    private long leanReceived;
-    private Telemetry.Engine engine;
-    private long engineReceived;
-    private Telemetry.Vehicle vehicle;
-    private long vehicleReceived;
-    private Telemetry.Battery battery;
-    private long batteryReceived;
+    private TelemetrySession session = new TelemetrySession();
     private Telemetry.GyroCalibration gyroCalibration;
     private Telemetry.Foc focCalibration;
     private boolean focRequested;
@@ -191,11 +177,6 @@ public final class CaptureService extends Service implements BleLink.Listener {
         wakeLock = getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mt07:telemetry_capture");
         wakeLock.setReferenceCounted(false);
-        File[] captures = savedCaptures(this);
-        savedCaptures = captures != null && captures.length != 0;
-        if (savedCaptures) {
-            captureStatus = "Saved recordings ready to export.";
-        }
     }
 
     @Override public IBinder onBind(Intent intent) {
@@ -246,7 +227,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
     }
 
     Firmware updater(android.app.Activity host) {
-        return linkReady && recording == null && !captureBusy && !calibrationBusy()
+        return canMaintain()
             ? ble.updater(host) : null;
     }
 
@@ -254,20 +235,14 @@ public final class CaptureService extends Service implements BleLink.Listener {
         ble.stop("Disconnected");
     }
 
-    @Override public void onState(String status, boolean active, boolean ready, boolean replayAvailable) {
+    @Override public synchronized void onState(String status, boolean active, boolean ready, boolean replayAvailable) {
         linkStatus = status;
         linkActive = active;
         linkReady = ready;
         canRecord = ready && (source == BleLink.Source.LEAN || replayAvailable);
         if (!active) {
             linkGeneration++;
-            imu = null;
-            position = null;
-            gps = null;
-            lean = null;
-            engine = null;
-            vehicle = null;
-            battery = null;
+            session = new TelemetrySession();
             gyroCalibration = null;
             focCalibration = null;
             focRequested = false;
@@ -286,12 +261,10 @@ public final class CaptureService extends Service implements BleLink.Listener {
         stopForegroundWhenIdle();
     }
 
-    @Override public void onPacket(Telemetry.Packet packet) {
-        long now = SystemClock.elapsedRealtime();
+    @Override public synchronized void onPacket(Telemetry.Packet packet) {
         Telemetry.Sample sample = packet.sample();
-        if (sample instanceof Telemetry.Battery reading) {
-            battery = reading.valid() ? reading : null;
-            batteryReceived = now;
+        session.accept(sample, SystemClock.elapsedRealtime());
+        if (sample instanceof Telemetry.Battery) {
             return;
         } else if (sample instanceof Telemetry.GyroCalibration status) {
             gyroCalibration = status;
@@ -305,24 +278,6 @@ public final class CaptureService extends Service implements BleLink.Listener {
             focMessage = null;
             main.removeCallbacks(focTimeout);
             return;
-        } else if (sample instanceof Telemetry.Engine reading) {
-            engine = reading.valid() ? reading : null;
-            engineReceived = now;
-        } else if (sample instanceof Telemetry.Vehicle reading) {
-            vehicle = reading;
-            vehicleReceived = now;
-        } else if (sample instanceof Telemetry.Imu motion) {
-            imu = motion;
-            imuReceived = now;
-        } else if (sample instanceof Telemetry.Position fix) {
-            position = fix;
-            positionReceived = now;
-        } else if (sample instanceof Telemetry.Gps replay) {
-            gps = replay;
-            gpsReceived = now;
-        } else if (sample instanceof Telemetry.Lean estimate) {
-            lean = estimate;
-            leanReceived = now;
         } else if (sample instanceof Telemetry.Calibration) {
             calibrationPacket = packet;
             calibrationRequested = false;
@@ -346,7 +301,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
         }
     }
 
-    @Override public void onCanBatch(CanPacket.Batch batch) {
+    @Override public synchronized void onCanBatch(CanPacket.Batch batch) {
         Recording current = recording;
         if (current == null || !current.canSubscribed) {
             return;
@@ -361,7 +316,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
         }
     }
 
-    @Override public void onCanSubscription(boolean enabled, boolean success) {
+    @Override public synchronized void onCanSubscription(boolean enabled, boolean success) {
         Recording current = recording;
         if (enabled && current != null && current.can != null) {
             current.canSubscribed = success;
@@ -371,7 +326,9 @@ public final class CaptureService extends Service implements BleLink.Listener {
 
     private boolean submitWrite(Recording current, CaptureWrite write) {
         if (pendingRows.get() >= 1024) {
-            stopRecording("Storage is too slow. The partial recording is available.");
+            main.post(() -> {
+                if (recording == current) stopRecording("Storage is too slow. The partial recording is available.");
+            });
             return false;
         }
         pendingRows.incrementAndGet();
@@ -401,17 +358,22 @@ public final class CaptureService extends Service implements BleLink.Listener {
                 (focCalibration != null && focCalibration.inProgress());
     }
 
+    private boolean canMaintain() {
+        return source == BleLink.Source.LEAN && linkReady && recording == null && !captureBusy
+                && !calibrationBusy() && !ble.updating();
+    }
+
     private boolean canCalibrate() {
-        return linkReady && ble.canCalibrate() && !calibrationBusy();
+        return canMaintain() && ble.canCalibrate();
     }
 
     private boolean canCalibrateGyro() {
-        return linkReady && ble.canCalibrateGyro() && !calibrationBusy();
+        return canMaintain() && ble.canCalibrateGyro();
     }
 
     private boolean canCalibrateFoc() {
-        return linkReady && ble.canCalibrateFoc() && gyroCalibration != null &&
-                gyroCalibration.trimApplied() && !calibrationBusy();
+        return canMaintain() && ble.canCalibrateFoc() && gyroCalibration != null &&
+                gyroCalibration.trimApplied();
     }
 
     void requestFocCalibration() {
@@ -534,16 +496,33 @@ public final class CaptureService extends Service implements BleLink.Listener {
         };
     }
 
-    State state() {
+    // The fast path never formats calibration details or touches the disk queue.
+    synchronized Telemetry.Frame frame() {
+        long now = SystemClock.elapsedRealtime();
+        return new Telemetry.Frame(
+                linkReady && now - session.received(Telemetry.Position.class) <= 2000 ? session.get(Telemetry.Position.class) : null,
+                linkReady && now - session.received(Telemetry.Lean.class) <= 2000 ? session.get(Telemetry.Lean.class) : null,
+                linkReady && now - session.received(Telemetry.Engine.class) <= 1000 ? session.get(Telemetry.Engine.class) : null,
+                linkReady && now - session.received(Telemetry.Vehicle.class) <= 1000 ? session.get(Telemetry.Vehicle.class) : null);
+    }
+
+    synchronized State state() {
+        long now = SystemClock.elapsedRealtime();
         String detail = recording == null ? captureStatus
-                : String.format(Locale.ROOT, "Recording · %,d samples", captureRows);
-        return new State(linkStatus, linkActive, canRecord, detail, recording != null, captureBusy,
-                savedCaptures, imu, imuReceived, position, positionReceived, gps, gpsReceived,
-                source, linkGeneration, lean, leanReceived, canCalibrate(),
-                engine, engineReceived, vehicle, vehicleReceived, battery, batteryReceived, canCalibrateGyro(), gyroCalibrationStatus(),
-                canCalibrateFoc(), focCalibrationStatus(),
+                : String.format(Locale.ROOT, "● Recording   %s   ·   %,d packets", session.clock(now), captureRows);
+        return new State(linkStatus, linkActive, canRecord && !calibrationBusy() && !ble.updating(), detail,
+                recording != null, captureBusy,
+                session.get(Telemetry.Imu.class), session.received(Telemetry.Imu.class),
+                session.get(Telemetry.Position.class), session.received(Telemetry.Position.class),
+                session.get(Telemetry.Gps.class), session.received(Telemetry.Gps.class),
+                source, linkGeneration, session.get(Telemetry.Lean.class), session.received(Telemetry.Lean.class),
+                canCalibrate(), session.get(Telemetry.Engine.class), session.received(Telemetry.Engine.class),
+                session.get(Telemetry.Vehicle.class), session.received(Telemetry.Vehicle.class),
+                session.get(Telemetry.Battery.class), session.received(Telemetry.Battery.class),
+                canCalibrateGyro(), gyroCalibrationStatus(), canCalibrateFoc(), focCalibrationStatus(),
                 calibrationStatus(),
-                linkReady, linkReady && ble.canCaptureCan(), canStatus());
+                linkReady, linkReady && ble.canCaptureCan(), canStatus(),
+                session.report(now, linkReady, source == BleLink.Source.LEAN, ble.hasVehicle(), ble.hasEngine(), ble.hasGps()), canMaintain());
     }
 
     private String canStatus() {
@@ -571,7 +550,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
     }
 
     void startRecording(boolean captureCan) {
-        if (!foreground || !canRecord || captureBusy || recording != null) {
+        if (!foreground || !canRecord || calibrationBusy() || ble.updating() || captureBusy || recording != null) {
             return;
         }
         if (captureCan && (source != BleLink.Source.BLETEST || !ble.canCaptureCan())) {
@@ -594,7 +573,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
         });
     }
 
-    boolean markEvent() {
+    synchronized boolean markEvent() {
         if (recording == null) {
             return false;
         }
@@ -602,7 +581,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
         return true;
     }
 
-    private void finishOpening(Recording opened, int generation) {
+    private synchronized void finishOpening(Recording opened, int generation) {
         if (destroyed || !canRecord || generation != linkGeneration) {
             // The file only contains the header. The session ended before any samples were queued.
             opened.close();
@@ -617,6 +596,7 @@ public final class CaptureService extends Service implements BleLink.Listener {
             finishCapture("Connect to a telemetry source to record.");
             return;
         }
+        session.start(SystemClock.elapsedRealtime());
         recording = opened;
         captureBusy = false;
         captureRows = 0;
@@ -626,11 +606,10 @@ public final class CaptureService extends Service implements BleLink.Listener {
         if (opened.can != null) {
             ble.setCanCapture(true);
         }
-        savedCaptures = true;
         updateNotification();
     }
 
-    void stopRecording(String message) {
+    synchronized void stopRecording(String message) {
         Recording current = recording;
         if (current == null) {
             return;
@@ -727,11 +706,11 @@ public final class CaptureService extends Service implements BleLink.Listener {
         }
     }
 
-    @Override public void onDestroy() {
+    @Override public synchronized void onDestroy() {
         destroyed = true;
         main.removeCallbacks(calibrationTimeout);
         main.removeCallbacks(gyroTimeout);
-        ble.close();
+        ble.shutdown();
         stopRecording("Recording saved.");
         releaseWakeLock();
         disk.shutdown();

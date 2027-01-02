@@ -157,9 +157,9 @@ Studio and press **Edit custom gauge**, then **Update selected overlay**.
 
 Signals include RPM, gear, wheel and GPS speeds, throttle, DECEL, CAN
 temperatures and modes, attitude, G-forces, recorded IMU and GNSS inputs,
-and inferred or recomputed wheelie metrics. IMU values use the stock
-±8g and ±1000°/s ranges, because MotoLog v1 does not store the sensor
-configuration. Exact raw IMU counts are also selectable. Unavailable or stale signals display a dash or an empty
+and inferred or recomputed wheelie metrics. Core samples the accelerometer at ±8 g and the gyroscope at ±500 °/s.
+It rescales gyroscope readings to ±1000 °/s for BLE and MotoLog storage.
+Studio uses the recorded scales. You can also select the integer counts stored in the file. Unavailable or stale signals display a dash or an empty
 meter. Battery voltage is not a recorded field in MotoLog v1.
 
 ## Export

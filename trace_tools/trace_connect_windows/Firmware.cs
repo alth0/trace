@@ -26,6 +26,7 @@ internal sealed class Firmware : Window
 
     public Firmware(BluetoothLEDevice device)
     {
+        Style = (Style)Application.Current.FindResource("DarkWindow");
         Title = "TRACE Core firmware";
         Width = 450;
         SizeToContent = SizeToContent.Height;
@@ -55,8 +56,8 @@ internal sealed class Firmware : Window
             chunk = Math.Min(239, service.Session.MaxPduSize - 8);
             var (build, phase, _) = await Read();
             status.Text = $"Core build {build}. " + (phase switch {
-                0 => "Normal operation. Hold FUNC at power-up for two seconds and release at solid STAT to update.",
-                1 => "Maintenance ready. Use stable bench power and keep the engine off.",
+                0 => "Normal operation. Hold the FUNC button at power-up for two seconds and release when the STAT LED is solid to update.",
+                1 => "Maintenance ready. Use stable power and keep the engine off.",
                 6 => "First boot checks pending. Check again in 15 seconds.",
                 _ => "Restart in maintenance mode." });
             options.Visibility = phase == 1 ? Visibility.Visible : Visibility.Collapsed;

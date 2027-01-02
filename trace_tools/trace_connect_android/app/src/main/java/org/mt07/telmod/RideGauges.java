@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.view.View;
 
@@ -13,167 +12,121 @@ import java.util.Objects;
 
 /** Ground speed and filter attitude, with engine telemetry on the live dashboard. */
 final class RideGauges extends View {
-    static final int HEIGHT_DP = 166;
-    static final int ENGINE_HEIGHT_DP = 96;
-    private static final int MAX_RPM = 12_000;
-    private static final int REDLINE_RPM = 10_500;
+    static final int HEIGHT_DP = 296;
     private static final int TEXT = 0xffeff8ff;
     private static final int MUTED = 0xffa4bccf;
     private static final int TRACK = 0xff3c5262;
-    private static final int SPEED = 0xff79d8f6;
     private static final int LEAN = 0xff67e2be;
     private static final int SKY = 0xff294665;
     private static final int GROUND = 0xff784e36;
     private static final int HORIZON = 0xffe4ecea;
     private static final int PITCH_LADDER = 0x9cecf4eb;
     private static final int REDLINE = 0xffff716e;
-    private static final int REDLINE_TRACK = 0xff78363e;
-    private static final String[] RPM_SCALE = {"0", "3k", "6k", "9k", "12k"};
-
+    private static final int REDLINE_TRACK = 0xff743743;
+    private static final int REDLINE_RPM = 10_500;
+    private static final int MAX_RPM = 12_000;
+    private static final int SEGMENT_RPM = 250;
+    private static final String[] RPM_LABELS = {"0", "1", "2", "3", "4", "5", "6",
+            "7", "8", "9", "10", "11", "12"};
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF arc = new RectF();
     private final Path horizonClip = new Path();
-    private final Path rpmClip = new Path();
     private final float density;
-    private boolean showEngine;
-    private Telemetry.Position position;
     private Telemetry.Lean attitude;
+    private Telemetry.Position position;
+    private Telemetry.Vehicle vehicle;
+    private Telemetry.Engine engine;
+    private boolean initializing;
     private boolean leanAvailable = true;
-    private int rpm;
-    private int gear = -1;
+    private RideMetrics.Speed speed = RideMetrics.speed(null, null);
 
     RideGauges(Context context) {
-        this(context, false);
-    }
-
-    RideGauges(Context context, boolean showEngine) {
         super(context);
-        this.showEngine = showEngine;
         density = getResources().getDisplayMetrics().density;
-        if (showEngine) {
-            describeReadings();
-        }
     }
 
-    void setLeanAvailable(boolean available) {
-        leanAvailable = available;
-        if (!available) {
-            setContentDescription("Recorded GPS speed. This recording has no onboard lean estimate.");
-        }
+    void setLeanAvailable(boolean available) { leanAvailable = available; invalidate(); }
+
+    void show(Telemetry.Position p, Telemetry.Lean l, Telemetry.Engine e, Telemetry.Vehicle v) {
+        boolean init = l != null && l.aiding() == 0;
+        if (l != null && (l.aiding() < 1 || l.aiding() > 3)) l = null;
+        if (e != null && !e.valid()) e = null;
+        if (initializing == init && Objects.equals(attitude, l) && Objects.equals(engine, e)
+                && Objects.equals(vehicle, v) && Objects.equals(position, p)) return;
+        initializing = init;
+        attitude = l;
+        position = p;
+        vehicle = v;
+        engine = e;
+        speed = RideMetrics.speed(v, p);
+        setContentDescription("Lean " + leanText() + leanSide() + ", " + pitchText() + ", "
+                + speed.source() + " " + speedText() + " km/h, " + rpm() + " RPM, gear " + gear()
+                + ", throttle grip " + throttle() + ", inferred braking " + brake());
         invalidate();
     }
 
-    void setEngineAvailable(boolean available) {
-        showEngine = available;
-        invalidate();
+    private String rpm() { return engine == null ? "—" : Integer.toString(engine.rpm()); }
+    private String gear() {
+        if (engine == null) return "—";
+        return switch (engine.gear()) {
+            case 0 -> "N"; case 7 -> "↔"; case 1,2,3,4,5,6 -> Integer.toString(engine.gear());
+            default -> "—";
+        };
     }
 
-    void show(Telemetry.Position fix, Telemetry.Lean estimate) {
-        show(fix, estimate, null);
+    private String throttle() {
+        return vehicle != null && vehicle.has(6) ? Math.round(vehicle.aps()) + "%" : "—";
     }
 
-    void show(Telemetry.Position fix, Telemetry.Lean estimate, Telemetry.Engine engine) {
-        if (fix != null && !fix.valid()) {
-            fix = null;
-        }
-        if (estimate != null && estimate.aiding() == 0) {
-            estimate = null;
-        }
-        boolean engineValid = showEngine && engine != null && engine.valid();
-        int nextRpm = engineValid ? engine.rpm() : 0;
-        int nextGear = engineValid && engine.gear() >= 0 && engine.gear() <= 7 ? engine.gear() : -1;
-        if (Objects.equals(position, fix) && Objects.equals(attitude, estimate)
-                && rpm == nextRpm && gear == nextGear) {
-            return;
-        }
-        position = fix;
-        attitude = estimate;
-        rpm = nextRpm;
-        gear = nextGear;
-        describeReadings();
-        invalidate();
+    private String brake() {
+        return vehicle == null || vehicle.virtualBrake() == null ? "—" : vehicle.virtualBrake() ? "Active" : "Off";
     }
 
-    private void describeReadings() {
-        String engineDescription = showEngine
-                ? "Engine speed " + rpm + " RPM. Gear "
-                        + (gear == 0 ? "neutral" : gear == 7 ? "between gears" : gear < 0 ? "unavailable" : Integer.toString(gear)) + ". "
-                : "";
-        setContentDescription(engineDescription + "GPS speed " + speedText() + " kilometers per hour. "
-                + (attitude == null ? (leanAvailable ? "Waiting for lean estimate." : "No recorded lean.")
-                : "Lean " + leanText() + " " + leanSide() + ". " + pitchText() + "."));
+    @Override protected void onDraw(Canvas c) {
+        super.onDraw(c);
+        c.save();
+        c.scale(density, density);
+        float w = getWidth() / density;
+        float side = w * .74f;
+        drawHorizon(c, w * .24f, 68, Math.min(64, w * .22f));
+        text(c, "LEAN ANGLE", side, 16, 11, MUTED, true);
+        text(c, leanText() + leanSide(), side, 61, Math.min(w * .11f, 38), TEXT, true);
+        text(c, pitchText(), side, 88, 16, TEXT, true);
+        text(c, aidingText(), side, 112, Math.min(13, w / 23), LEAN, false);
+        text(c, speedText(), .17f*w, 167, 26, TEXT, true);
+        text(c, speed.source(), .17f*w, 185, 11, MUTED, true);
+        text(c, "km/h", .17f*w, 199, 10, MUTED, false);
+        text(c, rpm(), .53f*w, 167, 26, engine != null && engine.rpm() >= REDLINE_RPM ? REDLINE : TEXT, true);
+        text(c, "RPM", .53f*w, 185, 11, MUTED, true);
+        text(c, gear(), .87f*w, 167, 26, TEXT, true);
+        text(c, "Gear", .87f*w, 185, 11, MUTED, true);
+        drawTachometer(c, w);
+        text(c, "Throttle grip", w*.24f, 258, 12, MUTED, false);
+        text(c, throttle(), w*.24f, 282, 18, TEXT, true);
+        text(c, "Inferred braking", side, 258, 12, MUTED, false);
+        text(c, brake(), side, 282, 18, "Active".equals(brake()) ? LEAN : TEXT, true);
+        c.restore();
     }
 
-    @Override protected void onDraw(Canvas canvas) {
-        super.onDraw(canvas);
-        float width = getWidth() / density;
-        float height = getHeight() / density;
-        canvas.save();
-        canvas.scale(density, density);
-        if (showEngine) {
-            drawEngine(canvas, width);
-            canvas.translate(0, ENGINE_HEIGHT_DP);
-            height -= ENGINE_HEIGHT_DP;
+    private void drawTachometer(Canvas canvas, float width) {
+        int current = engine == null ? 0 : engine.rpm();
+        // Keep the end labels centered inside the view on narrow phones.
+        float size = Math.min(10, width / 26);
+        float span = width - 2 * size;
+        float step = span * SEGMENT_RPM / MAX_RPM;
+        float inset = Math.min(1, step * .12f);
+        paint.setStyle(Paint.Style.FILL);
+        for (int rpm = 0; rpm < MAX_RPM; rpm += SEGMENT_RPM) {
+            float x = size + span * rpm / MAX_RPM;
+            boolean red = rpm >= REDLINE_RPM;
+            boolean active = current > rpm || (rpm == REDLINE_RPM && current == rpm);
+            paint.setColor(active ? (red ? REDLINE : LEAN) : (red ? REDLINE_TRACK : TRACK));
+            canvas.drawRoundRect(x + inset, 207, x + step - inset, 225, 1.5f, 1.5f, paint);
         }
-        float radius = Math.min(width * 0.21f, (height - 28) * 0.48f);
-        float centerY = height * 0.54f;
-        float speedX = width * 0.25f;
-        float leanX = width * 0.75f;
-
-        drawArc(canvas, speedX, centerY, radius, 145, 250, TRACK, 7);
-        if (position != null) {
-            drawArc(canvas, speedX, centerY, radius, 145,
-                    Math.min(1, position.speed() * 0.036f / 200) * 250, SPEED, 7);
-        }
-        text(canvas, "GPS SPEED", speedX, centerY - 19, 11, MUTED, false);
-        text(canvas, speedText(), speedX, centerY + 13, 30, TEXT, true);
-        text(canvas, "km/h", speedX, centerY + 33, 12, MUTED, false);
-
-        drawHorizon(canvas, leanX, height * 0.34f, Math.min(width * 0.21f, height * 0.31f));
-        text(canvas, leanText() + leanSide(), leanX, height - 36, 22, TEXT, true);
-        text(canvas, pitchText(), leanX, height - 19, 12, MUTED, false);
-        text(canvas, aidingText(), leanX, height - 4, 11, MUTED, false);
-        canvas.restore();
-    }
-
-    private void drawEngine(Canvas canvas, float width) {
-        float left = 5;
-        float right = width - 5;
-        float barWidth = right - left;
-        if (barWidth <= 0) {
-            return;
-        }
-        float gearX = right - 22;
-        text(canvas, "RPM", left, 12, 11, MUTED, false, Paint.Align.LEFT);
-        text(canvas, Integer.toString(rpm), left, 46, 34, rpm >= REDLINE_RPM ? REDLINE : TEXT,
-                true, Paint.Align.LEFT);
-        text(canvas, "GEAR", gearX, 12, 11, MUTED, false);
-        String gearText = gear == 0 ? "N" : gear == 7 ? "↔" : gear < 0 ? "-" : Integer.toString(gear);
-        text(canvas, gearText, gearX, 46, 34, gear == 0 ? LEAN : gear < 0 ? MUTED : TEXT, true);
-
-        float redline = left + barWidth * REDLINE_RPM / MAX_RPM;
-        float fill = left + barWidth * Math.min(rpm, MAX_RPM) / MAX_RPM;
-        rpmClip.rewind();
-        rpmClip.addRoundRect(left, 55, right, 65, 5, 5, Path.Direction.CW);
-        canvas.save();
-        canvas.clipPath(rpmClip);
-        paint.setColor(TRACK);
-        canvas.drawRect(left, 55, redline, 65, paint);
-        paint.setColor(REDLINE_TRACK);
-        canvas.drawRect(redline, 55, right, 65, paint);
-        paint.setColor(SPEED);
-        canvas.drawRect(left, 55, Math.min(fill, redline), 65, paint);
-        if (fill > redline) {
-            paint.setColor(REDLINE);
-            canvas.drawRect(redline, 55, fill, 65, paint);
-        }
-        canvas.restore();
-
-        for (int i = 0; i < RPM_SCALE.length; i++) {
-            float x = left + barWidth * i / (RPM_SCALE.length - 1);
-            Paint.Align align = i == 0 ? Paint.Align.LEFT
-                    : i == RPM_SCALE.length - 1 ? Paint.Align.RIGHT : Paint.Align.CENTER;
-            text(canvas, RPM_SCALE[i], x, 82, 11, MUTED, false, align);
+        for (int i = 0; i < RPM_LABELS.length; i++) {
+            int rpm = i * 1000;
+            float x = size + span * rpm / MAX_RPM;
+            int color = rpm >= REDLINE_RPM ? REDLINE : MUTED;
+            text(canvas, RPM_LABELS[i], x, 240, size, color, true);
         }
     }
 
@@ -227,7 +180,7 @@ final class RideGauges extends View {
     }
 
     private String speedText() {
-        return position == null ? "—" : String.format(Locale.ROOT, "%.0f", position.speed() * 0.036);
+        return speed.kmh() == null ? "—" : Long.toString(Math.round(speed.kmh()));
     }
 
     private String leanText() {
@@ -247,21 +200,14 @@ final class RideGauges extends View {
 
     private String aidingText() {
         if (attitude == null) {
-            return leanAvailable ? "Waiting for lean" : "No recorded lean";
+            return initializing ? "Initializing" : leanAvailable ? "Waiting for lean" : "No recorded lean";
         }
         return switch (attitude.aiding()) {
             case 1 -> "Gyro only";
-            case 2 -> "Accel aided";
-            case 3 -> "GPS aided";
+            case 2 -> "Gravity aided";
+            case 3 -> "GNSS aided";
             default -> "Lean";
         };
-    }
-
-    private void drawArc(Canvas canvas, float x, float y, float radius, float start,
-                         float sweep, int color, float thickness) {
-        stroke(color, thickness);
-        arc.set(x - radius, y - radius, x + radius, y + radius);
-        canvas.drawArc(arc, start, sweep, false, paint);
     }
 
     private void line(Canvas canvas, float x1, float y1, float x2, float y2, int color, float width) {

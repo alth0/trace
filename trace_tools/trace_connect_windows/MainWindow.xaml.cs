@@ -12,21 +12,27 @@ public partial class MainWindow : Window
 {
     private void Firmware_Click(object sender, RoutedEventArgs e)
     {
-        if (link?.Device is not { } device || capture != null || recordingTransition || connecting != null)
+        if (!CanStartOperation() || capture != null || source != Source.Telemetry || link?.Device is not { } device)
         {
             MessageBox.Show(this, "Connect to Core and stop recording first.");
             return;
         }
-        new Firmware(device) { Owner = this }.ShowDialog();
+        updating = true;
+        try { new Firmware(device) { Owner = this }.ShowDialog(); }
+        finally { updating = false; RenderLive(); }
     }
 
-    private readonly object gate = new();
-    private readonly Dictionary<byte, (Packet Packet, long Arrived)> latest = [];
+    private readonly TelemetrySession session = new();
+    private Capture? capture => session.Recording;
+    private bool updating;
+    private bool CanStartOperation() => link?.Ready == true && !recordingTransition && !updating
+        && calibrationPending == 0 && !session.Read(true).Calibrating;
+
+    private long nextDetails;
     private readonly DispatcherTimer timer;
     private Source source = Source.Telemetry;
     private BleLink? link;
     private CancellationTokenSource? connecting;
-    private Capture? capture;
     private bool canSubscribed, recordingTransition, closing;
     private byte calibrationPending;
     private long calibrationDeadline;
@@ -39,8 +45,10 @@ public partial class MainWindow : Window
         InitializeComponent();
         SourceInitialized += (_, _) => WindowAppearance.Apply(this);
         UpdateContext();
-        timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        Navigate(0);
+        timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
         timer.Tick += (_, _) => RenderLive();
+        RenderLive();
         timer.Start();
     }
 
@@ -59,9 +67,15 @@ public partial class MainWindow : Window
             button.IsEnabled = link == null;
         }
         bool telemetry = source == Source.Telemetry;
-        StreetDash.Visibility = CockpitCard.Visibility = MountCard.Visibility = GyroCard.Visibility = FocCard.Visibility = VehicleCard.Visibility = telemetry ? Visibility.Visible : Visibility.Collapsed;
+        AdvancedPanel.Visibility = Visibility.Collapsed;
+        AdvancedButton.Visibility = MountCard.Visibility = GyroCard.Visibility = FocCard.Visibility = VehicleCard.Visibility = telemetry ? Visibility.Visible : Visibility.Collapsed;
         CanCaptureBox.Visibility = source == Source.BleTest ? Visibility.Visible : Visibility.Collapsed;
-        CaptureFormat.Text = source == Source.Simulator ? "Raw IMU + GNSS CSV for offline EKF simulation" : "MotoLog binary recording (.mlog)";
+        CaptureFormat.Text = source switch
+        {
+            Source.Telemetry => "TRACE Core   ·   MotoLog",
+            Source.BleTest => "BLE test   ·   MotoLog",
+            _ => "Simulator   ·   IMU and GNSS CSV"
+        };
     }
 
     private async void Connect_Click(object sender, RoutedEventArgs e)
@@ -70,7 +84,7 @@ public partial class MainWindow : Window
         var current = new BleLink();
         var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(90));
         link = current; connecting = cancellation;
-        current.Received += (tag, bytes) => OnPacket(current, tag, bytes);
+        session.Attach(current);
         current.Disconnected += () => Dispatcher.BeginInvoke(new Action(async () =>
         {
             if (ReferenceEquals(link, current)) await DisconnectAsync("Bluetooth connection lost");
@@ -85,7 +99,8 @@ public partial class MainWindow : Window
                 if (ReferenceEquals(link, current)) ConnectionStatus.Text = status;
             }, cancellation.Token);
             if (!ReferenceEquals(link, current)) return;
-            ConnectionStatus.Text = "Connected · receiving telemetry";
+            ConnectionStatus.Text = "Connected";
+            CaptureStatus.Text = "Ready to record";
             ConnectButton.Content = "Disconnect";
         }
         catch (Exception error)
@@ -105,26 +120,19 @@ public partial class MainWindow : Window
         try { Clipboard.SetText(BleDiagnostics.Read()); }
         catch (Exception error) { MessageBox.Show(this, error.Message, "BLE diagnostic log"); }
     }
-    private void OnPacket(BleLink sender, byte tag, byte[] bytes)
-    {
-        lock (gate)
-        {
-            if (!ReferenceEquals(sender, link)) return;
-            if (tag == 7) { capture?.AppendCan(bytes); return; }
-            if (Protocol.Decode(tag, bytes) is not { } packet) return;
-            latest[tag] = (packet, Environment.TickCount64);
-            capture?.Append(packet);
-        }
-    }
     private async Task DisconnectAsync(string status)
     {
         ConnectButton.IsEnabled = false;
+        nextDetails = 0;
         var current = link;
         connecting?.Cancel();
-        lock (gate) { link = null; latest.Clear(); }
+        link = null;
+        session.Attach(null);
         calibrationPending = 0;
         canSubscribed = false;
         current?.Dispose();
+        if (capture == null && !recordingTransition) CaptureStatus.Text = "Connect to start recording";
+        nextDetails = 0;
         await StopRecordingAsync(false);
         ConnectButton.Content = "Connect";
         ConnectButton.IsEnabled = true;
@@ -134,25 +142,27 @@ public partial class MainWindow : Window
         UpdateContext();
         RenderLive();
     }
-    private T? Get<T>(byte tag, int maxAge = int.MaxValue) where T : class
-    {
-        return latest.TryGetValue(tag, out var item) && Environment.TickCount64 - item.Arrived <= maxAge ? item.Packet.Value as T : null;
-    }
     private void RenderLive()
     {
-        Imu? imu; Position? position; Lean? lean; Gps? gps; Engine? engine; Battery? battery; Vehicle? vehicle;
-        Calibration? mounting; GyroCalibration? gyro; Foc? foc; Capture? recording;
-        lock (gate)
-        {
-            imu = Get<Imu>(2, 2000); position = Get<Position>(3, 2000); lean = Get<Lean>(4, 2000);
-            gps = Get<Gps>(5, 2000); engine = Get<Engine>(8, 1000); battery = Get<Battery>(10, 2000);
-            vehicle = Get<Vehicle>(12, 1000);
-            mounting = Get<Calibration>(6); gyro = Get<GyroCalibration>(9); foc = Get<Foc>(11); recording = capture;
-        }
-        Gauges.Update(lean, position, engine, battery);
-        VehicleGauges.Update(vehicle, engine);
-        StreetDash.Update(position, engine, vehicle, VehicleGauges.DecelReading);
+        bool ready = link?.Ready == true;
+        var state = session.Read(ready);
+        var position = state.Position;
+        Gauges.Update(state.Lean, position, state.Engine, state.Vehicle);
+        long now = Environment.TickCount64;
+        if (now < nextDetails && calibrationPending == 0) return;
+        nextDetails = now + 200;
+        var imu = state.Imu;
+        var gps = state.Gps;
+        var mounting = state.Mount;
+        var gyro = state.Gyro;
+        var foc = state.Foc;
+        var recording = capture;
+        VehicleGauges.Update(state.Vehicle, state.Engine);
         Map.Update(position, true);
+        Rates.Text = state.Rates;
+        Supply.Text = state.Battery?.Valid == true ? $"Supply  {state.Battery.Millivolts / 1000.0:F1} V" : "Supply  —";
+        Health.Text = state.Health + (state.Battery?.Valid == true ? $"     ·     {state.Battery.Millivolts / 1000.0:F1} V" : "");
+        SessionStats.Text = state.Summary;
         ImuText.Text = imu == null ? "Waiting for IMU data" :
             $"          X        Y        Z\nAccel {imu.Ax * 8.0 / 32768,8:F3} {imu.Ay * 8.0 / 32768,8:F3} {imu.Az * 8.0 / 32768,8:F3}\nGyro  {imu.Gx * 1000.0 / 32768,8:F2} {imu.Gy * 1000.0 / 32768,8:F2} {imu.Gz * 1000.0 / 32768,8:F2}";
         PositionText.Text = position == null ? "Waiting for GPS data" :
@@ -173,34 +183,42 @@ public partial class MainWindow : Window
                 3 => "FOC saved to ESP32 NVS", 4 => "FOC rejected or failed. Check level and motion.",
                 5 => "Saved FOC restored", 6 => "Perform CRT before FOC", _ => "Unknown"
             }) + (foc.Applied ? $"\nAccel offsets: {foc.Ax} / {foc.Ay} / {foc.Az}\nGyro offsets: {foc.Gx} / {foc.Gy} / {foc.Gz}" : "");
-        bool busy = mounting?.State is 1 or 2 || gyro?.State is 1 or 2 || foc?.State is 1 or 2;
+        bool busy = state.Calibrating;
         if (calibrationPending != 0)
         {
             if (busy) calibrationAcknowledged = true;
             if ((calibrationAcknowledged && !busy) || Environment.TickCount64 >= calibrationDeadline)
                 calibrationPending = 0;
         }
-        bool ready = link?.Ready == true;
-        MountButton.IsEnabled = ready && link!.Has(6) && !busy && calibrationPending == 0;
-        GyroButton.IsEnabled = ready && link!.Has(9) && !busy && calibrationPending == 0;
-        FocButton.IsEnabled = ready && link!.Has(11) && gyro?.Applied == true && !busy && calibrationPending == 0;
-        RecordButton.IsEnabled = !recordingTransition && (recording != null || ready);
-        RecordButton.Content = recording == null ? "Start recording" : "Stop recording";
+        bool idle = ready && !busy && calibrationPending == 0 && !recordingTransition && !updating;
+        bool maintain = idle && recording == null && source == Source.Telemetry;
+        FirmwareButton.IsEnabled = maintain;
+        MountButton.IsEnabled = maintain && link!.Has(6);
+        GyroButton.IsEnabled = maintain && link!.Has(9);
+        FocButton.IsEnabled = maintain && link!.Has(11) && gyro?.Applied == true;
+        RecordButton.IsEnabled = !recordingTransition && (recording != null || idle);
+        string action = recording == null ? "Start recording" : "Stop recording";
+        if (!Equals(RecordButton.Content, action))
+        {
+            RecordButton.Content = action;
+            RecordButton.Background = RideGauges.Brush(recording == null ? "#17675E" : "#963749");
+            CaptureStatus.Foreground = recording == null ? (System.Windows.Media.Brush)FindResource("Muted") : RideGauges.Brush("#FF8585");
+        }
         MarkerButton.IsEnabled = recording != null && !recordingTransition;
         CanCaptureBox.IsEnabled = ready && link!.Has(7) && recording == null && !recordingTransition;
         if (recording != null)
         {
-            CaptureStatus.Text = $"{Path.GetFileName(recording.Path)}\n{recording.Count:N0} telemetry packets" +
+            CaptureStatus.Text = $"●  Recording    {state.Elapsed:hh\\:mm\\:ss}    ·    {recording.Count:N0} packets" +
                 (recording.CanPath == null ? "" : $" · {recording.CanCount:N0} CAN frames · {recording.CanDrops:N0} board drops");
             if (recording.Failure != null && !recordingTransition) _ = StopRecordingAsync(true);
         }
     }
     private async void Record_Click(object sender, RoutedEventArgs e)
     {
-        if (recordingTransition) return;
+        if (recordingTransition || !RecordButton.IsEnabled) return;
         if (capture != null) { await StopRecordingAsync(true); return; }
         var current = link;
-        if (current?.Ready != true) return;
+        if (current == null || !CanStartOperation()) return;
         recordingTransition = true;
         RecordButton.IsEnabled = false;
         bool can = source == Source.BleTest && CanCaptureBox.IsChecked == true;
@@ -208,10 +226,7 @@ public partial class MainWindow : Window
         {
             if (can && !current.Has(7)) throw new IOException("CAN capture is unavailable on this firmware.");
             // Create the file before subscribing so the earliest CAN frames can be recorded.
-            lock (gate)
-            {
-                capture = new Capture(source, can, latest.TryGetValue(6, out var item) ? item.Packet : null);
-            }
+            session.Start(source, can);
             SetThreadExecutionState(0x80000001);
             if (can)
             {
@@ -234,12 +249,11 @@ public partial class MainWindow : Window
                 CaptureStatus.Text = error.Message;
             }
         }
-        finally { recordingTransition = false; RenderLive(); }
+        finally { recordingTransition = false; nextDetails = 0; RenderLive(); }
     }
     private async Task StopRecordingAsync(bool unsubscribe)
     {
-        Capture? previous;
-        lock (gate) { previous = capture; capture = null; }
+        var previous = session.TakeRecording();
         if (previous == null) return;
         recordingTransition = true;
         RecordButton.IsEnabled = MarkerButton.IsEnabled = false;
@@ -254,18 +268,20 @@ public partial class MainWindow : Window
         CaptureStatus.Text = previous.Failure ?? $"Saved {Path.GetFileName(previous.Path)}" +
             (previous.CanPath == null ? "" : $"\nSaved {Path.GetFileName(previous.CanPath)}");
         recordingTransition = false;
+        nextDetails = 0;
+        if (RecordingsPage.IsVisible) RefreshLibrary();
         RenderLive();
     }
     private void Mark_Click(object sender, RoutedEventArgs e)
     {
-        lock (gate) capture?.Mark();
+        session.Mark();
     }
     private async void CalibrateMount_Click(object sender, RoutedEventArgs e) => await Calibrate(6);
     private async void CalibrateGyro_Click(object sender, RoutedEventArgs e) => await Calibrate(9);
     private async void CalibrateFoc_Click(object sender, RoutedEventArgs e) => await Calibrate(11);
     private async Task Calibrate(byte tag)
     {
-        if (link?.Ready != true) return;
+        if (!CanStartOperation() || capture != null || link == null) return;
         string title = tag switch { 9 => "Calibrate gyro (CRT)", 11 => "Calibrate accel and gyro (FOC)", _ => "Calibrate mounting" };
         string instructions = tag switch
         {
@@ -274,6 +290,7 @@ public partial class MainWindow : Window
             _ => "Keep the motorcycle upright and completely stationary, with the engine off."
         };
         if (MessageBox.Show(this, instructions + "\n\nStart calibration?", title, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        if (!CanStartOperation() || capture != null) return;
         calibrationPending = tag;
         calibrationAcknowledged = false;
         calibrationDeadline = Environment.TickCount64 + 8000;
@@ -291,9 +308,14 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(Capture.DirectoryPath);
         var open = new OpenFileDialog { InitialDirectory = Capture.DirectoryPath, Filter = "MotoLog and CSV recordings|*.mlog;*.csv" };
         if (open.ShowDialog(this) != true) return;
-        var save = new SaveFileDialog { FileName = Path.GetFileName(open.FileName), Filter = Path.GetExtension(open.FileName).Equals(".mlog", StringComparison.OrdinalIgnoreCase) ? "MotoLog recording|*.mlog" : "CSV recording|*.csv" };
+        Export(open.FileName);
+    }
+    private void Export(string path)
+    {
+        if (path == capture?.Path || path == capture?.CanPath) { MessageBox.Show(this, "Stop recording before exporting this file."); return; }
+        var save = new SaveFileDialog { FileName = Path.GetFileName(path), Filter = Path.GetExtension(path).Equals(".mlog", StringComparison.OrdinalIgnoreCase) ? "MotoLog recording|*.mlog" : "CSV recording|*.csv" };
         if (save.ShowDialog(this) != true) return;
-        try { File.Copy(open.FileName, save.FileName, true); CaptureStatus.Text = "Exported " + Path.GetFileName(save.FileName); }
+        try { File.Copy(path, save.FileName, true); LibraryStatus.Text = "Exported " + Path.GetFileName(save.FileName); }
         catch (Exception error) { MessageBox.Show(this, error.Message, "Export"); }
     }
     private async void Replay_Click(object sender, RoutedEventArgs e)
@@ -301,12 +323,7 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(Capture.DirectoryPath);
         var open = new OpenFileDialog { InitialDirectory = Capture.DirectoryPath, Filter = "MotoLog recording|*.mlog" };
         if (open.ShowDialog(this) != true) return;
-        try
-        {
-            var log = await Task.Run(() => ReplayLog.Read(open.FileName));
-            new ReplayWindow(log, Path.GetFileName(open.FileName)) { Owner = this }.Show();
-        }
-        catch (Exception error) { MessageBox.Show(this, error.Message, "Replay"); }
+        await Review(open.FileName);
     }
     private void ZoomOut_Click(object sender, RoutedEventArgs e) => Map.Zoom(-1);
     private void ZoomIn_Click(object sender, RoutedEventArgs e) => Map.Zoom(1);

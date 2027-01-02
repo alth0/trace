@@ -24,6 +24,7 @@ WEB = data_path(__file__, "web")
 SAMPLE_NAME = "Sample ride · Rhine loop"
 MAX_BYTES = 64 * 1024 * 1024
 ASSETS = {"/": ("index.html", "text/html"), "/dashboard.css": ("dashboard.css", "text/css"),
+          "/route.js": ("route.js", "text/javascript"), "/traces.js": ("traces.js", "text/javascript"),
           "/dashboard.js": ("dashboard.js", "text/javascript")}
 EXTENSIONS = {".mlog", ".csv", ".txt", ".log"}
 
@@ -49,7 +50,7 @@ def make_handler(compiler, initial):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
-                             "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src blob:; object-src 'none'; frame-ancestors 'none'")
+                             "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://tile.openstreetmap.org; media-src blob:; object-src 'none'; frame-ancestors 'none'")
             for name, value in headers.items():
                 self.send_header(name.replace("_", "-"), value)
             self.end_headers()

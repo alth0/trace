@@ -12,27 +12,30 @@
           <TextBlock x:Name="PlaybackTime" FontSize="17" VerticalAlignment="Center"/>
           <TextBlock x:Name="MarkerLabel" Foreground="{StaticResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </DockPanel>
+        <StackPanel Orientation="Horizontal"><TextBlock Text="Speed" Foreground="#77E9D1" FontSize="12" Margin="0,3,14,0"/><TextBlock Text="Lean" Foreground="#82ACFF" FontSize="12" Margin="0,3,0,0"/></StackPanel>
+        <local:RideHistory x:Name="History" Height="50"/>
         <Grid Height="42" Margin="0,8,0,8">
           <Canvas x:Name="MarkerTrack" Height="12" VerticalAlignment="Top" SizeChanged="MarkerTrack_SizeChanged"/>
           <Slider x:Name="Timeline" Minimum="0" Maximum="1" VerticalAlignment="Bottom" IsMoveToPointEnabled="True" ValueChanged="Timeline_Changed"/>
         </Grid>
         <WrapPanel>
           <Button x:Name="PlayButton" Content="Play" Click="Play_Click" Background="#176A77"/>
+          <Button x:Name="Rate" Content="1×" Click="Rate_Click"/>
           <Button Content="−5 sec" Click="Back_Click"/>
           <Button Content="+5 sec" Click="Forward_Click"/>
-          <Button Content="Previous marker" Click="PreviousMarker_Click"/>
-          <Button Content="Next marker" Click="NextMarker_Click"/>
+          <Button x:Name="PreviousMark" Content="Previous marker" Click="PreviousMarker_Click"/>
+          <Button x:Name="NextMark" Content="Next marker" Click="NextMarker_Click"/>
         </WrapPanel>
       </StackPanel>
     </Border>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel>
-        <local:StreetDashboard x:Name="StreetDash" MaxWidth="1010" Margin="0,0,0,14" />
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
       <StackPanel Grid.Column="0" Margin="0,0,12,0">
         <Border Style="{StaticResource CardStyle}">
-          <local:RideGauges x:Name="Gauges" Height="430"/>
+          <StackPanel><local:RideGauges x:Name="Gauges" Height="354"/>
+          <TextBlock x:Name="Stats" Foreground="{StaticResource Muted}" LineHeight="22" Margin="0,10,0,0"/></StackPanel>
         </Border>
         <Border x:Name="VehicleCard" Style="{StaticResource CardStyle}" Visibility="Collapsed">
           <StackPanel><TextBlock Text="Motorcycle CAN" Style="{StaticResource SectionTitle}"/><local:VehicleGauges x:Name="VehicleGauges" Height="354"/></StackPanel>
@@ -46,7 +49,7 @@
             <CheckBox x:Name="MapOnline" Content="Load OpenStreetMap" Checked="MapOnline_Changed" Unchecked="MapOnline_Changed"/>
           </WrapPanel>
           <TextBlock DockPanel.Dock="Bottom" x:Name="PositionText" Foreground="{StaticResource Muted}" Margin="0,8,0,0"/>
-          <local:RideMap x:Name="Map" Height="480"/>
+          <local:RideMap x:Name="Map" Height="318"/>
         </DockPanel>
       </Border>
     </Grid>

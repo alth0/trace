@@ -12,9 +12,11 @@ The production firmware decodes CAN signals from the 2025 Yamaha MT-07. RPM, gea
 
 ## Calibrate the mounting with FUNC
 
-Press and release FUNC while the motorcycle is upright and still on level ground. Keep it still while STAT is on. The firmware saves the measured roll and pitch to ESP32 NVS and reinitializes the EKF. The Android **Calibrate mounting** action runs the same procedure. [Calibration instructions](03-Hardware-Mounting-and-Calibration.md#perform-and-verify-mounting-tare)
+Press and release the FUNC button while the motorcycle is upright and still on level ground. Keep it still while the STAT LED is on. The firmware saves the measured roll and pitch to ESP32 NVS and reinitializes the EKF. The **Calibrate mounting** action in Connect on Android or Windows runs the same procedure. [Calibration instructions](03-Hardware-Mounting-and-Calibration.md#perform-and-verify-mounting-tare)
 
 ## How the EKF works
+
+Core predicts roll and pitch at 200 Hz. The default firmware estimates forward acceleration by fitting a line to the last eight accepted GNSS speed measurements. Enable `CONFIG_MT07_EKF_CAN_VELOCITY_AIDING` in menuconfig to combine wheel speeds with GNSS instead. The estimator ignores the front wheel during a detected wheelie.
 
 See the [GPS/gyro acceleration model and prediction](02-Sensor-Fusion-and-EKF.md) and the [full derivation](../trace_core/lean_ekf.md).
 

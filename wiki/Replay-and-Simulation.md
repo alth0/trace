@@ -14,7 +14,7 @@ python trace_tools/sim_tools/replay_lean_ekf/replay_lean_ekf.py ride.mlog --moun
 
 Pass `--cc` to select the compiler when running from source. Use the same command with `ride.csv` or the nRF Connect text log as input. The Python wrapper orders records by device uptime across a rollover, puts GPS before IMU when timestamps tie and feeds the native program. The native replay uses the same frame transform, GPS speed-accuracy check and EKF as the firmware. [Python input and report wrapper](../trace_tools/sim_tools/replay_lean_ekf/replay_lean_ekf.py) · [Native replay](../trace_tools/sim_tools/replay_lean_ekf/replay_lean_ekf.c)
 
-The Android raw IMU display and native replay default to 8 g and 1000 degrees/s full scale. The wire payload and file format carry raw counts without range fields. When replaying a capture made with different ranges, pass `--accel-range` in g and `--gyro-range` in degrees/s. For example, use `--accel-range 4` for older 4 g captures. [IMU configuration](Menuconfig.md)
+Core samples the gyroscope at ±500 °/s and rescales its counts to ±1000 °/s for BLE. The Android raw IMU display and native replay use ±8 g and ±1000 °/s for those recordings. The wire payload and file format carry raw counts without range fields. When replaying a capture made with different ranges, pass `--accel-range` in g and `--gyro-range` in degrees/s. For example, use `--accel-range 4` for older 4 g captures. [IMU configuration](Menuconfig.md)
 
 To extract the roll and pitch already computed on `TRACE-Core`, select `--device-estimate` on a capture that contains lean records. This path does not require the C compiler.
 
@@ -22,7 +22,7 @@ To extract the roll and pitch already computed on `TRACE-Core`, select `--device
 python trace_tools/sim_tools/replay_lean_ekf/replay_lean_ekf.py ride.mlog --device-estimate --output board_lean.csv
 ```
 
-Both commands produce `time_s,roll_deg,pitch_deg,aiding,marked`. Empty angles indicate uninitialized output. When recomputing, a mark on a GPS or position record carries through to the next available IMU row. Captures without markers replay with zero flags. BLE input is nominally 60 Hz IMU and can have transport gaps. The live estimator sees the 100 Hz IMU stream. [Aiding codes](02-Sensor-Fusion-and-EKF.md#aiding-codes)
+Both commands produce `time_s,roll_deg,pitch_deg,aiding,marked`. Empty angles indicate uninitialized output. When recomputing, a mark on a GPS or position record carries through to the next available IMU row. Captures without markers replay with zero flags. Core runs the live estimator at 200 Hz. Bluetooth carries up to 100 IMU samples per second and can have delivery gaps. [Aiding codes](02-Sensor-Fusion-and-EKF.md#aiding-codes)
 
 ### Binary capture format
 
@@ -43,12 +43,19 @@ The telemetry CSV has `kind`, `timestamp_ms` and `marked` columns, alongside the
 ## Dashboard and interactive report
 
 Run the packaged `trace-replay.exe` to browse the sample or a recorded ride.
-The dashboard synchronizes RPM, gear, extended vehicle CAN, attitude, charts, GPS and local video.
+In **Analysis**, select an event or click the route to align the signal traces, artificial horizon and G-G plot. Each route dot marks peak lean during a continuous left or right lean of at least 15°. Red outlines indicate inferred braking.
+
+**Measure** compares two points and shows elapsed time, estimated distance and the change in each selected signal. Replay integrates GNSS ground speed. If the recording has no GNSS speed channel, it uses front wheel speed, then rear wheel speed. It excludes intervals longer than 1.5 s for GNSS or 1 s for wheel speeds.
+
+Personal rides open on a local grid. **Streets** requests tiles for the visible area from OpenStreetMap. The recording and video stay local. The simulated sample opens with street tiles.
+
+**Cockpit** offers Street and MFD2 instruments. In **Video**, a positive offset advances the video relative to telemetry. At ride time 10 s, an offset of +1 s shows video time 11 s. Studio offsets the telemetry instead.
+
 For engine readings, record a new `.mlog` in the updated Android app's
 **TRACE Core** context, include `783b0008` and `783b000c` in an nRF Connect log,
 or supply `rpm` and `gear` columns in a processed `time_s` CSV. The
 dashboard shows gear as unavailable when engine readings expire. Choose
-**Run production EKF** to recompute raw captures with the included C engine.
+**Inspector → EKF replay → Run production EKF** to recompute raw captures with the included C engine.
 
 
 The replay tool creates a self-contained HTML report beside the output CSV. It opens the browser when run in an interactive terminal. Hover for samples, drag or scroll to zoom, and Shift-drag to pan. Toggle roll and pitch independently. The lower strip shows aiding. Shaded marker bands identify recorded events.

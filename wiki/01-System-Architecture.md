@@ -1,16 +1,16 @@
 # 01 · System architecture
 
-TRACE targets the 2025 Yamaha MT-07 vehicle electrical and CAN architecture. The Core CAN decoder interprets eight specific standard identifiers; other vehicles require their own verified CAN mappings and electrical integration. The estimator also requires the installation-specific IMU orientation and tare.
+TRACE Core reads eight standard CAN identifiers on the 2025+ Yamaha MT-07. The default estimator uses IMU and GNSS measurements independently of CAN. Enabling `CONFIG_MT07_EKF_CAN_VELOCITY_AIDING` at build time adds front and rear wheel speeds to the velocity estimate. Connect records available wheel speeds in either configuration.
 
-`trace_core` runs the live estimator on the ESP32-S3. The GPS and IMU tasks receive measurements independently. The EKF runs in the IMU callback and Android handles recording. [Firmware entry point](../trace_core/main/main.c)
+`trace_core` runs the live estimator on the ESP32-S3. The GNSS and IMU tasks receive measurements independently. Core timestamps the BMI270 INT1 edge and passes the sample time to `lean_ekf_update()` in the IMU task. Connect records the device timestamps on Android or Windows. [Firmware entry point](../trace_core/main/main.c)
 
 ```mermaid
 flowchart LR
     BMI["BMI270 · SPI2"] --> Init["Restore gyro gain from ESP32 NVS"]
-    Init --> Raw["100 Hz ODR · filtered raw IMU counts"]
+    Init --> Raw["200 Hz ODR · filtered raw IMU counts"]
     Raw --> Frame["Scale and rotate into bike axes"]
     Raw --> Cal["Stationary mounting tare"]
-    Ctl["FUNC release or BLE request"] --> Cal
+    Ctl["FUNC button release or BLE request"] --> Cal
     Cal --> NVS["ESP32 NVS · roll and pitch"]
     NVS --> Frame
     Config["menuconfig · yaw and fallback tilt"] --> Frame
@@ -23,7 +23,7 @@ flowchart LR
     PVT --> BLE
     Cal --> BLE
     EKF --> BLE
-    BLE --> Android["Android · gauges, GPS trail, .mlog"]
+    BLE --> Android["Android and Windows · gauges, GNSS route, .mlog"]
     Android --> Replay["Desktop EKF replay and HTML report"]
 ```
 
@@ -31,11 +31,11 @@ flowchart LR
 
 | Stage | Implementation |
 | --- | --- |
-| BMI270 start and digital filtering | `initialize_imu()` restores saved CRT gain and FOC offsets from ESP32 NVS before streaming. Both companion apps provide separate CRT and FOC controls. Both sensors run at 100 Hz ODR. The accelerometer uses `BMI2_ACC_NORMAL_AVG4` at ±8 g and the gyro uses `BMI2_GYR_OSR4_MODE` at ±1000 °/s. The driver uses SPI2, mode 0, at 1 MHz and polls for both data-ready flags. [BMI270 driver](../components/bmi270_imu/bmi270_imu.c) |
+| BMI270 start and digital filtering | `initialize_imu()` restores saved CRT gain and FOC offsets from ESP32 NVS before streaming. Both companion apps provide separate CRT and FOC controls. Both sensors run at 200 Hz ODR. The accelerometer uses `BMI2_ACC_OSR4_AVG1` at ±8 g and the gyro uses `BMI2_GYR_OSR4_MODE` at ±500 °/s. SPI2 runs in mode 0 at 1 MHz. INT1_IO_CTRL = 0x0A selects active-high push-pull output. INT_LATCH = 0x00 and INT_MAP_DATA = 0x04 route non-latched data ready (DRDY) to INT1 on GPIO9. The IRAM ISR captures esp_timer_get_time() on each rising edge, protects the latest timestamp with a critical section and calls vTaskNotifyGiveFromISR(). It yields if a higher-priority task wakes. The IMU task reads 0x0C through 0x17 in one 12-byte burst without checking STATUS first. If the 25 ms notification wait times out, the task checks STATUS (0x03) and reads both sensors when ready. Without an edge timestamp it uses the current timer value instead. [BMI270 driver](../components/bmi270_imu/bmi270_imu.c) |
 | Mounting correction | `restore_mount()` loads roll and pitch from ESP32 NVS at startup, with configured defaults as fallback. `lean_imu_to_body()` scales the raw counts and applies the same sensor-to-motorcycle rotation to acceleration and angular rate. [Main task](../trace_core/main/main.c) · [Frame transform](../trace_core/main/lean_imu_frame.h) |
 | GPS input | `gps_stream_samples()` requests periodic `UBX-NAV-PVT` with a 92-byte payload over UART1, with a 100 ms measurement period, one navigation solution per measurement and NMEA output disabled on that port. The telemetry firmware probes 230400, 38400, 115200 and 9600 baud, then verifies communication at 230400. It requests the Automotive model, NAV-PVT at 10 Hz and NAV-SAT at 2 Hz (every fifth navigation solution) with an acknowledged `UBX-CFG-VALSET` to receiver RAM and battery-backed RAM (BBR). NAV-SAT frames are checksum-checked and skipped by the application. The driver checks the UBX checksum and timestamps reception in device uptime. It also exposes the receiver's GPS time of week. [UBX driver](../components/gps_ubx/gps_ubx.c) |
 | Task handoff | `on_gps()` overwrites a one-entry GPS queue. `on_imu()` consumes a pending GPS sample, supplies its north/east velocity to `lean_ekf_gps()`, updates mounting calibration, then calls `lean_ekf_update()`. This task owns the filter state. [Main task](../trace_core/main/main.c) |
-| BLE publication | NimBLE hosts the GATT service. An ESP timer schedules publish work on the host. A 16,667 µs tick makes IMU and lean notifications nominally 60 Hz. GPS position and replay data arrive at up to 10 Hz. The service publishes the latest queued sensor sample, so BLE records can miss updates used by the live filter. [NimBLE service](../components/ble_telemetry/ble_telemetry.c) · [Packet reference](BLE-Telemetry.md) |
+| BLE publication | NimBLE hosts the GATT service. A 10,000 µs timer schedules IMU and attitude notifications at 100 Hz. A separate 16,667 µs timer schedules engine speed and gear at up to 60 Hz and the vehicle snapshot every third tick (20 Hz). GNSS position and velocity arrive at up to 10 Hz. The service publishes the latest queued sensor sample, so BLE records can miss updates used by the live filter. [NimBLE service](../components/ble_telemetry/ble_telemetry.c) · [Packet reference](BLE-Telemetry.md) |
 
 The EKF applies a separate correction-only acceleration average when vibration warrants it. See [Sensor fusion and EKF](02-Sensor-Fusion-and-EKF.md#accelerometer-correction). For CRT and NVS behavior, see [Hardware mounting and calibration](03-Hardware-Mounting-and-Calibration.md).
 

@@ -8,8 +8,10 @@ internal sealed class ReplayLog
     private readonly List<(long Time, Lean Data)> leans = [];
     private readonly List<(long Time, Engine Data)> engines = [];
     private readonly List<(long Time, Vehicle Data)> vehicles = [];
-    private sealed record DecelSample(double? Value);
-    private readonly List<(long Time, DecelSample Data)> decel = [];
+    internal RideMetrics Metrics { get; } = new();
+    public string Channels { get; private set; } = "";
+    public string Summary => $"{TimeSpan.FromMilliseconds(Duration):hh\\:mm\\:ss}   ·   {Markers.Count} markers   ·   {Channels}" +
+        (Partial ? "   ·   Incomplete" : "") + "\n" + Metrics.Summary;
     public bool HasEngine => engines.Count > 0;
     public bool HasVehicle => vehicles.Count > 0;
     private long origin;
@@ -22,7 +24,8 @@ internal sealed class ReplayLog
     {
         var log = new ReplayLog();
         using var file = new BinaryReader(new BufferedStream(File.OpenRead(path), 65536));
-        if (!file.ReadBytes(8).SequenceEqual(Protocol.Header)) throw new IOException("Choose an MotoLog v1 (.mlog) recording.");
+        if (!file.ReadBytes(8).SequenceEqual(Protocol.Header)) throw new IOException("Choose a MotoLog v1 (.mlog) recording.");
+        var channels = new SortedSet<byte>();
         long latest = 0;
         uint latestStamp = 0;
         bool initialized = false;
@@ -37,6 +40,7 @@ internal sealed class ReplayLog
             if (!Protocol.Recordable(tag)) throw new IOException($"Unknown recording tag {tag}.");
             byte[] data = file.ReadBytes(Protocol.Size(tag));
             if (data.Length != Protocol.Size(tag)) { log.Partial = true; break; }
+            channels.Add(tag);
             bool isMarked = (raw & 128) != 0;
             if (tag == 6 && !isMarked) continue;
             var packet = Protocol.Decode(tag, data)!;
@@ -45,6 +49,7 @@ internal sealed class ReplayLog
             long time = latest + delta;
             log.origin = Math.Min(log.origin, time);
             if (delta > 0) { latest = time; latestStamp = packet.Time; }
+            log.Metrics.Observe(packet.Value);
             switch (packet.Value)
             {
                 case Position value: log.positions.Add((time, value)); break;
@@ -60,8 +65,8 @@ internal sealed class ReplayLog
         log.leans.Sort((a, b) => a.Time.CompareTo(b.Time));
         log.engines.Sort((a, b) => a.Time.CompareTo(b.Time));
         log.vehicles.Sort((a, b) => a.Time.CompareTo(b.Time));
-        var estimator = new DecelerationWindow();
-        foreach (var sample in log.vehicles) log.decel.Add((sample.Time, new DecelSample(estimator.Update(sample.Data))));
+        log.Channels = string.Join(" / ", channels.Select(t => t switch {
+            2 => "IMU", 3 => "Position", 4 => "Attitude", 5 => "GNSS", 6 => "Mount", 8 => "Engine", _ => "CAN" }));
         log.Duration = latest - log.origin;
         marked.Sort();
         unmarked.Sort();
@@ -108,9 +113,9 @@ internal sealed class ReplayLog
         }
         return low == 0 || time - track[low - 1].Time > stale ? null : track[low - 1].Data;
     }
-    public (Position? Position, Lean? Lean, Engine? Engine, Vehicle? Vehicle, double? Decel) Frame(long ms)
+    public (Position? Position, Lean? Lean, Engine? Engine, Vehicle? Vehicle) Frame(long ms)
     {
         long time = Math.Clamp(ms, 0, Duration) + origin;
-        return (At(positions, time), At(leans, time), At(engines, time, 1000), At(vehicles, time, 1000), At(decel, time, 1000)?.Value);
+        return (At(positions, time), At(leans, time), At(engines, time, 1000), At(vehicles, time, 1000));
     }
 }

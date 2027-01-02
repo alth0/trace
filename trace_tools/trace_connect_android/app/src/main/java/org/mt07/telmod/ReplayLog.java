@@ -14,7 +14,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
-/** Time index for the lean and position packets in an MotoLog v1 recording. */
+/** Time index for the lean and position packets in a MotoLog v1 recording. */
 final class ReplayLog {
     private static final int STALE_MS = 2_000;
     private static final int MARK_WINDOW_MS = 100;
@@ -26,8 +26,6 @@ final class ReplayLog {
     private static final int CALIBRATION = 6;
     private static final int ENGINE = 8;
     private static final int VEHICLE = 12;
-
-    record Frame(Telemetry.Position position, Telemetry.Lean lean, Telemetry.Engine engine, Telemetry.Vehicle vehicle, Double decel) {}
 
     // Keep wire payloads in packed arrays so long recordings do not allocate one object per sample.
     private static final class Track {
@@ -90,7 +88,14 @@ final class ReplayLog {
     private final Track position;
     private final Track engine;
     private final Track vehicle;
-    private final Double[] deceleration;
+    private RideMetrics metrics;
+    String channels;
+    String summary() {
+        int seconds = durationMs / 1000;
+        return String.format(java.util.Locale.ROOT, "%02d:%02d:%02d   ·   %d markers%s\n%s\n%s",
+                seconds / 3600, seconds / 60 % 60, seconds % 60, markerTimes.size(),
+                partial ? "   ·   Incomplete" : "", channels, metrics.summary());
+    }
     private final int origin;
     final int durationMs;
     final boolean partial;
@@ -103,9 +108,6 @@ final class ReplayLog {
         this.position = position;
         this.engine = engine;
         this.vehicle = vehicle;
-        deceleration = new Double[vehicle.size];
-        var estimator = new Telemetry.DecelerationWindow();
-        for (int i = 0; i < vehicle.size; i++) deceleration[i] = estimator.update((Telemetry.Vehicle) vehicle.sample(i));
         this.origin = origin;
         this.durationMs = durationMs;
         this.partial = partial;
@@ -121,6 +123,8 @@ final class ReplayLog {
         List<Integer> markers = new ArrayList<>();
         List<Integer> unmarkedNearEvents = new ArrayList<>();
         long latestMark = Long.MIN_VALUE / 2;
+        RideMetrics stats = new RideMetrics();
+        java.util.Set<Integer> tags = new java.util.TreeSet<>();
         int origin = 0;
         long latest = 0;
         int latestStamp = 0;
@@ -136,7 +140,7 @@ final class ReplayLog {
             throw new IOException("This file is missing the MotoLog recording header.", error);
         }
         if (!Arrays.equals(header, CaptureFile.BINARY_HEADER)) {
-            throw new IOException("Choose an MotoLog v1 (.mlog) recording.");
+            throw new IOException("Choose a MotoLog v1 (.mlog) recording.");
         }
         for (int tag; (tag = input.read()) != -1; ) {
             if (Thread.currentThread().isInterrupted()) {
@@ -159,6 +163,7 @@ final class ReplayLog {
                 partial = true;
                 break;
             }
+            tags.add(kind);
             boolean marked = (tag & CaptureFile.MARKED) != 0;
             // A capture may begin with a snapshot from a calibration done before recording.
             if (kind == CALIBRATION && !marked) {
@@ -180,6 +185,10 @@ final class ReplayLog {
                 latest = time;
                 latestStamp = stamp;
             }
+            if (kind == LEAN || kind == POSITION || kind == VEHICLE) {
+                Track track = kind == LEAN ? lean : kind == POSITION ? position : vehicle;
+                stats.observe(Telemetry.decode(track.characteristic, payload, 0, track.width));
+            }
             if (kind == LEAN) {
                 lean.append((int) time, payload);
             } else if (kind == POSITION) {
@@ -199,17 +208,24 @@ final class ReplayLog {
         if (lean.size == 0 && position.size == 0) {
             throw new IOException("This recording has no lean or GPS position samples.");
         }
-        return new ReplayLog(lean, position, engine, vehicle, origin, (int) (latest - origin), partial,
+        ReplayLog result = new ReplayLog(lean, position, engine, vehicle, origin, (int) (latest - origin), partial,
                 markers, unmarkedNearEvents);
+        result.metrics = stats;
+        List<String> names = new ArrayList<>();
+        for (int tag : tags) names.add(switch (tag) {
+            case IMU -> "IMU"; case POSITION -> "Position"; case LEAN -> "Attitude";
+            case GPS -> "GNSS"; case CALIBRATION -> "Mount"; case ENGINE -> "Engine"; default -> "CAN";
+        });
+        result.channels = String.join(" / ", names);
+        return result;
     }
 
-    Frame at(int playbackTimeMs) {
+    Telemetry.Frame at(int playbackTimeMs) {
         int time = Math.max(0, Math.min(durationMs, playbackTimeMs)) + origin;
         int vehicleIndex = vehicle.indexAt(time, 1000);
-        return new Frame((Telemetry.Position) position.sampleAt(time), (Telemetry.Lean) lean.sampleAt(time),
+        return new Telemetry.Frame((Telemetry.Position) position.sampleAt(time), (Telemetry.Lean) lean.sampleAt(time),
                 (Telemetry.Engine) engine.sampleAt(time, 1000),
-                vehicleIndex < 0 ? null : (Telemetry.Vehicle) vehicle.sample(vehicleIndex),
-                vehicleIndex < 0 ? null : deceleration[vehicleIndex]);
+                vehicleIndex < 0 ? null : (Telemetry.Vehicle) vehicle.sample(vehicleIndex));
     }
 
     boolean hasLean() {

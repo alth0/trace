@@ -4,53 +4,81 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TRACE Replay</title>
-  <link rel="stylesheet" href="/dashboard.css">
-  <script defer src="/dashboard.js"></script>
+  <link rel="stylesheet" href="dashboard.css">
+  <script defer src="traces.js"></script>
+  <script defer src="route.js"></script>
+  <script defer src="dashboard.js"></script>
 </head>
-<body>
-  <header class="topbar">
-    <div class="identity"><span class="brand">TRACE</span><h1>Replay</h1></div>
+<body data-view="analysis">
+  <header>
+    <div class="identity"><a id="brand" href="./">TRACE</a> Replay</div>
+    <span id="ride-name">Loading ride…</span>
+    <nav aria-label="View">
+      <button data-view="analysis" aria-pressed="true">Analysis</button>
+      <button data-view="cockpit">Cockpit</button>
+      <button data-view="video">Video</button>
+    </nav>
     <div class="actions">
-      <button id="sample" type="button">Sample ride</button>
+      <button data-panel="events">Events <span id="count"></span></button>
+      <button data-panel="inspector">Inspector</button>
       <label class="button primary file-action">Open capture<input id="capture" type="file" accept=".mlog,.csv,.txt,.log"></label>
     </div>
   </header>
+  <p id="status" role="status" hidden></p>
   <main>
-    <div class="session">
-      <div><h2 id="ride-name">Loading ride…</h2><p id="provenance"></p></div>
-      <details class="ekf"><summary>EKF replay</summary>
-        <form id="ekf-form">
-          <div class="angles">
-            <label>Mount roll <input id="mount-roll" type="number" step="any" min="-360" max="360" value="0"></label>
-            <label>Mount pitch <input id="mount-pitch" type="number" step="any" min="-360" max="360" value="0"></label>
-            <label>Mount yaw <input id="mount-yaw" type="number" step="any" min="-360" max="360" value="0"></label>
-          </div>
-          <label>Accelerometer range <select id="accel-range"><option>2</option><option>4</option><option selected>8</option><option>16</option></select> g</label>
-          <div class="actions"><button id="view-raw" type="button">Apply units</button><button id="run-ekf" type="submit" class="primary">Run production EKF</button></div>
-        </form>
-      </details>
-    </div>
-    <p id="status" role="status" hidden></p>
-    <section class="transport card" aria-label="Playback and highlights">
-      <div class="transport-row">
-        <button id="play" class="primary" type="button">▶ Play</button>
-        <label class="rate"><span class="sr-only">Playback rate</span><select id="rate"><option>0.5x</option><option selected>1x</option><option>2x</option><option>4x</option></select></label>
-        <output id="clock">00:00.0 <span>/ 00:00.0</span></output>
-        <div class="timeline">
-          <div id="timeline-marks"></div>
-          <input id="seek" aria-label="Playback time" type="range" min="0" max="1" value="0" step="0.001">
-        </div>
-        <span class="shortcut">← / → scrub</span>
-      </div>
-      <div class="highlights" id="highlights"></div>
+    <section class="stats" aria-label="At playhead">
+      <div><span>Speed</span><strong id="stat-0">—</strong><small>km/h</small></div>
+      <div><span>Engine</span><strong id="stat-1">—</strong><small>rpm</small></div>
+      <div><span>Gear</span><strong id="stat-2">—</strong><small></small></div>
+      <div><span>Lean</span><strong id="stat-3">—</strong><small></small></div>
+      <div><span>Pitch</span><strong id="stat-4">—</strong><small>°</small></div>
+      <div><span>Throttle</span><strong id="stat-5">—</strong><small>%</small></div>
     </section>
+    <section class="instruments">
+      <article class="route">
+        <div class="card-head"><h2>Route</h2>
+          <select id="map-color" aria-label="Route color"></select>
+          <button id="basemap" title="Load visible map tiles from OpenStreetMap">Streets</button>
+          <button id="follow">Follow</button><button id="map-fit">Fit</button>
+        </div>
+        <div id="map-area">
+          <div id="tiles"></div>
+          <canvas id="map" aria-label="Ride route. Click to seek or drag to pan."></canvas>
+          <div id="bike" hidden></div>
+          <div class="zoom"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button></div>
+          <a id="credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" hidden>© OpenStreetMap contributors</a>
+        </div>
+        <div class="readings"><span id="map-legend"></span><span id="distance"></span></div>
+      </article>
+      <article class="card video-card">
+        <div class="card-head"><h2>Onboard video</h2><label class="button file-action">Open MP4<input id="video-input" type="file" accept=".mp4,video/mp4"></label></div>
+        <div id="video-empty">Load an onboard clip to sync it with the ride.</div>
+        <video id="video" playsinline muted preload="metadata" hidden></video>
+        <div class="video-controls">
+          <label for="offset">Video offset</label><output id="offset-value">+0.0 s</output>
+          <input id="offset" type="range" min="-30" max="30" value="0" step=".1" disabled>
+          <small>Video time = ride time + offset</small>
+        </div>
+      </article>
+      <article class="attitude">
+        <div class="card-head"><h2>Attitude</h2><span id="mode"></span></div>
+        <canvas id="horizon" aria-label="Artificial horizon"></canvas>
+        <div class="readings"><span>Lean <b id="roll"></b></span><span>Pitch <b id="pitch"></b></span></div>
+      </article>
+      <article class="forces">
+        <div class="card-head"><h2>G-G plot</h2><span>2.5 s trail</span></div>
+        <canvas id="gg" aria-label="Longitudinal and lateral acceleration"></canvas>
+        <div class="readings"><span>Lat <b id="lat-g"></b></span><span>Long <b id="long-g"></b></span></div>
+      </article>
+    </section>
+    <section class="cockpit">
+      <div class="actions"><button id="street" aria-pressed="true">Street</button><button id="mfd">MFD2</button></div>
     <article id="street-card" class="card street-card" aria-label="Street dashboard" hidden>
       <div class="street-head"><span>ENGINE SPEED / ×1000 r/min</span><strong id="street-rpm">— RPM</strong></div>
       <div class="street-tach" id="street-tach" role="meter" aria-label="Engine speed" aria-valuemin="0" aria-valuemax="12000"></div>
       <div class="street-scale" id="street-scale" aria-hidden="true"></div>
       <div class="street-main">
         <div class="street-decel">
-          <strong id="street-neutral" aria-label="Neutral">N</strong>
           <span id="street-decel-label">DECEL</span>
           <div class="street-decel-body">
             <div class="street-decel-bars" id="street-decel-bars" aria-hidden="true"></div>
@@ -64,45 +92,66 @@
       <div class="street-info">
         <div><span>COOLANT</span><strong id="street-coolant">— °C</strong></div>
         <div><span>AIR</span><strong id="street-air">— °C</strong></div>
-        <div><span>ODO</span><strong>— km</strong></div>
-        <div><span>FUEL</span><strong>—</strong></div>
+        <div><span>LEAN</span><strong id="street-lean">—</strong></div>
+        <div><span>PITCH</span><strong id="street-pitch">—</strong></div>
       </div>
       <div class="street-modes"><div>STREET</div><div><span>PWR</span><strong id="street-power">—</strong></div><div><span>TCS</span><strong id="street-tcs">—</strong></div></div>
     </article>
-    <section class="cockpit" aria-label="Cockpit">
-      <article class="card engine-card">
-        <div class="card-head"><h2>Engine</h2></div>
-        <div class="tachometer">
-          <div class="engine-readings">
-            <div class="reading"><strong id="engine-rpm">0</strong><span>RPM</span></div>
-            <div class="engine-gear"><strong id="engine-gear" class="unavailable">–</strong><span>Gear</span></div>
-          </div>
-          <div id="rpm-meter" class="rpm-meter" role="meter" aria-label="Engine speed"
-               aria-valuemin="0" aria-valuemax="12000" aria-valuenow="0" aria-valuetext="No engine data"></div>
-          <div class="rpm-scale" aria-hidden="true"><span>0</span><span>3k</span><span>6k</span><span>9k</span><span>12k</span></div>
-        </div>
-      </article>
-      <article class="card instrument">
-        <div class="card-head"><h2>Attitude</h2><span id="mode" class="mode">—</span></div>
-        <canvas id="horizon" aria-label="Artificial horizon for roll and pitch"></canvas>
-        <div class="reading"><strong id="roll">—</strong><span>Roll</span></div>
-        <div class="gauge-footer"><span>Max L <b id="max-l">—</b></span><span>Pitch <b id="pitch">—</b></span><span>Max R <b id="max-r">—</b></span></div>
-      </article>
-      <article class="card route-card">
-        <div class="card-head"><h2>GPS route</h2><div class="actions">
-          <select id="map-color" aria-label="Route color"><option value="lean">Lean</option><option value="speed">Speed</option></select>
-          <button id="map-fit" type="button">Fit</button>
-        </div></div>
-        <div id="map-area"><canvas id="map" aria-label="GPS route map. Drag to pan, scroll to zoom, click a route segment to seek."></canvas><div id="bike" hidden></div></div>
-        <div class="map-footer"><span id="map-legend"></span><span>Drag to pan · click route to seek</span></div>
-      </article>
-      <article class="card instrument">
-        <div class="card-head"><h2>Friction circle</h2><span class="unit">G</span></div>
-        <canvas id="gg" aria-label="Lateral and longitudinal acceleration with fading trail"></canvas>
-        <div class="reading"><strong id="speed">—</strong><span>km/h</span></div>
-        <div class="gauge-footer"><span>Lat <b id="lat-g">—</b></span><span>Long <b id="long-g">—</b></span></div>
-      </article>
+      <canvas id="mfd-card" aria-label="MFD2 instruments" hidden></canvas>
     </section>
+    <section class="traces">
+      <div class="card-head">
+        <button data-panel="channels">Channels <span id="channel-count"></span></button>
+        <span id="compare-key" hidden>Dashed · recorded</span>
+        <span class="hint">Scroll to zoom · Drag to pan</span>
+        <select id="axis" aria-label="Horizontal axis"><option>Time</option><option>Distance</option></select>
+        <button id="measure" title="Drag across the traces to compare two points">Measure</button>
+        <button id="chart-fit">Full ride</button>
+      </div>
+      <div id="comparison" hidden></div>
+      <div id="plots">
+        <canvas id="charts" aria-label="Synchronized telemetry channels"></canvas>
+        <div id="values"></div><i id="cursor"></i>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <button id="prev" aria-label="Previous event">|◀</button>
+        <button id="play" class="primary" type="button">▶ Play</button>
+    <button id="next" aria-label="Next event">▶|</button>
+        <label class="rate"><span class="sr-only">Playback rate</span><select id="rate"><option>0.5x</option><option selected>1x</option><option>2x</option><option>4x</option></select></label>
+        <output id="clock">00:00.0 <span>/ 00:00.0</span></output>
+        <div class="timeline">
+          <div id="timeline-marks"></div>
+          <input id="seek" aria-label="Playback time" type="range" min="0" max="1" value="0" step="0.001">
+        </div>
+  </footer>
+  <aside id="events" hidden><div class="card-head"><h2>Ride events</h2><button data-close>Close</button></div>
+    <div id="highlights"></div>
+  </aside>
+  <aside id="channels" hidden><div class="card-head"><h2>Channels</h2><button data-close>Close</button></div>
+    <div id="choices"></div>
+    <button id="defaults">Restore defaults</button>
+  </aside>
+  <aside id="inspector" hidden><div class="card-head"><h2>Inspector</h2><button data-close>Close</button></div>
+    <p id="provenance"></p>
+    <p id="recorded"></p>
+    <div class="actions">
+      <button id="sample" type="button">Sample ride</button>
+      <a href="sample.mlog" download>Download sample</a>
+    </div>
+      <details class="ekf"><summary>EKF replay</summary>
+        <form id="ekf-form">
+          <div class="angles">
+            <label>Mount roll <input id="mount-roll" type="number" step="any" min="-360" max="360" value="0"></label>
+            <label>Mount pitch <input id="mount-pitch" type="number" step="any" min="-360" max="360" value="0"></label>
+            <label>Mount yaw <input id="mount-yaw" type="number" step="any" min="-360" max="360" value="0"></label>
+          </div>
+          <label>Accelerometer range <select id="accel-range"><option>2</option><option>4</option><option selected>8</option><option>16</option></select> g</label>
+          <div class="actions"><button id="view-raw" type="button">Apply units</button><button id="run-ekf" type="submit" class="primary">Run production EKF</button></div>
+        </form>
+      </details>
+    <p id="scale">Gyro rates use the chip axes and ±1000 °/s range.</p>
     <article class="card vehicle-card" id="vehicle-card" hidden>
       <div class="card-head"><h2>Motorcycle CAN</h2><span class="unit">Recorded</span></div>
       <div class="vehicle-grid">
@@ -123,30 +172,6 @@
       </div>
       <div class="map-footer"><span id="can-start">Starter — · First start —</span><span id="can-neutral">Neutral switch — · PWR dash —</span></div>
     </article>
-    <section class="analysis">
-      <article class="card traces">
-        <div class="card-head"><h2>Telemetry traces</h2><div class="actions">
-          <span class="shortcut">Scroll to zoom · drag to pan</span><button id="chart-fit" type="button">Full ride</button>
-        </div></div>
-        <div class="chart-stack" id="charts">
-          <div class="trace"><h3>Roll &amp; pitch <span class="mint">Roll</span><span class="amber">Pitch</span><span id="compare-key" hidden>Dashed · recorded</span></h3><div class="chart"><canvas id="chart-attitude"></canvas><i></i></div></div>
-          <div class="trace"><h3>Speed <span>km/h</span></h3><div class="chart"><canvas id="chart-speed"></canvas><i></i></div></div>
-          <div class="trace"><h3>Longitudinal G <span>g</span></h3><div class="chart"><canvas id="chart-force"></canvas><i></i></div></div>
-          <div class="trace"><h3>Wheelie / EKF mode <span class="amber">Wheelie</span><span class="mint">Aiding</span></h3><div class="chart mode-chart"><canvas id="chart-mode"></canvas><i></i></div></div>
-        </div>
-      </article>
-      <article class="card video-card">
-        <div class="card-head"><h2>Onboard video</h2><label class="button file-action">Open MP4<input id="video-input" type="file" accept=".mp4,video/mp4"></label></div>
-        <div id="video-empty">Load an onboard clip to sync it with the ride.</div>
-        <video id="video" playsinline muted preload="metadata" hidden></video>
-        <div class="video-controls">
-          <label for="offset">Video offset</label><output id="offset-value">+0.0 s</output>
-          <input id="offset" type="range" min="-30" max="30" value="0" step=".1" disabled>
-          <small>Video time = ride time + offset</small>
-        </div>
-      </article>
-    </section>
-    <footer><a href="/sample.mlog" download>Download the sample capture</a></footer>
-  </main>
+  </aside>
 </body>
 </html>
